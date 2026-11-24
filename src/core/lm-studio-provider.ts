@@ -1,5 +1,5 @@
 import { analysisResultJsonSchema, parseAnalysisResult } from './schema'
-import type { AnalysisResult, InferenceProvider, ProviderInput } from './types'
+import type { AnalysisResult, InferenceProvider, ProviderInput, WordAnalysis } from './types'
 
 export interface LMStudioProviderConfig {
   baseUrl: string
@@ -10,9 +10,10 @@ export interface LMStudioProviderConfig {
 const SYSTEM_PROMPT = `你是日语学习分析器。分析图片中的日文，只返回合法 JSON，不要 Markdown。
 严格要求：
 - originalText 必须按图片逐字转录，不纠正、不补写、不翻译。
-- 先逐字转录 originalText；再从 originalText 选词，最终 words 数组不得超过 6 个，超限必须删到 6 个以内；grammarPoints 数组不得超过 2 个，不足不必补足。
+- 先逐字转录 originalText 并保留原有换行；再从 originalText 选词，最终 words 数组不得超过 6 个，超限必须删到 6 个以内；grammarPoints 数组不得超过 2 个，不足不必补足。
+- surface 必须是 originalText 中逐字存在的连续片段，禁止用 lemma 或变形后的词替代 surface。
 - 优先有学习价值的实词和明确句型，跳过低价值助词；不要逐词列举。
-- reading 使用日文假名；lemma 使用词典形式，不要抄写 surface。
+- reading 使用日文假名；lemma 使用完整规范原型，禁止截断词尾，形容词使用终止形。
 - evidence 只允许日文文字和日文标点，必须是 originalText 中逐字存在的连续片段，绝不可包含中文字符、改写或省略号。
 JSON 字段：
 {
@@ -35,6 +36,15 @@ JSON 字段：
   "confidence": 0.0
 }
 words 只列有学习价值的词，grammarPoints 只列明确存在的句型。isKnown 永远填 false。`
+
+function normalizeWordLemma(word: WordAnalysis): WordAnalysis {
+  if (word.partOfSpeech?.includes('形容詞')
+    && word.lemma?.endsWith('し')
+    && word.surface.endsWith('しい')) {
+    return { ...word, lemma: `${word.lemma}い` }
+  }
+  return word
+}
 
 export class LMStudioProvider implements InferenceProvider {
   readonly name: string
@@ -88,7 +98,8 @@ export class LMStudioProvider implements InferenceProvider {
         throw new Error('LM Studio 未返回分析内容')
       }
 
-      return parseAnalysisResult(JSON.parse(content))
+      const result = parseAnalysisResult(JSON.parse(content))
+      return { ...result, words: result.words.map(normalizeWordLemma) }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new Error('LM Studio 请求超时')

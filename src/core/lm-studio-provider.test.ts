@@ -7,7 +7,14 @@ const validPayload = {
       content: JSON.stringify({
         originalText: '日本語',
         translation: '日语',
-        words: [],
+        words: [{
+          surface: '新しい',
+          reading: 'あたらしい',
+          lemma: '新し',
+          partOfSpeech: '形容詞',
+          meaning: '新的',
+          isKnown: false
+        }],
         grammarPoints: [],
         confidence: 0.9
       })
@@ -37,6 +44,7 @@ describe('LMStudioProvider', () => {
     })
 
     expect(result.translation).toBe('日语')
+    expect(result.words[0]?.lemma).toBe('新しい')
     expect(fetchMock).toHaveBeenCalledWith(
       'http://127.0.0.1:1234/v1/chat/completions',
       expect.objectContaining({ method: 'POST' })
