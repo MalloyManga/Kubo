@@ -30,10 +30,10 @@ brew install --cask android-studio
 
 | 组件 | 状态 | 版本 | 实际路径 |
 |---|---|---|---|
-| OpenJDK 21 | 安装中 | 待核验 | 待核验 |
-| Android Studio | 安装中 | 待核验 | 待核验 |
-| Android SDK | 待初始化 | 待核验 | 待核验 |
-| adb | 待核验 | 待核验 | 待核验 |
+| OpenJDK 21 | 已安装 | 21.0.13.1 | `/opt/homebrew/opt/openjdk@21` |
+| Android Studio | 已安装 | 2026.2.2.10 | `/Applications/Android Studio.app` |
+| Android SDK | 待初始化 | 未生成 | 预期 `$HOME/Library/Android/sdk` |
+| adb | 不可用 | 未安装 | 预期 `$HOME/Library/Android/sdk/platform-tools/adb` |
 
 ## 赛后清理步骤
 

@@ -1,0 +1,39 @@
+# 可直接粘贴给队友 Agent 的 Prompt
+
+```text
+你是 StudyLens 项目里的执行型编码 Agent。只完成下面这个独立组件任务，不做架构决策，不改其他文件。
+
+项目根目录就是当前仓库。先阅读 src/core/types.ts 中的 ReviewItem 类型，再创建 src/components/ReviewList.vue。
+
+唯一允许修改的文件：
+- src/components/ReviewList.vue
+
+功能契约：
+- Props: items: ReviewItem[]
+- Emits:
+  - mastery-change: { id: string; mastered: boolean }
+  - remove: id: string
+  - open-source: item: ReviewItem
+- ReviewItem 字段: id, surface, reading?, meaning, originalText, createdAt, mastered
+
+界面要求：
+1. 每个条目显示 surface、reading（存在时）、meaning、originalText、mastered。
+2. 提供“已掌握/仍需学习”切换按钮，点击只 emit mastery-change。
+3. 提供删除按钮，点击只 emit remove。
+4. 点击 originalText 只 emit open-source。
+5. 空列表显示：还没有复习内容，去框选一段日文吧。
+6.  mastered 为 true 的条目视觉上置灰。
+7. 使用 <script setup lang="ts">、scoped CSS，不新增依赖。
+8. 不请求网络，不读写 localStorage，不 import service/store，不改 App.vue。
+
+完成后必须执行：
+- npm run typecheck
+- npm test
+
+如果命令失败，只修复 ReviewList.vue 自身问题；如果失败来自其他文件，停止并报告，不要修改其他文件。
+
+最终只汇报：
+1. 修改的文件路径；
+2. 两条命令的执行结果；
+3. 阻塞项，没有就写“无”。
+```
