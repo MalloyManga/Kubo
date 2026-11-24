@@ -8,9 +8,10 @@
 
 ## 固定边界
 
-- 不修改 `electron/`、`src/core/`、`src/services/`、`src/stores/`。
+- 不修改 `electron/`、`src/core/`、`src/components/CaptureOverlay.vue` 等核心目录和文件。
 - 不修改 `package.json`、锁文件、构建配置、Capacitor 配置。
-- 不安装依赖，不执行 `git commit`、`git push`、`git reset`、`git clean`。
+- 不新增依赖；只允许在 `node_modules` 缺失时按 `package-lock.json` 运行 `npm ci`。
+- 不执行 `git add`、`git commit`、`git push`、`git reset`、`git clean`。
 - 不接触 API Key、账号、密码、模型文件。
 - 不决定功能、界面风格、技术栈、数据格式。
 - 只在任务卡明确列出的文件路径内工作。
@@ -53,7 +54,7 @@
 - `manifest.csv` 正好 5 行数据，尺寸与图片一致。
 - 不创建额外说明文档。
 
-## 任务 B：复习列表纯展示组件（等 Malloy 发 READY 后做）
+## 任务 B：复习列表纯展示组件（必须等 Malloy 发 READY）
 
 ### 唯一允许修改的文件
 
@@ -93,9 +94,9 @@ Emits：
 
 ### 验收标准
 
-- 只修改 `src/components/ReviewList.vue`。
-- `npm run typecheck` 通过。
-- `npm test` 通过。
+- 只修改 `src/components/ReviewList.vue`，`git status --short` 只出现 `?? src/components/ReviewList.vue`。
+- `npm run typecheck` 通过（它会检查新建的 `.vue` 文件）。
+- `npm test` 通过，但它只覆盖 `src/core/` 已有测试，不证明组件正确。
 - 删除、掌握切换、来源点击都只 emit，不自己改数据。
 - 输出实际执行的命令和结果。
 
