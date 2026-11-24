@@ -1,0 +1,32 @@
+[
+  {
+    "id": "jp-01",
+    "knownWordsCollapsed": ["日本語", "文章"],
+    "unknownWordsVisible": ["選択します"],
+    "knownGrammarCollapsed": ["～ます"]
+  },
+  {
+    "id": "jp-02",
+    "knownWordsCollapsed": ["単語"],
+    "unknownWordsVisible": ["今日", "新しい", "三つ", "覚えました"],
+    "knownGrammarCollapsed": ["～ます"]
+  },
+  {
+    "id": "jp-03",
+    "knownWordsCollapsed": ["文法"],
+    "unknownWordsVisible": ["この", "少し", "難しい", "練習", "すれば", "分かります"],
+    "knownGrammarCollapsed": ["～ます", "～ば"]
+  },
+  {
+    "id": "jp-04",
+    "knownWordsCollapsed": ["ボタン"],
+    "unknownWordsVisible": ["画面", "右上", "押してください"],
+    "knownGrammarCollapsed": []
+  },
+  {
+    "id": "jp-05",
+    "knownWordsCollapsed": [],
+    "unknownWordsVisible": ["既に", "習った", "内容", "表示されません"],
+    "knownGrammarCollapsed": ["～ます"]
+  }
+]
