@@ -22,6 +22,7 @@ type ViewMode = 'idle' | 'selecting' | 'loading' | 'result' | 'error'
 
 const PROFILE_KEY = 'studylens.profile'
 const MODEL_KEY = 'studylens.model'
+const BASE_URL_KEY = 'studylens.baseUrl'
 
 const mode = ref<ViewMode>('idle')
 const result = ref<AnalysisResult | null>(null)
@@ -29,6 +30,7 @@ const fromCache = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
 const modelId = ref(localStorage.getItem(MODEL_KEY) ?? 'local-model')
+const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? 'http://127.0.0.1:1234/v1')
 const level = ref<JapaneseLevel>('N5')
 const profile = ref<UserProfile>(loadProfile())
 const isElectron = computed(() => Boolean(window.studyLens))
@@ -36,7 +38,7 @@ const cache = new MemoryAnalysisCache()
 
 const service = computed(() => new AnalysisService(
   new LMStudioProvider({
-    baseUrl: 'http://127.0.0.1:1234/v1',
+    baseUrl: baseUrl.value.trim() || 'http://127.0.0.1:1234/v1',
     model: modelId.value.trim() || 'local-model'
   }),
   cache
@@ -60,6 +62,11 @@ watch(profile, (value) => {
 
 watch(modelId, () => {
   localStorage.setItem(MODEL_KEY, modelId.value)
+  void cache.clear()
+})
+
+watch(baseUrl, () => {
+  localStorage.setItem(BASE_URL_KEY, baseUrl.value)
   void cache.clear()
 })
 
@@ -165,6 +172,10 @@ function closeResult() {
       <label class="field">
         <span>LM Studio 模型 ID</span>
         <input v-model="modelId" autocomplete="off" placeholder="local-model" />
+      </label>
+      <label class="field">
+        <span>LM Studio 地址</span>
+        <input v-model="baseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1234/v1" />
       </label>
       <div class="metric">
         <span>待学习</span>
@@ -310,7 +321,7 @@ h2 {
 
 .settings-grid {
   display: grid;
-  grid-template-columns: 1fr 1.6fr 0.7fr 0.7fr;
+  grid-template-columns: 0.8fr 1.2fr 1.8fr 0.6fr 0.6fr;
   gap: 14px;
   margin-bottom: 18px;
 }
