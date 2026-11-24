@@ -32,7 +32,7 @@ brew install --cask android-studio
 |---|---|---|---|
 | OpenJDK 21 | 已安装 | 21.0.13.1 | `/opt/homebrew/opt/openjdk@21` |
 | Android Studio | 已安装 | 2026.2.2.10 | `/Applications/Android Studio.app` |
-| Android SDK | 必需组件已安装 | build-tools 36.0.0 / platform 37.0 | `$HOME/Library/Android/sdk` |
+| Android SDK | 必需组件已安装 | build-tools 35.0.0 / 36.0.0，platform 36 / 37.0 | `$HOME/Library/Android/sdk` |
 | adb | 已安装 | 37.0.3 | `$HOME/Library/Android/sdk/platform-tools/adb` |
 | Android 模拟器镜像 | 未安装 | Google Play ARM 64 v8a API 37 下载超时 | 不影响真机调试 |
 
@@ -55,6 +55,16 @@ Homebrew JDK 未链接到系统 Java 虚拟机目录，因此命令行构建需�
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
   ./android/gradlew -p android :app:assembleDebug --no-daemon
 ```
+
+2026-11-24 构建成功：
+
+- APK：`android/app/build/outputs/apk/debug/app-debug.apk`
+- 大小：约 7.9MB
+- 包名：`com.studylens.app`
+- versionName：`1.0`
+- minSdk：24
+- targetSdk / compileSdk：36
+- 当前 `adb devices` 没有连接真机，因此尚未安装测试。
 
 ## 赛后清理步骤
 
