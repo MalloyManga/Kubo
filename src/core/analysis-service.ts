@@ -14,7 +14,7 @@ export class AnalysisService {
   ) {}
 
   async analyze(image: ImagePayload, profile: UserProfile): Promise<AnalysisOutcome> {
-    const key = createAnalysisCacheKey(image, this.provider.name)
+    const key = createAnalysisCacheKey(image, this.provider.name, profile.level)
     const cached = await this.cache.get(key)
     const rawResult = cached ?? await this.provider.analyze({ image, level: profile.level })
 

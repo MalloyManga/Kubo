@@ -19,10 +19,15 @@ const result: AnalysisResult = {
 describe('MemoryAnalysisCache', () => {
   it('returns the latest value for the same key', async () => {
     const cache = new MemoryAnalysisCache()
-    const key = createAnalysisCacheKey(image, 'lm-studio')
+    const key = createAnalysisCacheKey(image, 'lm-studio', 'N5')
 
     await cache.set(key, result)
     expect(await cache.get(key)).toEqual(result)
+  })
+
+  it('separates cached analysis by learner level', () => {
+    expect(createAnalysisCacheKey(image, 'lm-studio', 'N5'))
+      .not.toBe(createAnalysisCacheKey(image, 'lm-studio', 'N4'))
   })
 
   it('evicts the least recently used entry', async () => {
