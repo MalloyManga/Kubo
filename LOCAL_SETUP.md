@@ -2,6 +2,7 @@
 
 - 记录日期：2026-11-24
 - 项目：StudyLens
+- 当前项目路径：`/Users/malloy/Projects/untitled folder`
 - 分支：`feat/studylens-mvp`
 - 用途：比赛期间构建和真机验证 Android APK
 - 赛后要求：由 Malloy 确认后清除本次安装的环境和缓存
@@ -65,6 +66,19 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 - minSdk：24
 - targetSdk / compileSdk：36
 - 当前 `adb devices` 没有连接真机，因此尚未安装测试。
+- 最新 APK 已包含 Android 图片裁剪、复习列表、Windows 结果定位和最终模型修复。
+
+## LM Studio 实测
+
+- 服务地址：`http://127.0.0.1:1234/v1`
+- 模型：`qwen/qwen3-vl-8b`
+- 输入：800×360 日文截图，两句正文
+- 最终耗时：约 26.6 秒
+- 输出：合法 JSON Schema，最多 6 个词、2 个语法点
+- 原文：保留换行，逐字转录通过
+- surface：约束为原文连续片段
+- 形容词 lemma：模型输出截断时由 provider 确定性补全
+- 已知风险：单图单次验证；长截图仍可能超过 45 秒；读音偶有错误
 
 ## 赛后清理步骤
 
