@@ -3,6 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import CaptureOverlay from './components/CaptureOverlay.vue'
+import ImageCropOverlay from './components/ImageCropOverlay.vue'
+import ResultPanel from './components/ResultPanel.vue'
+import ReviewList from './components/ReviewList.vue'
 import { AnalysisService } from './core/analysis-service'
 import { MemoryAnalysisCache } from './core/cache'
 import { filterAnalysis } from './core/filter'
@@ -10,7 +13,9 @@ import { LMStudioProvider } from './core/lm-studio-provider'
 import {
   addWordToReview,
   createDefaultProfile,
-  markWordKnown
+  markWordKnown,
+  removeReviewItem,
+  setReviewMastered
 } from './core/profile'
 import type {
   AnalysisResult,
@@ -29,6 +34,9 @@ const BASE_URL_KEY = 'studylens.baseUrl'
 
 const mode = ref<ViewMode>('idle')
 const result = ref<AnalysisResult | null>(null)
+const selectionRect = ref<CaptureRect | null>(null)
+const androidImage = ref('')
+const isCropping = ref(false)
 const fromCache = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
@@ -96,6 +104,7 @@ async function startCapture() {
   errorMessage.value = ''
   notice.value = ''
   result.value = null
+  selectionRect.value = null
   mode.value = 'selecting'
 
   if (window.studyLens) {
@@ -113,11 +122,9 @@ async function pickAndroidPhoto() {
     })
     if (!photo.dataUrl) return
 
-    const format = photo.format === 'jpeg' ? 'image/jpeg' : 'image/png'
-    await analyzeImage({
-      dataUrl: photo.dataUrl,
-      mimeType: format
-    })
+    androidImage.value = photo.dataUrl
+    isCropping.value = true
+    errorMessage.value = ''
   } catch (error) {
     if (error instanceof Error && /cancel/i.test(error.message)) return
     errorMessage.value = error instanceof Error ? error.message : '无法读取图片。'
@@ -132,7 +139,24 @@ async function handleCapture(rect: CaptureRect) {
     return
   }
 
+  selectionRect.value = rect
   await analyzeImage(await window.studyLens.captureScreen(rect))
+}
+
+async function handleAndroidCrop(payload: { dataUrl: string; rect: CaptureRect }) {
+  isCropping.value = false
+  androidImage.value = ''
+  await analyzeImage({
+    dataUrl: payload.dataUrl,
+    mimeType: 'image/png',
+    width: payload.rect.width,
+    height: payload.rect.height
+  })
+}
+
+function cancelAndroidCrop() {
+  isCropping.value = false
+  androidImage.value = ''
 }
 
 async function analyzeImage(image: ImagePayload) {
@@ -171,8 +195,21 @@ function addReview(word: WordAnalysis) {
   notice.value = `已加入复习：${word.surface}`
 }
 
+function handleMasteryChange(payload: { id: string; mastered: boolean }) {
+  profile.value = setReviewMastered(profile.value, payload.id, payload.mastered)
+}
+
+function handleRemoveReview(id: string) {
+  profile.value = removeReviewItem(profile.value, id)
+}
+
+function handleOpenSource(item: UserProfile['reviewItems'][number]) {
+  notice.value = `来源：${item.originalText}`
+}
+
 function closeResult() {
   result.value = null
+  selectionRect.value = null
   mode.value = 'idle'
   if (window.studyLens) {
     void window.studyLens.hideCapture()
@@ -182,6 +219,12 @@ function closeResult() {
 
 <template>
   <CaptureOverlay v-if="mode === 'selecting'" @capture-complete="handleCapture" @cancel="handleCancel" />
+  <ImageCropOverlay
+    v-if="isCropping && androidImage"
+    :src="androidImage"
+    @confirm="handleAndroidCrop"
+    @cancel="cancelAndroidCrop"
+  />
 
   <main v-if="!isElectron" class="app-shell">
     <header class="hero">
@@ -256,44 +299,45 @@ function closeResult() {
       </template>
       <p v-if="notice" class="notice">{{ notice }}</p>
     </section>
+
+    <section class="review-card">
+      <div class="result-heading">
+        <h2>复习列表</h2>
+        <span>{{ reviewCount }} 项</span>
+      </div>
+      <ReviewList
+        :items="profile.reviewItems"
+        @mastery-change="handleMasteryChange"
+        @remove="handleRemoveReview"
+        @open-source="handleOpenSource"
+      />
+    </section>
   </main>
 
-  <aside v-else-if="mode === 'loading' || mode === 'result' || mode === 'error'" class="result-panel">
+  <ResultPanel
+    v-else-if="mode === 'result' && result && selectionRect"
+    :result="result"
+    :rect="selectionRect"
+    :from-cache="fromCache"
+    :review-count="reviewCount"
+    :notice="notice"
+    @close="closeResult"
+    @mark-known="markKnown"
+    @add-review="addReview"
+  />
+
+  <aside v-else-if="mode === 'loading' || mode === 'error'" class="result-panel">
     <div class="panel-header">
       <div>
         <p class="eyebrow">STUDYLENS</p>
         <h2 v-if="mode === 'loading'">正在分析</h2>
-        <h2 v-else-if="mode === 'error'">分析失败</h2>
-        <h2 v-else>{{ fromCache ? '缓存结果' : '分析完成' }}</h2>
+        <h2 v-else>分析失败</h2>
       </div>
       <button class="icon-button" type="button" aria-label="关闭" @click="closeResult">×</button>
     </div>
 
     <p v-if="mode === 'error'" class="error-text">{{ errorMessage }}</p>
-    <p v-else-if="mode === 'loading'" class="muted">正在请求本机 LM Studio…</p>
-
-    <template v-else-if="result">
-      <p class="original-text">{{ result.originalText }}</p>
-      <p class="translation">{{ result.translation }}</p>
-      <div class="panel-summary">
-        <span>{{ unknownWordCount }} 个待学词</span>
-        <span>{{ reviewCount }} 个复习项</span>
-      </div>
-      <div class="word-list">
-        <article v-for="(word, index) in result.words" :key="`${word.surface}-${index}`" :class="{ known: word.isKnown }">
-          <div>
-            <strong>{{ word.surface }}</strong>
-            <span v-if="word.reading">{{ word.reading }}</span>
-            <p>{{ word.meaning }}</p>
-          </div>
-          <div class="word-actions">
-            <button type="button" :disabled="word.isKnown" @click="markKnown(word)">{{ word.isKnown ? '已掌握' : '标记掌握' }}</button>
-            <button type="button" @click="addReview(word)">加入复习</button>
-          </div>
-        </article>
-      </div>
-      <p v-if="notice" class="notice">{{ notice }}</p>
-    </template>
+    <p v-else class="muted">正在请求本机 LM Studio…</p>
   </aside>
 </template>
 
@@ -362,6 +406,7 @@ h2 {
 .field,
 .metric,
 .status-card,
+.review-card,
 .result-panel {
   border: 1px solid rgb(255 255 255 / 10%);
   background: rgb(19 27 48 / 82%);
@@ -398,10 +443,15 @@ h2 {
   font-size: 28px;
 }
 
-.status-card {
+.status-card,
+.review-card {
   min-height: 260px;
   padding: 26px;
   border-radius: 18px;
+}
+
+.review-card {
+  margin-top: 18px;
 }
 
 .result-heading,

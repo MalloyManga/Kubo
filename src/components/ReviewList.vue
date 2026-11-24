@@ -80,7 +80,7 @@ function openSource(item: ReviewItem): void {
 .empty {
   margin: 0;
   padding: 24px 0;
-  color: #6b7280;
+  color: #aab6d3;
   text-align: center;
 }
 
@@ -95,15 +95,15 @@ function openSource(item: ReviewItem): void {
 
 .item {
   padding: 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid rgb(140 180 255 / 18%);
   border-radius: 10px;
-  background: #ffffff;
+  background: rgb(140 180 255 / 7%);
   transition: opacity 0.15s ease;
 }
 
 .item.is-mastered {
   opacity: 0.55;
-  background: #f9fafb;
+  background: rgb(255 255 255 / 2%);
 }
 
 .head {
@@ -115,30 +115,30 @@ function openSource(item: ReviewItem): void {
 .surface {
   font-size: 1.05rem;
   font-weight: 600;
-  color: #111827;
+  color: #edf2ff;
 }
 
 .reading {
   font-size: 0.85rem;
-  color: #6b7280;
+  color: #8cb4ff;
 }
 
 .badge {
   margin-left: auto;
   font-size: 0.75rem;
-  color: #6b7280;
+  color: #9faccc;
 }
 
 .meaning {
   margin: 6px 0;
-  color: #1f2937;
+  color: #b8c4df;
 }
 
 .source {
   padding: 0;
   border: none;
   background: none;
-  color: #2563eb;
+  color: #8cb4ff;
   font: inherit;
   text-align: left;
   text-decoration: underline;
@@ -146,7 +146,7 @@ function openSource(item: ReviewItem): void {
 }
 
 .source:hover {
-  color: #1d4ed8;
+  color: #b8d0ff;
 }
 
 .actions {
@@ -157,24 +157,24 @@ function openSource(item: ReviewItem): void {
 
 .actions button {
   padding: 4px 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid rgb(255 255 255 / 14%);
   border-radius: 6px;
-  background: #ffffff;
-  color: #374151;
+  background: transparent;
+  color: #dfe7fa;
   font: inherit;
   cursor: pointer;
 }
 
 .actions button:hover {
-  background: #f3f4f6;
+  background: rgb(140 180 255 / 10%);
 }
 
 .actions .danger {
-  border-color: #fecaca;
-  color: #b91c1c;
+  border-color: rgb(255 159 159 / 32%);
+  color: #ff9f9f;
 }
 
 .actions .danger:hover {
-  background: #fef2f2;
+  background: rgb(255 159 159 / 10%);
 }
 </style>
