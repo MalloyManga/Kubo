@@ -68,6 +68,17 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 - 当前 `adb devices` 没有连接真机，因此尚未安装测试。
 - 最新 APK 已包含 Android 图片裁剪、复习列表、Windows 结果定位和最终模型修复。
 
+## Windows 打包产物
+
+- 目录：`release/StudyLens-0.1.0-win-x64/`
+- ZIP：`release/StudyLens-0.1.0-win-x64.zip`（约 156MB）
+- 可执行文件：`StudyLens.exe`
+- 架构：PE32+ x86-64
+- 构建方式：官方 Electron 45.4.1 win32-x64 ZIP + 已验证的 `app.asar`
+- 代理：`http://127.0.0.1:7897`
+- 原因：electron-builder 的 Node 下载器持续 TLS 断流，`curl` 走代理稳定
+- 状态：已在 Mac 上核验文件架构和 ZIP 内容，尚未在 Windows 真机运行
+
 ## LM Studio 实测
 
 - 服务地址：`http://127.0.0.1:1234/v1`
