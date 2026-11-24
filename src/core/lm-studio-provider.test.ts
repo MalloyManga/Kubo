@@ -5,7 +5,9 @@ const validPayload = {
   choices: [{
     message: {
       content: JSON.stringify({
+        sourceLanguage: '日语',
         originalText: '日本語',
+        summary: '关于日语的文本。',
         translation: '日语',
         words: [{
           surface: '新しい',
@@ -55,6 +57,44 @@ describe('LMStudioProvider', () => {
     }
     expect(body.model).toBe('test-vlm')
     expect(body.response_format.type).toBe('json_schema')
+  })
+
+  it('omits phonetic readings for languages that do not use them', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              sourceLanguage: '英语',
+              originalText: 'learn',
+              summary: '学习。',
+              translation: '学习',
+              words: [{
+                surface: 'learn',
+                reading: '林',
+                lemma: 'learn',
+                partOfSpeech: '动词',
+                meaning: '学习',
+                isKnown: false
+              }],
+              grammarPoints: []
+            })
+          }
+        }]
+      })
+    }))
+
+    const provider = new LMStudioProvider({
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      model: 'test-vlm'
+    })
+    const result = await provider.analyze({
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
+      level: 'N5'
+    })
+
+    expect(result.words[0]?.reading).toBeUndefined()
   })
 
   it('rejects invalid model JSON', async () => {

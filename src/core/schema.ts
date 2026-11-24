@@ -2,7 +2,9 @@ import { z } from 'zod'
 import type { AnalysisResult } from './types'
 
 export const analysisResultSchema = z.object({
+  sourceLanguage: z.string().min(1),
   originalText: z.string().min(1),
+  summary: z.string().min(1),
   translation: z.string().min(1),
   words: z.array(z.object({
     surface: z.string().min(1),

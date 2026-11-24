@@ -31,7 +31,9 @@ export interface GrammarAnalysis {
 }
 
 export interface AnalysisResult {
+  sourceLanguage: string
   originalText: string
+  summary: string
   translation: string
   words: WordAnalysis[]
   grammarPoints: GrammarAnalysis[]

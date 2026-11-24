@@ -3,7 +3,9 @@ import { filterAnalysis } from './filter'
 import type { AnalysisResult, UserProfile } from './types'
 
 const result: AnalysisResult = {
+  sourceLanguage: '日语',
   originalText: '文章を選択します。',
+  summary: '选择一段文章。',
   translation: '选择文章。',
   words: [
     { surface: '文章', lemma: '文章', meaning: '文章', isKnown: false },

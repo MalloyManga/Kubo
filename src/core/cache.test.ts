@@ -10,7 +10,9 @@ const image: ImagePayload = {
 }
 
 const result: AnalysisResult = {
+  sourceLanguage: '日语',
   originalText: '日本語',
+  summary: '关于日语的文本。',
   translation: '日语',
   words: [],
   grammarPoints: []
