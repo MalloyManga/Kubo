@@ -32,8 +32,9 @@ brew install --cask android-studio
 |---|---|---|---|
 | OpenJDK 21 | 已安装 | 21.0.13.1 | `/opt/homebrew/opt/openjdk@21` |
 | Android Studio | 已安装 | 2026.2.2.10 | `/Applications/Android Studio.app` |
-| Android SDK | 待初始化 | 未生成 | 预期 `$HOME/Library/Android/sdk` |
-| adb | 不可用 | 未安装 | 预期 `$HOME/Library/Android/sdk/platform-tools/adb` |
+| Android SDK | 必需组件已安装 | build-tools 36.0.0 / platform 37.0 | `$HOME/Library/Android/sdk` |
+| adb | 已安装 | 37.0.3 | `$HOME/Library/Android/sdk/platform-tools/adb` |
+| Android 模拟器镜像 | 未安装 | Google Play ARM 64 v8a API 37 下载超时 | 不影响真机调试 |
 
 ## 屏幕采集权限验证
 
@@ -45,6 +46,15 @@ brew install --cask android-studio
 - 平均亮度：45.25
 
 结论：StudyLens 的 Electron 屏幕采集当前可用，无需为了该项目重启 Qoder。macOS 若仍显示重启提示，只在 Qoder 自身功能被拦截时再处理。
+
+## Android 构建命令
+
+Homebrew JDK 未链接到系统 Java 虚拟机目录，因此命令行构建需要显式设置 `JAVA_HOME`：
+
+```bash
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
+  ./android/gradlew -p android :app:assembleDebug --no-daemon
+```
 
 ## 赛后清理步骤
 
