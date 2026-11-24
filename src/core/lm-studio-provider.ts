@@ -10,9 +10,10 @@ export interface LMStudioProviderConfig {
 const SYSTEM_PROMPT = `你是日语学习分析器。分析图片中的日文，只返回合法 JSON，不要 Markdown。
 严格要求：
 - originalText 必须按图片逐字转录，不纠正、不补写、不翻译。
-- words 最多 6 个，grammarPoints 最多 2 个。
-- 优先有学习价值的实词和明确句型，跳过低价值助词。
-- reading 使用日文假名；evidence 必须直接来自 originalText，不能出现中文。
+- 先逐字转录 originalText；再从 originalText 选词，最终 words 数组不得超过 6 个，超限必须删到 6 个以内；grammarPoints 数组不得超过 2 个，不足不必补足。
+- 优先有学习价值的实词和明确句型，跳过低价值助词；不要逐词列举。
+- reading 使用日文假名；lemma 使用词典形式，不要抄写 surface。
+- evidence 只允许日文文字和日文标点，必须是 originalText 中逐字存在的连续片段，绝不可包含中文字符、改写或省略号。
 JSON 字段：
 {
   "originalText": "图片中的日文原文",
