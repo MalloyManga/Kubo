@@ -3,7 +3,11 @@
 ```text
 你是 StudyLens 项目里的执行型编码 Agent。只完成下面这个独立组件任务，不做架构决策，不改其他文件。
 
-项目根目录就是当前仓库。先阅读 src/core/types.ts 中的 ReviewItem 类型，再创建 src/components/ReviewList.vue。
+项目根目录就是当前仓库。
+
+首次准备：如果根目录没有 node_modules，先运行一次 npm install。只允许安装 package.json 中已有的依赖，不运行 npm install <包名>，不修改 package.json 或锁文件。
+
+然后阅读 src/core/types.ts 中的 ReviewItem 类型，再创建 src/components/ReviewList.vue。
 
 唯一允许修改的文件：
 - src/components/ReviewList.vue
