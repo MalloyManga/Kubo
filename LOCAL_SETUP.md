@@ -35,6 +35,17 @@ brew install --cask android-studio
 | Android SDK | 待初始化 | 未生成 | 预期 `$HOME/Library/Android/sdk` |
 | adb | 不可用 | 未安装 | 预期 `$HOME/Library/Android/sdk/platform-tools/adb` |
 
+## 屏幕采集权限验证
+
+2026-11-24 使用独立 Electron 进程调用 `desktopCapturer.getSources` 实测：
+
+- 屏幕源数量：1
+- 缩略图：277×180，非空
+- 非黑像素：49,852 / 49,860
+- 平均亮度：45.25
+
+结论：StudyLens 的 Electron 屏幕采集当前可用，无需为了该项目重启 Qoder。macOS 若仍显示重启提示，只在 Qoder 自身功能被拦截时再处理。
+
 ## 赛后清理步骤
 
 以下命令仅供赛后手动执行，当前不执行。执行前先备份项目、APK、签名文件和必要测试证据。
