@@ -21,6 +21,8 @@ export const analysisResultSchema = z.object({
   confidence: z.number().min(0).max(1).optional()
 })
 
+export const analysisResultJsonSchema = z.toJSONSchema(analysisResultSchema)
+
 export function parseAnalysisResult(value: unknown): AnalysisResult {
   return analysisResultSchema.parse(value)
 }

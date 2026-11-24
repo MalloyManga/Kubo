@@ -1,4 +1,4 @@
-import { parseAnalysisResult } from './schema'
+import { analysisResultJsonSchema, parseAnalysisResult } from './schema'
 import type { AnalysisResult, InferenceProvider, ProviderInput } from './types'
 
 export interface LMStudioProviderConfig {
@@ -49,7 +49,14 @@ export class LMStudioProvider implements InferenceProvider {
         body: JSON.stringify({
           model: this.config.model,
           temperature: 0.2,
-          response_format: { type: 'json_object' },
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'studylens_analysis',
+              strict: true,
+              schema: analysisResultJsonSchema
+            }
+          },
           messages: [
             { role: 'system', content: SYSTEM_PROMPT },
             {

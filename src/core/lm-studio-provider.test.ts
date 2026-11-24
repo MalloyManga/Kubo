@@ -41,8 +41,12 @@ describe('LMStudioProvider', () => {
       'http://127.0.0.1:1234/v1/chat/completions',
       expect.objectContaining({ method: 'POST' })
     )
-    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as { model: string }
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
+      model: string
+      response_format: { type: string }
+    }
     expect(body.model).toBe('test-vlm')
+    expect(body.response_format.type).toBe('json_schema')
   })
 
   it('rejects invalid model JSON', async () => {
