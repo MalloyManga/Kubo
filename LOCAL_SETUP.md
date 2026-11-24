@@ -91,6 +91,34 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 - 形容词 lemma：模型输出截断时由 provider 确定性补全
 - 已知风险：单图单次验证；长截图仍可能超过 45 秒；读音偶有错误
 
+## Android 端侧模型 spike
+
+- 设备：Huawei MRO-W00，Android 12，12GB RAM，arm64-v8a，8 CPU 线程
+- 运行时：llama.cpp `b12676` 官方 Android arm64 包
+- 平板目录：`/data/local/tmp/llama`
+- 主模型：`Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf`，约 1.93GB
+- 视觉投影器：`mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf`，约 845MB
+- 模型来源：`ggml-org/Qwen2.5-VL-3B-Instruct-GGUF`
+- 推理后端：CPU；`--list-devices` 返回 `(none)`
+- 推荐参数：`-t 8 -tb 8 -c 4096 --image-max-tokens 768 -n 512 --temp 0.1 -ngl 0 --no-mmproj-offload`
+- 结构化输出：`--json-schema-file` + 强系统提示词
+
+实测：
+
+| 输入 | 视觉编码 | 总耗时 | 结果 |
+|---|---:|---:|---|
+| 日文 800×360 | 约 30.5 秒 | 约 84 秒 | 原文准确；摘要中文；翻译默认英文，需回退摘要；词条基本来自原文 |
+| 英文 800×360 | 约 30.7 秒 | 约 74 秒 | 原文、摘要、翻译、概念均正常 |
+
+结论：端侧多模态路线可运行，但 3B Q4 的日文翻译和语法解释仍需后处理；512 token 不提升速度且质量下降，768 token 是当前最佳平衡。
+
+App 集成待办：
+
+- 把 llama.cpp 二进制和动态库放入 App 私有目录，不能依赖 `/data/local/tmp`。
+- 模型首次运行下载到 App 私有存储，不把 2.8GB 模型直接塞进 APK。
+- 用 Capacitor Kotlin Plugin 执行本地推理、传递 JSON Schema、取消和释放内存。
+- provider 增加“翻译无中文时回退中文摘要”的确定性规则。
+
 ## 赛后清理步骤
 
 以下命令仅供赛后手动执行，当前不执行。执行前先备份项目、APK、签名文件和必要测试证据。
@@ -109,3 +137,4 @@ rm -rf "$HOME/Library/Application Support/Google/AndroidStudio"*
 - 不使用 `brew autoremove`，避免误删其他项目共用的 Homebrew 依赖。
 - 如果 SDK 或 AVD 中有其他项目仍在使用的数据，先确认再删除。
 - 清理后重新运行 `java -version`、`adb devices` 和 Android Studio 检查是否移除干净。
+- 平板端侧 spike 文件位于 `/data/local/tmp/llama`，集成完成后可用 `adb shell rm -rf /data/local/tmp/llama` 清理。
