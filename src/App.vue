@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Capacitor } from '@capacitor/core'
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import CaptureOverlay from './components/CaptureOverlay.vue'
 import { AnalysisService } from './core/analysis-service'
 import { MemoryAnalysisCache } from './core/cache'
@@ -13,6 +15,7 @@ import {
 import type {
   AnalysisResult,
   CaptureRect,
+  ImagePayload,
   JapaneseLevel,
   UserProfile,
   WordAnalysis
@@ -34,6 +37,7 @@ const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? 'http://127.0.0.1:1234
 const level = ref<JapaneseLevel>('N5')
 const profile = ref<UserProfile>(loadProfile())
 const isElectron = computed(() => Boolean(window.studyLens))
+const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
 const cache = new MemoryAnalysisCache()
 
 const service = computed(() => new AnalysisService(
@@ -84,6 +88,11 @@ onMounted(() => {
 onBeforeUnmount(() => unsubscribeCapture?.())
 
 async function startCapture() {
+  if (isAndroid.value) {
+    await pickAndroidPhoto()
+    return
+  }
+
   errorMessage.value = ''
   notice.value = ''
   result.value = null
@@ -95,6 +104,27 @@ async function startCapture() {
   }
 }
 
+async function pickAndroidPhoto() {
+  try {
+    const photo = await Camera.getPhoto({
+      source: CameraSource.Photos,
+      resultType: CameraResultType.DataUrl,
+      quality: 85
+    })
+    if (!photo.dataUrl) return
+
+    const format = photo.format === 'jpeg' ? 'image/jpeg' : 'image/png'
+    await analyzeImage({
+      dataUrl: photo.dataUrl,
+      mimeType: format
+    })
+  } catch (error) {
+    if (error instanceof Error && /cancel/i.test(error.message)) return
+    errorMessage.value = error instanceof Error ? error.message : '无法读取图片。'
+    mode.value = 'error'
+  }
+}
+
 async function handleCapture(rect: CaptureRect) {
   if (!window.studyLens) {
     errorMessage.value = '浏览器预览不支持真实截屏，请使用 Electron 桌面端。'
@@ -102,11 +132,14 @@ async function handleCapture(rect: CaptureRect) {
     return
   }
 
+  await analyzeImage(await window.studyLens.captureScreen(rect))
+}
+
+async function analyzeImage(image: ImagePayload) {
   mode.value = 'loading'
   errorMessage.value = ''
 
   try {
-    const image = await window.studyLens.captureScreen(rect)
     const outcome = await service.value.analyze(image, profile.value)
     result.value = outcome.result
     fromCache.value = outcome.fromCache
@@ -157,7 +190,7 @@ function closeResult() {
         <h1>StudyLens</h1>
         <p class="subtitle">框选日文，只看仍需学习的内容。</p>
       </div>
-      <button class="primary-button" type="button" @click="startCapture">开始框选</button>
+      <button class="primary-button" type="button" @click="startCapture">{{ isAndroid ? '从相册选择' : '开始框选' }}</button>
     </header>
 
     <section class="settings-grid" aria-label="学习设置">

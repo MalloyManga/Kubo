@@ -16,6 +16,7 @@
     "android:open": "cap open android"
   },
   "dependencies": {
+    "@capacitor/camera": "^8.2.6",
     "@capacitor/core": "^8.6.2",
     "vue": "^3.5.46",
     "zod": "^4.6.7"
