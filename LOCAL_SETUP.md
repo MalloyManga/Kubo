@@ -1,0 +1,55 @@
+# 本机 Android 构建环境记录
+
+- 记录日期：2026-11-24
+- 项目：StudyLens
+- 分支：`feat/studylens-mvp`
+- 用途：比赛期间构建和真机验证 Android APK
+- 赛后要求：由 Malloy 确认后清除本次安装的环境和缓存
+
+## 安装命令
+
+```bash
+brew install openjdk@21
+brew install --cask android-studio
+```
+
+## 预期安装位置
+
+| 组件 | 路径 |
+|---|---|
+| OpenJDK 21 | `/opt/homebrew/opt/openjdk@21` |
+| Java 可执行文件 | `/opt/homebrew/opt/openjdk@21/bin/java` |
+| Android Studio | `/Applications/Android Studio.app` |
+| Android SDK | `$HOME/Library/Android/sdk` |
+| adb | `$HOME/Library/Android/sdk/platform-tools/adb` |
+| Gradle 用户缓存 | `$HOME/.gradle` |
+| Android Studio 用户配置 | `$HOME/Library/Application Support/Google/` |
+| AVD 与 adb 配置 | `$HOME/.android/` |
+
+## 实际安装状态
+
+| 组件 | 状态 | 版本 | 实际路径 |
+|---|---|---|---|
+| OpenJDK 21 | 安装中 | 待核验 | 待核验 |
+| Android Studio | 安装中 | 待核验 | 待核验 |
+| Android SDK | 待初始化 | 待核验 | 待核验 |
+| adb | 待核验 | 待核验 | 待核验 |
+
+## 赛后清理步骤
+
+以下命令仅供赛后手动执行，当前不执行。执行前先备份项目、APK、签名文件和必要测试证据。
+
+```bash
+brew uninstall --cask android-studio
+brew uninstall openjdk@21
+rm -rf "$HOME/Library/Android/sdk"
+rm -rf "$HOME/.gradle"
+rm -rf "$HOME/.android"
+rm -rf "$HOME/Library/Application Support/Google/AndroidStudio"*
+```
+
+注意：
+
+- 不使用 `brew autoremove`，避免误删其他项目共用的 Homebrew 依赖。
+- 如果 SDK 或 AVD 中有其他项目仍在使用的数据，先确认再删除。
+- 清理后重新运行 `java -version`、`adb devices` 和 Android Studio 检查是否移除干净。
