@@ -1,6 +1,8 @@
 {
   "name": "studylens",
   "version": "0.1.0",
+  "description": "AI-powered screen lens for Japanese study",
+  "author": "StudyLens Team",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
