@@ -1,8 +1,23 @@
-const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen } = require('electron')
+const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, screen, Tray } = require('electron')
 const path = require('node:path')
 
+const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+L'
+
 let captureWindow = null
+let tray = null
 let quitting = false
+
+function createTray() {
+  tray = new Tray(path.join(__dirname, '../build/icon.png'))
+  tray.setToolTip('StudyLens')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'StudyLens', enabled: false },
+    { type: 'separator' },
+    { label: `Start capture (${CAPTURE_SHORTCUT})`, click: showCapture },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() }
+  ]))
+}
 
 function createCaptureWindow() {
   const display = screen.getPrimaryDisplay()
@@ -99,10 +114,13 @@ async function captureScreen(_event, rect) {
 
 app.whenReady().then(() => {
   createCaptureWindow()
+  createTray()
 
-  const registered = globalShortcut.register('CommandOrControl+Shift+L', showCapture)
+  const registered = globalShortcut.register(CAPTURE_SHORTCUT, showCapture)
   if (!registered) {
-    console.warn('StudyLens 全局快捷键注册失败，可能已被其他应用占用。')
+    console.warn(`StudyLens 全局快捷键注册失败：${CAPTURE_SHORTCUT} 不可用，可能已被其他应用占用；请使用托盘菜单 Start capture。`)
+  } else {
+    console.info(`StudyLens 全局快捷键已注册：${CAPTURE_SHORTCUT}`)
   }
 
   ipcMain.handle('capture:show', showCapture)
@@ -124,4 +142,6 @@ app.on('activate', () => {
 app.on('will-quit', () => {
   quitting = true
   globalShortcut.unregisterAll()
+  if (tray && !tray.isDestroyed()) tray.destroy()
+  tray = null
 })
