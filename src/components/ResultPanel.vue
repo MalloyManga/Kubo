@@ -21,10 +21,11 @@ const emit = defineEmits<{
   'add-review': [word: WordAnalysis]
 }>()
 
-const DEFAULT_PANEL_WIDTH = 420
-const DEFAULT_PANEL_HEIGHT = 480
+const DEFAULT_PANEL_WIDTH = 380
+const DEFAULT_PANEL_HEIGHT = 420
 const VIEWPORT_MARGIN = 16
 
+const activeTab = ref<'concepts' | 'rules'>('concepts')
 const panel = ref<HTMLElement | null>(null)
 const viewport = ref(readViewport())
 const panelSize = ref({ width: DEFAULT_PANEL_WIDTH, height: DEFAULT_PANEL_HEIGHT })
@@ -89,7 +90,7 @@ onBeforeUnmount(() => {
     class="result-panel"
     :style="panelStyle"
     role="dialog"
-    aria-label="截图分析结果"
+    aria-label="内容分析结果"
   >
     <header class="panel-header">
       <div>
@@ -100,24 +101,55 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="panel-summary">
-      <span>{{ unknownWordCount }} 个待学词</span>
-      <span>{{ reviewCount }} 个复习项</span>
+      <span>{{ unknownWordCount }} 待学习</span>
+      <span>{{ reviewCount }} 已收藏</span>
     </div>
 
     <section class="text-section" aria-label="原文与翻译">
-      <h3>原文</h3>
-      <p class="original-text">{{ result.originalText }}</p>
-      <h3>翻译</h3>
-      <p class="translation">{{ result.translation }}</p>
+      <div class="text-block source-block">
+        <h3>原文</h3>
+        <p class="original-text">{{ result.originalText }}</p>
+      </div>
+      <div class="text-block translation-block">
+        <h3>摘要</h3>
+        <p class="translation summary">{{ result.summary }}</p>
+        <h3>翻译</h3>
+        <p class="translation">{{ result.translation }}</p>
+      </div>
     </section>
 
-    <section class="word-section" aria-label="词汇">
-      <div class="section-heading">
-        <h3>词汇</h3>
-        <span>{{ result.words.length }}</span>
+    <section class="detail-section" aria-label="分析详情">
+      <div class="result-tabs" role="tablist" aria-label="分析详情">
+        <button
+          id="electron-concepts-tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'concepts'"
+          aria-controls="electron-concepts-panel"
+          @click="activeTab = 'concepts'"
+        >
+          关键概念 <span>{{ result.words.length }}</span>
+        </button>
+        <button
+          id="electron-rules-tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'rules'"
+          aria-controls="electron-rules-panel"
+          @click="activeTab = 'rules'"
+        >
+          规则解释 <span>{{ result.grammarPoints.length }}</span>
+        </button>
       </div>
-      <p v-if="result.words.length === 0" class="empty-state">未识别到词汇。</p>
-      <div v-else class="word-list">
+
+      <div
+        v-if="activeTab === 'concepts'"
+        id="electron-concepts-panel"
+        role="tabpanel"
+        aria-labelledby="electron-concepts-tab"
+        class="word-list"
+      >
+        <p v-if="result.words.length === 0" class="empty-state">未识别到关键概念。</p>
         <article
           v-for="(word, index) in result.words"
           :key="`${word.surface}-${index}`"
@@ -136,13 +168,35 @@ onBeforeUnmount(() => {
               :disabled="word.isKnown"
               :aria-label="word.isKnown ? `${word.surface} 已掌握` : `标记掌握 ${word.surface}`"
               @click="emit('mark-known', word)"
-            >{{ word.isKnown ? '已掌握' : '标记掌握' }}</button>
+            >{{ word.isKnown ? '已掌握' : '标为已掌握' }}</button>
             <button
               type="button"
-              :aria-label="`将 ${word.surface} 加入复习`"
+              :aria-label="`收藏 ${word.surface}`"
               @click="emit('add-review', word)"
-            >加入复习</button>
+            >收藏</button>
           </div>
+        </article>
+      </div>
+
+      <div
+        v-else
+        id="electron-rules-panel"
+        role="tabpanel"
+        aria-labelledby="electron-rules-tab"
+        class="rule-list"
+      >
+        <p v-if="result.grammarPoints.length === 0" class="empty-state">未识别到规则。</p>
+        <article
+          v-for="(point, index) in result.grammarPoints"
+          :key="`${point.pattern}-${index}`"
+          :class="{ known: point.isKnown }"
+        >
+          <div class="rule-heading">
+            <strong>{{ point.pattern }}</strong>
+            <span v-if="point.isKnown" class="known-badge">已掌握</span>
+          </div>
+          <p class="rule-explanation">{{ point.explanation }}</p>
+          <p v-if="point.evidence" class="rule-evidence"><span>依据</span>{{ point.evidence }}</p>
         </article>
       </div>
     </section>
@@ -156,35 +210,35 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 90;
   box-sizing: border-box;
-  width: 420px;
+  width: 380px;
   max-height: calc(100vh - 32px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 20px;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 18px;
-  background: rgb(19 27 48 / 96%);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 32%);
-  color: #edf2ff;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgb(20 26 34 / 97%);
+  box-shadow: 0 16px 44px rgb(0 0 0 / 38%);
+  color: var(--text);
   backdrop-filter: blur(18px);
 }
 
 .panel-header,
 .panel-summary,
-.section-heading,
-.word-heading {
+.word-heading,
+.rule-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .eyebrow {
-  margin: 0 0 6px;
-  color: #8cb4ff;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
 }
 
 h2,
@@ -194,83 +248,130 @@ p {
 }
 
 h2 {
-  font-size: 20px;
+  font-size: 17px;
+  letter-spacing: -0.01em;
 }
 
 h3 {
-  font-size: 13px;
+  color: var(--accent);
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .panel-summary {
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgb(140 180 255 / 8%);
-  color: #aab6d3;
-  font-size: 12px;
+  margin: 12px 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 11px;
 }
 
-.text-section,
-.word-section {
-  margin-top: 20px;
+.text-section {
+  display: grid;
+  gap: 8px;
 }
 
-.text-section h3 {
-  color: #8cb4ff;
+.text-block {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+}
+
+.source-block {
+  border-color: rgb(114 167 255 / 28%);
+  background: linear-gradient(135deg, rgb(114 167 255 / 9%), var(--bg) 72%);
+}
+
+.original-text,
+.translation {
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .original-text {
-  margin-top: 7px;
-  color: #f5f7ff;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.65;
 }
 
 .translation {
-  margin-top: 7px;
-  color: #b8c4df;
-  font-size: 14px;
+  color: #c1cad7;
+  font-size: 13px;
   line-height: 1.7;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
-.translation + h3 {
-  margin-top: 16px;
+.summary {
+  color: var(--text);
 }
 
-.section-heading {
-  margin-bottom: 10px;
+.detail-section {
+  margin-top: 14px;
 }
 
-.section-heading span {
-  color: #8cb4ff;
+.result-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-tabs button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
   font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
 }
 
-.word-list {
+.result-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.result-tabs button span {
+  margin-left: 4px;
+  color: var(--subtle);
+  font-size: 10px;
+}
+
+.word-list,
+.rule-list {
   display: grid;
-  gap: 10px;
+  gap: 6px;
+  padding-top: 10px;
+}
+
+.word-list article,
+.rule-list article {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
 }
 
 .word-list article {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid rgb(140 180 255 / 18%);
-  border-radius: 12px;
-  background: rgb(140 180 255 / 7%);
+  gap: 10px;
 }
 
-.word-list article.known {
+.word-list article.known,
+.rule-list article.known {
   opacity: 0.48;
   border-style: dashed;
+  background: transparent;
 }
 
 .word-copy {
@@ -278,23 +379,28 @@ h3 {
 }
 
 .word-heading {
+  align-items: baseline;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 2px 7px;
 }
 
-.word-heading strong {
-  font-size: 16px;
+.word-heading strong,
+.rule-heading strong {
   overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .reading {
-  color: #8cb4ff;
-  font-size: 12px;
+  color: var(--accent);
+  font-size: 11px;
 }
 
 .word-copy p {
-  margin-top: 5px;
-  color: #b8c4df;
-  font-size: 13px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -302,67 +408,96 @@ h3 {
 .word-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 6px;
+  gap: 5px;
 }
 
 .word-actions button,
 .icon-button {
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
   background: transparent;
-  color: #dfe7fa;
+  color: var(--text);
   cursor: pointer;
 }
 
 .word-actions button {
-  padding: 7px 9px;
-  font-size: 12px;
+  min-width: 68px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .word-actions button:disabled {
   cursor: default;
-  opacity: 0.7;
-}
-
-.icon-button {
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  font-size: 22px;
-  line-height: 1;
+  opacity: 0.65;
 }
 
 .word-actions button:hover:not(:disabled),
 .icon-button:hover {
-  border-color: rgb(140 180 255 / 55%);
-  background: rgb(140 180 255 / 10%);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
-.word-actions button:focus-visible,
-.icon-button:focus-visible {
-  outline: 2px solid #8cb4ff;
-  outline-offset: 2px;
+.icon-button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.known-badge {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.rule-explanation {
+  margin-top: 7px;
+  color: #c1cad7;
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.rule-evidence {
+  display: flex;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.rule-evidence span {
+  flex-shrink: 0;
+  color: var(--subtle);
 }
 
 .notice {
-  margin-top: 16px;
-  color: #7ee2bd;
-  font-size: 13px;
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  color: var(--success);
+  font-size: 12px;
 }
 
 .empty-state {
-  color: #aab6d3;
-  font-size: 13px;
+  padding: 24px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 
-@media (max-width: 520px) {
-  .result-panel {
-    padding: 16px;
-  }
-
+@media (max-width: 440px) {
   .word-list article {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
   }
 
@@ -372,6 +507,14 @@ h3 {
 
   .word-actions button {
     flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-tabs button,
+  .word-actions button,
+  .icon-button {
+    transition: none;
   }
 }
 </style>

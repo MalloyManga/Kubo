@@ -25,7 +25,7 @@ function openSource(item: ReviewItem): void {
 <template>
   <section class="review-list">
     <p v-if="items.length === 0" class="empty">
-      还没有复习内容，去框选一段日文吧。
+      截取或选择一段内容，开始分析。
     </p>
 
     <ul v-else class="list">
@@ -54,7 +54,7 @@ function openSource(item: ReviewItem): void {
 
         <div class="actions">
           <button type="button" @click="toggleMastered(item)">
-            {{ item.mastered ? '仍需学习' : '已掌握' }}
+            {{ item.mastered ? '重新学习' : '标为已掌握' }}
           </button>
           <button
             type="button"
@@ -74,107 +74,169 @@ function openSource(item: ReviewItem): void {
 .review-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .empty {
-  margin: 0;
-  padding: 24px 0;
-  color: #aab6d3;
+  margin: 2px 0 0;
+  padding: 24px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
   text-align: center;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0;
+  gap: 8px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .item {
-  padding: 12px;
-  border: 1px solid rgb(140 180 255 / 18%);
-  border-radius: 10px;
-  background: rgb(140 180 255 / 7%);
-  transition: opacity 0.15s ease;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  transition: opacity 0.15s ease, background 0.15s ease;
 }
 
 .item.is-mastered {
-  opacity: 0.55;
-  background: rgb(255 255 255 / 2%);
+  opacity: 0.48;
+  border-style: dashed;
+  background: transparent;
 }
 
 .head {
   display: flex;
+  grid-column: 1;
   align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 3px 8px;
 }
 
 .surface {
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: #edf2ff;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .reading {
-  font-size: 0.85rem;
-  color: #8cb4ff;
+  color: var(--accent);
+  font-size: 11px;
 }
 
 .badge {
   margin-left: auto;
-  font-size: 0.75rem;
-  color: #9faccc;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .meaning {
-  margin: 6px 0;
-  color: #b8c4df;
+  grid-column: 1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .source {
-  padding: 0;
-  border: none;
+  grid-column: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 0;
+  overflow: hidden;
+  border: 0;
   background: none;
-  color: #8cb4ff;
+  color: var(--accent);
   font: inherit;
+  font-size: 11px;
+  line-height: 1.45;
   text-align: left;
-  text-decoration: underline;
+  text-decoration: none;
   cursor: pointer;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .source:hover {
-  color: #b8d0ff;
+  color: #a8c6ff;
+  text-decoration: underline;
 }
 
 .actions {
   display: flex;
-  gap: 8px;
-  margin-top: 10px;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-items: center;
+  gap: 6px;
 }
 
 .actions button {
-  padding: 4px 10px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 6px;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
   background: transparent;
-  color: #dfe7fa;
+  color: var(--text);
   font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .actions button:hover {
-  background: rgb(140 180 255 / 10%);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .actions .danger {
-  border-color: rgb(255 159 159 / 32%);
-  color: #ff9f9f;
+  border-color: rgb(255 148 148 / 28%);
+  color: var(--danger);
 }
 
 .actions .danger:hover {
-  background: rgb(255 159 159 / 10%);
+  border-color: rgb(255 148 148 / 50%);
+  background: rgb(255 148 148 / 8%);
+}
+
+@media (max-width: 680px) {
+  .item {
+    grid-template-columns: 1fr;
+  }
+
+  .head,
+  .meaning,
+  .source {
+    grid-column: 1;
+  }
+
+  .actions {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 4px;
+  }
+
+  .actions button {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .source,
+  .actions button {
+    transition: none;
+  }
 }
 </style>

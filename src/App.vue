@@ -40,6 +40,8 @@ const isCropping = ref(false)
 const fromCache = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
+const isSettingsOpen = ref(false)
+const activeResultTab = ref<'concepts' | 'rules'>('concepts')
 const modelId = ref(localStorage.getItem(MODEL_KEY) ?? 'local-model')
 const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? 'http://127.0.0.1:1234/v1')
 const level = ref<JapaneseLevel>('N5')
@@ -167,6 +169,7 @@ async function analyzeImage(image: ImagePayload) {
     const outcome = await service.value.analyze(image, profile.value)
     result.value = outcome.result
     fromCache.value = outcome.fromCache
+    activeResultTab.value = 'concepts'
     mode.value = 'result'
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '分析失败，请重试。'
@@ -227,83 +230,199 @@ function closeResult() {
   />
 
   <main v-if="!isElectron" class="app-shell">
-    <header class="hero">
-      <div>
-        <p class="eyebrow">AI LEARNING LENS</p>
-        <h1>StudyLens</h1>
-        <p class="subtitle">框选日文，只看仍需学习的内容。</p>
+    <header class="app-header">
+      <div class="brand" aria-label="StudyLens">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>StudyLens</span>
       </div>
-      <button class="primary-button" type="button" @click="startCapture">{{ isAndroid ? '从相册选择' : '开始框选' }}</button>
+
+      <span class="language-status"><i aria-hidden="true"></i>自动识别语言</span>
+
+      <div class="header-actions">
+        <button
+          class="secondary-button settings-button"
+          type="button"
+          :aria-expanded="isSettingsOpen"
+          aria-controls="inference-settings"
+          @click="isSettingsOpen = !isSettingsOpen"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+            <path d="m19.4 15 .1.2-1.2 2.1-.2.1-2 .8-.2-.1-1.5-1.4h-.3l-1.7 1-.1.3-.2 2.2h-.4l-1.5-1.6-.2-.2-2.2-.2-.1-.3.8-2-.1-.3-1.4-1.5-.3-.1-2 .2h-.3l-1.6 1.5-.2-.4.2-2.2.2-.2 1.5-1.6v-.3l-1-1.7-.3-.1-2.2-.2v-.4l2.2-1.2.2-.2.2-2 .3-.1 2 .8.2-.1 1.4-1.5h.4l1.6 1.5.3.1 2-.2.2.3-.8 2 .1.2 1.5 1.5.1.3 2 .2.3-.2 1.2-2.2h.4l1.2 2.1.1.3-1 1.7Z" />
+          </svg>
+          设置
+        </button>
+        <button class="primary-button" type="button" :disabled="mode === 'loading'" @click="startCapture">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6 9.5 4h5L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3Z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          {{ isAndroid ? '选择内容' : '截取内容' }}
+        </button>
+      </div>
     </header>
 
-    <section class="settings-grid" aria-label="学习设置">
-      <label class="field">
-        <span>日语水平</span>
-        <select v-model="level">
-          <option value="N5">N5</option>
-          <option value="N4">N4</option>
-          <option value="N3">N3</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>LM Studio 模型 ID</span>
-        <input v-model="modelId" autocomplete="off" placeholder="local-model" />
-      </label>
-      <label class="field">
-        <span>LM Studio 地址</span>
-        <input v-model="baseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1234/v1" />
-      </label>
-      <div class="metric">
-        <span>待学习</span>
-        <strong>{{ unknownWordCount }}</strong>
+    <section v-if="isSettingsOpen" id="inference-settings" class="settings-panel" aria-label="推理设置">
+      <div class="settings-heading">
+        <div>
+          <h2>推理设置</h2>
+          <p>连接与解析偏好仅保存在本机。</p>
+        </div>
+        <button class="icon-button" type="button" aria-label="关闭推理设置" @click="isSettingsOpen = false">×</button>
       </div>
-      <div class="metric">
-        <span>复习项</span>
-        <strong>{{ reviewCount }}</strong>
+      <div class="settings-grid">
+        <label class="field">
+          <span>分析深度</span>
+          <select v-model="level">
+            <option value="N5">基础</option>
+            <option value="N4">标准</option>
+            <option value="N3">进阶</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>模型 ID</span>
+          <input v-model="modelId" autocomplete="off" placeholder="local-model" />
+        </label>
+        <label class="field">
+          <span>服务地址</span>
+          <input v-model="baseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1234/v1" />
+        </label>
       </div>
     </section>
 
-    <section class="status-card">
+    <section class="workspace" :aria-busy="mode === 'loading'">
       <template v-if="mode === 'idle'">
-        <h2>核心闭环已就绪</h2>
-        <p>截图分析、个人水平过滤、缓存和复习记录已接入共享核心。</p>
+        <div class="idle-state">
+          <span class="state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8M12 8v8" /></svg>
+          </span>
+          <div>
+            <h1>开始分析</h1>
+            <p>截取或选择一段内容，开始分析。</p>
+          </div>
+        </div>
       </template>
+
       <template v-else-if="mode === 'loading'">
-        <h2>正在分析截图</h2>
-        <p>请求本机 LM Studio，结构化解析日语内容。</p>
+        <div class="loading-state" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <div>
+            <h1>正在分析</h1>
+            <p>识别语言并提取原文、翻译、关键概念与规则解释。</p>
+          </div>
+        </div>
       </template>
+
       <template v-else-if="mode === 'error'">
-        <h2>分析未完成</h2>
-        <p class="error-text">{{ errorMessage }}</p>
+        <div class="error-state" role="alert">
+          <h1>分析未完成</h1>
+          <p class="error-text">{{ errorMessage }}</p>
+          <button class="secondary-button retry-button" type="button" @click="startCapture">重试</button>
+        </div>
       </template>
+
       <template v-else-if="mode === 'result' && result">
         <div class="result-heading">
-          <h2>{{ fromCache ? '命中缓存 · 已重新过滤' : '分析完成' }}</h2>
-          <span>{{ unknownWordCount }} 个待学词</span>
+          <div>
+            <p class="section-kicker">{{ result.sourceLanguage }} · 分析结果</p>
+            <h1>{{ fromCache ? '缓存结果' : '分析完成' }}</h1>
+          </div>
+          <div class="result-metrics">
+            <span><strong>{{ unknownWordCount }}</strong> 待学习</span>
+            <span><strong>{{ reviewCount }}</strong> 已收藏</span>
+          </div>
         </div>
-        <p class="original-text">{{ result.originalText }}</p>
-        <p class="translation">{{ result.translation }}</p>
-        <div class="word-list">
-          <article v-for="(word, index) in result.words" :key="`${word.surface}-${index}`" :class="{ known: word.isKnown }">
-            <div>
-              <strong>{{ word.surface }}</strong>
-              <span v-if="word.reading">{{ word.reading }}</span>
-              <p>{{ word.meaning }}</p>
-            </div>
-            <div class="word-actions">
-              <button type="button" :disabled="word.isKnown" @click="markKnown(word)">{{ word.isKnown ? '已掌握' : '标记掌握' }}</button>
-              <button type="button" @click="addReview(word)">加入复习</button>
-            </div>
-          </article>
-        </div>
+
+        <section class="text-section" aria-label="原文与翻译">
+          <div class="text-block source-block">
+            <h2>原文</h2>
+            <p class="original-text">{{ result.originalText }}</p>
+          </div>
+          <div class="text-block translation-block">
+            <h2>摘要</h2>
+            <p class="translation summary">{{ result.summary }}</p>
+            <h2>翻译</h2>
+            <p class="translation">{{ result.translation }}</p>
+          </div>
+        </section>
+
+        <section class="detail-section" aria-label="分析详情">
+          <div class="result-tabs" role="tablist" aria-label="分析详情">
+            <button
+              id="concepts-tab"
+              type="button"
+              role="tab"
+              :aria-selected="activeResultTab === 'concepts'"
+              aria-controls="concepts-panel"
+              @click="activeResultTab = 'concepts'"
+            >
+              关键概念 <span>{{ result.words.length }}</span>
+            </button>
+            <button
+              id="rules-tab"
+              type="button"
+              role="tab"
+              :aria-selected="activeResultTab === 'rules'"
+              aria-controls="rules-panel"
+              @click="activeResultTab = 'rules'"
+            >
+              规则解释 <span>{{ result.grammarPoints.length }}</span>
+            </button>
+          </div>
+
+          <div
+            v-if="activeResultTab === 'concepts'"
+            id="concepts-panel"
+            role="tabpanel"
+            aria-labelledby="concepts-tab"
+            class="word-list"
+          >
+            <p v-if="result.words.length === 0" class="empty-state">未识别到关键概念。</p>
+            <article v-for="(word, index) in result.words" :key="`${word.surface}-${index}`" :class="{ known: word.isKnown }">
+              <div class="word-copy">
+                <div class="word-heading">
+                  <strong>{{ word.surface }}</strong>
+                  <span v-if="word.reading" class="reading">{{ word.reading }}</span>
+                </div>
+                <p>{{ word.meaning }}</p>
+              </div>
+              <div class="word-actions">
+                <button type="button" :disabled="word.isKnown" @click="markKnown(word)">{{ word.isKnown ? '已掌握' : '标为已掌握' }}</button>
+                <button type="button" @click="addReview(word)">收藏</button>
+              </div>
+            </article>
+          </div>
+
+          <div
+            v-else
+            id="rules-panel"
+            role="tabpanel"
+            aria-labelledby="rules-tab"
+            class="rule-list"
+          >
+            <p v-if="result.grammarPoints.length === 0" class="empty-state">未识别到规则。</p>
+            <article v-for="(point, index) in result.grammarPoints" :key="`${point.pattern}-${index}`" :class="{ known: point.isKnown }">
+              <div class="rule-heading">
+                <strong>{{ point.pattern }}</strong>
+                <span v-if="point.isKnown" class="known-badge">已掌握</span>
+              </div>
+              <p class="rule-explanation">{{ point.explanation }}</p>
+              <p v-if="point.evidence" class="rule-evidence"><span>依据</span>{{ point.evidence }}</p>
+            </article>
+          </div>
+        </section>
       </template>
-      <p v-if="notice" class="notice">{{ notice }}</p>
+
+      <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     </section>
 
     <section class="review-card">
       <div class="result-heading">
-        <h2>复习列表</h2>
-        <span>{{ reviewCount }} 项</span>
+        <div>
+          <p class="section-kicker">个人知识库</p>
+          <h2>收藏与复习</h2>
+        </div>
+        <span class="count-badge">{{ reviewCount }} 项</span>
       </div>
       <ReviewList
         :items="profile.reviewItems"
@@ -337,256 +456,657 @@ function closeResult() {
     </div>
 
     <p v-if="mode === 'error'" class="error-text">{{ errorMessage }}</p>
-    <p v-else class="muted">正在请求本机 LM Studio…</p>
+    <p v-else class="muted">正在识别语言并提取内容结构…</p>
   </aside>
 </template>
 
 <style scoped>
 .app-shell {
   min-height: 100vh;
-  padding: 56px max(24px, calc((100vw - 1040px) / 2));
-  background:
-    radial-gradient(circle at 12% 8%, rgb(78 119 255 / 22%), transparent 34%),
-    radial-gradient(circle at 88% 20%, rgb(72 211 176 / 12%), transparent 30%),
-    #0b1020;
-  color: #edf2ff;
+  padding: 0 24px 40px;
+  background: var(--bg);
+  color: var(--text);
 }
 
-.hero {
+.app-header,
+.settings-panel,
+.workspace,
+.review-card {
+  width: min(1080px, 100%);
+  margin-inline: auto;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 42px;
+  min-height: 66px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  background: rgb(13 17 23 / 92%);
+  backdrop-filter: blur(16px);
 }
 
-.eyebrow {
-  margin: 0 0 8px;
-  color: #8cb4ff;
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.brand-mark {
+  display: grid;
+  grid-template-columns: repeat(2, 8px);
+  grid-template-rows: repeat(2, 8px);
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid rgb(114 167 255 / 28%);
+  border-radius: 7px;
+  background: var(--accent-soft);
+}
+
+.brand-mark i {
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.brand-mark i:last-child {
+  opacity: 0.35;
+}
+
+.language-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 20px;
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.18em;
 }
 
-h1 {
-  margin: 0;
-  font-size: clamp(44px, 7vw, 76px);
-  line-height: 1;
-  letter-spacing: -0.05em;
+.language-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgb(114 211 172 / 10%);
 }
 
-h2 {
-  margin: 0;
-  font-size: 22px;
+.header-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
-.subtitle,
-.muted {
-  color: #aab6d3;
+.primary-button,
+.secondary-button,
+.icon-button,
+.word-actions button,
+.retry-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.primary-button,
+.secondary-button {
+  gap: 8px;
+  padding: 0 16px;
 }
 
 .primary-button {
-  border: 0;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #08111e;
+}
+
+.primary-button:hover:not(:disabled) {
+  border-color: #91b8ff;
+  background: #91b8ff;
+}
+
+.primary-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.secondary-button {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.secondary-button:hover {
+  border-color: #4a5a6d;
+  background: #1d2733;
+}
+
+.primary-button svg,
+.settings-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.settings-panel {
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  padding: 14px 22px;
-  background: #8cb4ff;
-  color: #071022;
+  background: var(--surface);
+}
+
+.settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-heading h2 {
+  margin: 0;
   font-size: 15px;
-  font-weight: 800;
-  cursor: pointer;
+}
+
+.settings-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .settings-grid {
   display: grid;
-  grid-template-columns: 0.8fr 1.2fr 1.8fr 0.6fr 0.6fr;
+  grid-template-columns: 0.8fr 1fr 1.6fr;
   gap: 14px;
-  margin-bottom: 18px;
-}
-
-.field,
-.metric,
-.status-card,
-.review-card,
-.result-panel {
-  border: 1px solid rgb(255 255 255 / 10%);
-  background: rgb(19 27 48 / 82%);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 14%);
-}
-
-.field,
-.metric {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
   padding: 16px;
-  border-radius: 14px;
 }
 
-.field span,
-.metric span {
-  color: #9faccc;
-  font-size: 13px;
+.field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .field select,
 .field input {
   width: 100%;
-  border: 1px solid rgb(255 255 255 / 12%);
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
-  padding: 9px 10px;
-  background: #0d1528;
-  color: #edf2ff;
-  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
 }
 
-.metric strong {
-  font-size: 28px;
-}
-
-.status-card,
-.review-card {
-  min-height: 260px;
-  padding: 26px;
-  border-radius: 18px;
-}
-
+.workspace,
 .review-card {
   margin-top: 18px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
 }
 
-.result-heading,
-.panel-header,
-.panel-summary {
+.workspace {
+  min-height: 296px;
+}
+
+.idle-state,
+.loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 250px;
+  gap: 16px;
+}
+
+.idle-state h1,
+.loading-state h1,
+.error-state h1,
+.result-heading h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.idle-state p,
+.loading-state p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.state-icon {
+  display: grid;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid rgb(114 167 255 / 22%);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.state-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.spinner {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.error-state {
+  padding: 32px 4px;
+}
+
+.error-text {
+  color: var(--danger);
+}
+
+.error-state .error-text {
+  margin: 10px 0 18px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.result-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
 
-.result-heading span,
-.panel-summary {
-  color: #9faccc;
-  font-size: 13px;
+.section-kicker {
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+}
+
+.result-metrics {
+  display: flex;
+  gap: 8px;
+}
+
+.result-metrics span,
+.count-badge {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.result-metrics strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.text-section {
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.text-block {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.source-block {
+  border-color: rgb(114 167 255 / 28%);
+  background: linear-gradient(135deg, rgb(114 167 255 / 9%), var(--bg) 72%);
+}
+
+.text-block h2 {
+  margin: 0 0 9px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.original-text,
+.translation {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .original-text {
-  margin: 24px 0 8px;
-  color: #f5f7ff;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.6;
-}
-
-.translation {
-  margin: 0 0 20px;
-  color: #b8c4df;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 650;
   line-height: 1.7;
 }
 
-.word-list {
+.translation {
+  color: #c1cad7;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.summary {
+  margin-bottom: 14px;
+  color: var(--text);
+}
+
+.detail-section {
+  margin-top: 20px;
+}
+
+.result-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-tabs button {
+  position: relative;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.result-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.result-tabs button span {
+  margin-left: 5px;
+  color: var(--subtle);
+  font-size: 11px;
+}
+
+.word-list,
+.rule-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.word-list article,
+.rule-list article {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
 }
 
 .word-list article {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid rgb(140 180 255 / 18%);
-  border-radius: 12px;
-  background: rgb(140 180 255 / 7%);
+  gap: 14px;
 }
 
-.word-list article.known {
+.word-list article.known,
+.rule-list article.known {
   opacity: 0.48;
   border-style: dashed;
+  background: transparent;
 }
 
-.word-list strong {
-  margin-right: 10px;
-  font-size: 17px;
+.word-copy {
+  min-width: 0;
 }
 
-.word-list span {
-  color: #8cb4ff;
-  font-size: 13px;
+.word-heading,
+.rule-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.word-list p {
-  margin: 6px 0 0;
-  color: #b8c4df;
+.word-heading strong,
+.rule-heading strong {
+  overflow-wrap: anywhere;
   font-size: 14px;
+  font-weight: 700;
+}
+
+.reading {
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.word-copy p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .word-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 8px;
+  gap: 6px;
 }
 
-.word-actions button,
-.icon-button {
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 8px;
-  padding: 7px 10px;
+.word-actions button {
+  min-width: 78px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
   background: transparent;
-  color: #dfe7fa;
-  cursor: pointer;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.word-actions button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .word-actions button:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.65;
+}
+
+.rule-heading {
+  justify-content: space-between;
+}
+
+.known-badge {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.rule-explanation {
+  margin: 7px 0 0;
+  color: #c1cad7;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.rule-evidence {
+  display: flex;
+  gap: 8px;
+  margin: 9px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.rule-evidence span {
+  flex-shrink: 0;
+  color: var(--subtle);
+}
+
+.empty-state {
+  margin: 0;
+  padding: 28px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 .notice {
-  margin: 18px 0 0;
-  color: #7ee2bd;
-  font-size: 14px;
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--success);
+  font-size: 12px;
 }
 
-.error-text {
-  color: #ff9f9f;
-  line-height: 1.6;
+.review-card h2 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
 }
 
 .result-panel {
   position: fixed;
-  top: 24px;
-  right: 24px;
+  top: 20px;
+  right: 20px;
   z-index: 90;
-  width: min(420px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
+  width: min(380px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
   overflow: auto;
-  padding: 22px;
-  border-radius: 18px;
-  color: #edf2ff;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgb(20 26 34 / 97%);
+  box-shadow: 0 16px 44px rgb(0 0 0 / 38%);
+  color: var(--text);
   backdrop-filter: blur(18px);
 }
 
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-header h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.eyebrow {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.muted {
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .icon-button {
-  width: 34px;
-  height: 34px;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
   padding: 0;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
   font-size: 22px;
   line-height: 1;
 }
 
+.icon-button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
 @media (max-width: 760px) {
   .app-shell {
-    padding: 28px 18px;
+    padding: 0 16px 28px;
   }
 
-  .hero,
-  .word-list article {
-    align-items: flex-start;
-    flex-direction: column;
+  .workspace,
+  .review-card {
+    padding: 16px;
+  }
+
+  .text-section {
+    grid-template-columns: 1fr;
   }
 
   .settings-grid {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .field:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .word-list article {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .word-actions button {
+    flex: 1;
   }
 
   .result-panel {
@@ -594,6 +1114,66 @@ h2 {
     right: 12px;
     width: calc(100vw - 24px);
     max-height: calc(100vh - 24px);
+  }
+}
+
+@media (max-width: 540px) {
+  .app-shell {
+    padding-inline: 12px;
+  }
+
+  .app-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .language-status {
+    order: 3;
+    width: 100%;
+    margin: 0;
+    padding: 1px 0 2px;
+  }
+
+  .settings-button {
+    padding-inline: 11px;
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .field:last-child {
+    grid-column: auto;
+  }
+
+  .result-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .idle-state,
+  .loading-state {
+    justify-content: flex-start;
+    min-height: 220px;
+  }
+
+  .original-text {
+    font-size: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+
+  .primary-button,
+  .secondary-button,
+  .icon-button,
+  .word-actions button,
+  .retry-button {
+    transition: none;
   }
 }
 </style>

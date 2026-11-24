@@ -1,24 +1,49 @@
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #edf2ff;
-  background: #0b1020;
+  color: #e8edf4;
+  background: #0d1117;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+  --bg: #0d1117;
+  --surface: #141a22;
+  --surface-raised: #19212b;
+  --line: #27313d;
+  --line-strong: #3a4655;
+  --text: #e8edf4;
+  --muted: #8f9bad;
+  --subtle: #647184;
+  --accent: #72a7ff;
+  --accent-soft: rgb(114 167 255 / 9%);
+  --success: #72d3ac;
+  --danger: #ff9494;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--bg);
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
 }
 
 body.is-electron {
   background: transparent;
+}
+
+#app {
+  min-height: 100vh;
 }
 
 button,
@@ -27,9 +52,61 @@ select {
   font: inherit;
 }
 
+button {
+  min-height: 44px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input,
+select {
+  min-height: 44px;
+}
+
+input::placeholder {
+  color: var(--subtle);
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #8cb4ff;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+::selection {
+  background: rgb(114 167 255 / 28%);
+  color: var(--text);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--line-strong);
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
