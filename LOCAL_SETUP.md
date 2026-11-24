@@ -2,7 +2,7 @@
 
 - 记录日期：2026-11-24
 - 项目：StudyLens
-- 当前项目路径：`/Users/malloy/Projects/untitled folder`
+- 当前项目路径：`/Users/malloy/Projects/waterProj`
 - 分支：`feat/studylens-mvp`
 - 用途：比赛期间构建和真机验证 Android APK
 - 赛后要求：由 Malloy 确认后清除本次安装的环境和缓存
