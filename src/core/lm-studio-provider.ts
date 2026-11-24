@@ -1,0 +1,88 @@
+import { parseAnalysisResult } from './schema'
+import type { AnalysisResult, InferenceProvider, ProviderInput } from './types'
+
+export interface LMStudioProviderConfig {
+  baseUrl: string
+  model: string
+  timeoutMs?: number
+}
+
+const SYSTEM_PROMPT = `你是日语学习分析器。分析图片中的日文，只返回合法 JSON，不要 Markdown。
+JSON 字段：
+{
+  "originalText": "图片中的日文原文",
+  "translation": "自然中文翻译",
+  "words": [{
+    "surface": "原文中的词形",
+    "reading": "读音，可为空",
+    "lemma": "原型，可为空",
+    "partOfSpeech": "词性",
+    "meaning": "当前语境中的中文释义",
+    "isKnown": false
+  }],
+  "grammarPoints": [{
+    "pattern": "语法句型",
+    "evidence": "原文证据片段",
+    "explanation": "中文解释",
+    "isKnown": false
+  }],
+  "confidence": 0.0
+}
+words 只列有学习价值的词，grammarPoints 只列明确存在的句型。isKnown 永远填 false。`
+
+export class LMStudioProvider implements InferenceProvider {
+  readonly name: string
+
+  constructor(private readonly config: LMStudioProviderConfig) {
+    this.name = `lm-studio:${config.model}`
+  }
+
+  async analyze(input: ProviderInput): Promise<AnalysisResult> {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs ?? 60_000)
+
+    try {
+      const response = await fetch(`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: this.config.model,
+          temperature: 0.2,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: `学习者等级：${input.level}。请分析这张截图。` },
+                { type: 'image_url', image_url: { url: input.image.dataUrl } }
+              ]
+            }
+          ]
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error(`LM Studio 请求失败：HTTP ${response.status}`)
+      }
+
+      const payload = await response.json() as {
+        choices?: Array<{ message?: { content?: string } }>
+      }
+      const content = payload.choices?.[0]?.message?.content
+      if (!content) {
+        throw new Error('LM Studio 未返回分析内容')
+      }
+
+      return parseAnalysisResult(JSON.parse(content))
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new Error('LM Studio 请求超时')
+      }
+      throw error
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+}

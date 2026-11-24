@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LMStudioProvider } from './lm-studio-provider'
+
+const validPayload = {
+  choices: [{
+    message: {
+      content: JSON.stringify({
+        originalText: '日本語',
+        translation: '日语',
+        words: [],
+        grammarPoints: [],
+        confidence: 0.9
+      })
+    }
+  }]
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('LMStudioProvider', () => {
+  it('sends an OpenAI-compatible multimodal request and parses the result', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => validPayload
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const provider = new LMStudioProvider({
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      model: 'test-vlm'
+    })
+    const result = await provider.analyze({
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
+      level: 'N5'
+    })
+
+    expect(result.translation).toBe('日语')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:1234/v1/chat/completions',
+      expect.objectContaining({ method: 'POST' })
+    )
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as { model: string }
+    expect(body.model).toBe('test-vlm')
+  })
+
+  it('rejects invalid model JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'not-json' } }] })
+    }))
+
+    const provider = new LMStudioProvider({
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      model: 'test-vlm'
+    })
+
+    await expect(provider.analyze({
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
+      level: 'N5'
+    })).rejects.toThrow()
+  })
+})
