@@ -17,8 +17,10 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
+import java.util.concurrent.TimeUnit
 
 @CapacitorPlugin(
     name = "AgentNotifications",
@@ -123,20 +125,16 @@ class AgentNotificationsPlugin : Plugin() {
             resolveFcmToken(call, false, null)
             return
         }
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            resolveFcmToken(call, false, null)
-            return
-        }
 
-        call.setKeepAlive(true)
         try {
-            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                val token = if (task.isSuccessful) task.result?.trim()?.takeIf { it.isNotEmpty() } else null
-                if (token != null) StudyLensMessagingService.persistToken(context, token)
-                resolveFcmToken(call, true, token ?: StudyLensMessagingService.getCachedToken(context))
-            }
+            FirebaseApp.initializeApp(context)
+            val token = Tasks.await(FirebaseMessaging.getInstance().token, 15, TimeUnit.SECONDS)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            if (token != null) StudyLensMessagingService.persistToken(context, token)
+            resolveFcmToken(call, token != null, token)
         } catch (_: Exception) {
-            resolveFcmToken(call, true, StudyLensMessagingService.getCachedToken(context))
+            resolveFcmToken(call, false, null)
         }
     }
 
