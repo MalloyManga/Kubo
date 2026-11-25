@@ -16,8 +16,8 @@
 - 当前分支：`main`
 - 当前 HEAD：`2bb564c feat: persist authentication across app restarts`
 - 远端：`git@github.com:MalloyManga/StudyLens.git`
-- `origin/main` 仍停在 `17c620c`
-- 本地 `main` 领先远端 42 个提交，尚未推送
+- `origin/main` 当前已同步到 `fcf9ee7`
+- 本地 `main` 仅领先远端 1 个文档提交：`d7ece22`
 - `.StudyLens.qoder.site` 仍有 Qoder 工具生成的未提交改动，不要手改或混入提交
 - 所有功能分支已合并到 `main`，保留的 worktree 仅用于历史排查
 
