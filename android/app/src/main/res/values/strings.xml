@@ -4,4 +4,6 @@
     <string name="title_activity_main">StudyLens</string>
     <string name="package_name">com.studylens.app</string>
     <string name="custom_url_scheme">com.studylens.app</string>
+    <string name="notification_channel_name">Study updates</string>
+    <string name="notification_channel_description">Important updates from StudyLens</string>
 </resources>
