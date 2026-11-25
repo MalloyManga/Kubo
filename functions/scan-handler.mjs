@@ -9,6 +9,7 @@ import {
   requestAgentCompletion,
   validateAgentReply
 } from './agent-handler.mjs'
+import { createStateRepository, validateStatePayload } from './state-handler.mjs'
 
 const MAX_SOURCES = 5
 const MAX_SOURCE_TEXT_CHARS = 12000
@@ -323,24 +324,33 @@ function databaseDate(value) {
   return date
 }
 
-function normalizeSourceRow(row) {
+function stateForScan(value) {
+  try {
+    return validateStatePayload({ state: value })
+  } catch {
+    throw new HttpError('database_unavailable', 503)
+  }
+}
+
+function sourceFromState(source, ownerId) {
   return {
-    id: row.id,
-    ownerId: row.owner_id,
-    url: row.url,
-    title: row.title ?? '',
-    keywords: Array.isArray(row.keywords) ? row.keywords : [],
-    previousHash: row.content_hash ?? null,
-    lastCheckedAt: row.last_checked_at ?? null
+    id: source.id,
+    ownerId,
+    url: source.url,
+    title: source.title,
+    keywords: source.keywords,
+    previousHash: source.contentHash,
+    lastCheckedAt: source.lastCheckedAt,
+    enabled: source.enabled
   }
 }
 
 function isDue(row, now) {
-  return row.enabled !== false && (!row.last_checked_at
-    || databaseDate(row.last_checked_at).getTime() <= now.getTime() - SCAN_INTERVAL_MS)
+  return row.enabled !== false && (!row.lastCheckedAt
+    || databaseDate(row.lastCheckedAt).getTime() <= now.getTime() - SCAN_INTERVAL_MS)
 }
 
-export function createScanRepository(db) {
+export function createScanRepository(db, stateRepository = createStateRepository(db)) {
   const run = (operation) => Promise.resolve().then(operation).catch((error) => {
     if (error instanceof HttpError) throw error
     if (error?.code === 'database_not_configured' || error?.code === 'database_credential_rejected') {
@@ -349,44 +359,43 @@ export function createScanRepository(db) {
     throw new HttpError('database_unavailable', 503)
   })
 
+  async function readState(ownerId) {
+    const state = await stateRepository.get(ownerId)
+    return state ? stateForScan(state) : null
+  }
+
   return {
     listUserSources(ownerId) {
       return run(async () => {
-        const found = databaseRows(await db.from('agent_sources')
-          .select('id,url,title,keywords,content_hash,last_checked_at,enabled')
-          .eq('owner_id', ownerId)
-          .eq('enabled', true)
-          .limit(MAX_SOURCES))
-        return (found ?? []).map(normalizeSourceRow)
+        const state = await readState(ownerId)
+        return (state?.sources ?? []).filter((source) => source.enabled).slice(0, MAX_SOURCES)
+          .map((source) => sourceFromState(source, ownerId))
       })
     },
 
     listDueSourcesForCron(now, limit) {
       return run(async () => {
-        const found = databaseRows(await db.from('agent_sources')
-          .select('id,owner_id,url,title,keywords,content_hash,last_checked_at,enabled')
-          .eq('enabled', true)
+        const found = databaseRows(await db.from('agent_state')
+          .select('owner_id,state')
           .limit(Math.min(1000, Math.max(100, limit * 5))))
-        return (found ?? []).filter((row) => isDue(row, now)).slice(0, limit).map(normalizeSourceRow)
+        const due = []
+        for (const row of found ?? []) {
+          const state = stateForScan(row.state)
+          for (const source of state.sources) {
+            const normalized = sourceFromState(source, row.owner_id)
+            if (isDue(normalized, now)) due.push(normalized)
+          }
+        }
+        return due.slice(0, limit)
       })
     },
 
     getLearningContext(ownerId) {
       return run(async () => {
-        const [goals, memories] = await Promise.all([
-          databaseRows(await db.from('agent_goals')
-            .select('title')
-            .eq('owner_id', ownerId)
-            .eq('status', 'active')
-            .limit(20)),
-          databaseRows(await db.from('agent_memories')
-            .select('content')
-            .eq('owner_id', ownerId)
-            .limit(50))
-        ])
+        const state = await readState(ownerId)
         return {
-          goals: (goals ?? []).map((row) => row.title),
-          memories: (memories ?? []).map((row) => row.content)
+          goals: (state?.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.title),
+          memories: (state?.memories ?? []).map((memory) => memory.content)
         }
       })
     },
@@ -411,16 +420,14 @@ export function createScanRepository(db) {
 
     updateSourceResult(input) {
       return run(async () => {
-        const updated = databaseRows(await db.from('agent_sources')
-          .update({
-            title: input.title,
-            content_hash: input.hash,
-            last_checked_at: input.now.toISOString()
-          })
-          .eq('id', input.sourceId)
-          .eq('owner_id', input.ownerId)
-          .select('id'))
-        if (!updated?.length) throw new HttpError('write_conflict', 409)
+        const state = await readState(input.ownerId)
+        if (!state || !state.sources.some((source) => source.id === input.sourceId)) {
+          throw new HttpError('write_conflict', 409)
+        }
+        state.sources = state.sources.map((source) => source.id === input.sourceId
+          ? { ...source, title: input.title, contentHash: input.hash, lastCheckedAt: input.now.toISOString() }
+          : source)
+        await stateRepository.put(input.ownerId, state, input.now)
       })
     },
 
@@ -440,31 +447,39 @@ export function createScanRepository(db) {
       })
     },
 
-    saveAgentReply(ownerId, result, changedSources) {
+    saveAgentReply(ownerId, result, changedSources, now = new Date()) {
       return run(async () => {
-        const timestamp = new Date().toISOString()
-        if (result.tasks.length) {
-          databaseRows(await db.from('agent_tasks').insert(result.tasks.map((task) => ({
+        const state = await readState(ownerId) ?? {
+          messages: [],
+          memories: [],
+          goals: [],
+          tasks: [],
+          sources: [],
+          notifications: [],
+          emailNotificationsEnabled: false
+        }
+        const timestamp = now.toISOString()
+        for (const task of result.tasks) {
+          state.tasks.push({
             id: crypto.randomUUID(),
-            owner_id: ownerId,
             title: task.title,
-            due_at: task.dueAt,
+            dueAt: task.dueAt,
             status: 'open',
-            source_id: changedSources[0]?.id ?? null,
-            created_at: timestamp
-          }))).select('id'))
+            ...(changedSources[0] ? { sourceId: changedSources[0].id } : {}),
+            createdAt: timestamp
+          })
         }
         if (result.notification) {
-          databaseRows(await db.from('notifications').insert({
+          state.notifications.push({
             id: crypto.randomUUID(),
-            owner_id: ownerId,
             title: result.notification.title,
             body: result.notification.body,
-            source_url: changedSources[0]?.url ?? null,
-            is_read: false,
-            created_at: timestamp
-          }).select('id'))
+            ...(changedSources[0] ? { sourceUrl: changedSources[0].url } : {}),
+            createdAt: timestamp,
+            read: false
+          })
         }
+        await stateRepository.put(ownerId, stateForScan(state), now)
       })
     }
   }
@@ -578,7 +593,7 @@ async function scanOwner({ ownerId, triggerType, sources, goals, memories, repos
         now: timestamp
       })
     }
-    await repository.saveAgentReply(ownerId, response.result, scanned.filter((source) => source.changed))
+    await repository.saveAgentReply(ownerId, response.result, scanned.filter((source) => source.changed), timestamp)
     for (const run of runs) {
       const source = scanned.find((item) => item.id === run.sourceId)
       await repository.finishScanRun({

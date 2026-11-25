@@ -14,6 +14,12 @@ import {
   validateAuthPayload
 } from './auth-handler.mjs'
 import { createNotificationRepository, handleNotification } from './notification-handler.mjs'
+import {
+  createStateRepository,
+  handleStateGet,
+  handleStatePut,
+  MAX_STATE_BYTES
+} from './state-handler.mjs'
 
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions'
 const MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -62,7 +68,7 @@ function responseJson(body, status = 200, headers = {}) {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -130,6 +136,7 @@ function resolveRepository(options, kind) {
   if (kind === 'authRepository') return createAuthRepository(options.db)
   if (kind === 'scanRepository') return createScanRepository(options.db)
   if (kind === 'notificationRepository') return createNotificationRepository(options.db)
+  if (kind === 'stateRepository') return createStateRepository(options.db)
   throw new HttpError('database_not_configured', 503)
 }
 
@@ -155,6 +162,7 @@ function routeFor(pathname) {
   if (pathname.endsWith('/auth/verify')) return 'verify'
   if (pathname.endsWith('/notifications/web-push')) return 'web-push'
   if (pathname.endsWith('/notifications/android')) return 'android'
+  if (pathname.endsWith('/state')) return 'state'
   return null
 }
 
@@ -173,7 +181,7 @@ export function createHandler(env = {}, options = {}) {
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
           'Access-Control-Max-Age': '600',
           Vary: 'Origin'
@@ -188,12 +196,12 @@ export function createHandler(env = {}, options = {}) {
     const route = routeFor(url.pathname)
     if (!route) return responseJson({ error: 'not_found' }, 404)
     const notificationRoute = route === 'web-push' || route === 'android'
-    const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : ['POST']
+    const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : route === 'state' ? ['GET', 'PUT', 'POST'] : ['POST']
     if (!allowedMethods.includes(request.method)) return responseJson({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
       return responseJson({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
-    if ((route === 'agent' || route === 'scan-now' || notificationRoute) && !hasBearerToken(request)) {
+    if ((route === 'agent' || route === 'scan-now' || route === 'state' || notificationRoute) && !hasBearerToken(request)) {
       return responseJson({ error: 'unauthorized' }, 401)
     }
 
@@ -205,13 +213,17 @@ export function createHandler(env = {}, options = {}) {
       const contentLength = Number(request.headers.get('content-length') ?? 0)
       if (contentLength > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
       const rawBody = await request.text()
-      if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      const bodyBytes = new TextEncoder().encode(rawBody).byteLength
+      if (bodyBytes > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
+      if (route === 'state' && request.method !== 'GET' && bodyBytes > MAX_STATE_BYTES) {
         return responseJson({ error: 'payload_too_large' }, 413)
       }
 
       let payload
       if (!rawBody.trim()) {
-        const allowEmpty = route === 'scan' || route === 'scan-now' || (notificationRoute && request.method === 'DELETE')
+        const allowEmpty = route === 'scan' || route === 'scan-now'
+          || (route === 'state' && request.method === 'GET')
+          || (notificationRoute && request.method === 'DELETE')
         if (!allowEmpty) return responseJson({ error: 'invalid_json' }, 400)
         payload = {}
       } else {
@@ -317,6 +329,13 @@ export function createHandler(env = {}, options = {}) {
           lookup: options.lookup,
           now
         }))
+      }
+      if (route === 'state') {
+        const repository = resolveRepository(options, 'stateRepository')
+        const authRepository = resolveRepository(options, 'authRepository')
+        const user = await requireAuth(request, { repository: authRepository, now })
+        if (request.method === 'GET') return responseJson(await handleStateGet({ user, repository }))
+        return responseJson(await handleStatePut(payload, { user, repository, now }))
       }
       if (notificationRoute) {
         const repository = resolveRepository(options, 'notificationRepository')
