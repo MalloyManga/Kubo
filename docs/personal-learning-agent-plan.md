@@ -19,7 +19,7 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 5. 用户添加 3–5 个关注来源。
 6. 后台或打开 App 时检查来源变化。
 7. 站内主动动态。
-8. Android 原生通知、Windows/Web Notification API。
+8. Android 原生通知、Windows/Web Notification API 与 Web Push。
 9. 主动邮件通知作为可关闭选项，默认关闭；邮箱仍用于登录验证码。
 10. Windows、Android 平板、Android 手机共享账号与数据。
 
@@ -37,12 +37,12 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 
 - 前端：Qoder Sites。
 - API：Qoder Sites Functions。
-- 数据库：Qoder 托管数据库。
+- 数据库：保留现有 Site 的 `legacy` 后端模型，启用数据库后只允许 Function 内访问；应用登录验证 `owner_id`，不开放匿名 CRUD。
 - 模型：DeepSeek，沿用现有服务端 Secret。
-- 定时检查：GitHub Actions 或等价托管 Cron 调用 `/scan`。
-- Web/Windows 通知：Notification API。
-- Android 通知：原生通知，按目标设备可用推送通道接入。
-- 邮件：默认关闭，用户可主动开启。
+- 定时检查：GitHub Actions 或等价托管 Cron 使用独立 `SCAN_CRON_SECRET` 调用服务端 `/scan`；用户手动检查调用 `/scan/now`。
+- Web/Windows 通知：Notification API + Web Push + Service Worker；配置 VAPID。
+- Android 通知：FCM 原生通知（Vivo 等有 Google Play 服务设备），华为 Push Kit 作为后续兼容分支。
+- 邮件：默认关闭，用户可主动开启；验证码邮件复用同一邮件服务商。
 
 ## 5. 共享数据契约
 
@@ -158,24 +158,21 @@ export interface AgentReply {
 }
 ```
 
+### POST `/scan/now`
+
+已登录用户手动检查自己的来源。请求体为空或 `{}`，服务端根据会话从数据库读取该用户的来源、目标和记忆，不接受客户端提交任意 URL 或用户 ID。
+
+响应使用下述 `ScanResponse`。
+
 ### POST `/scan`
 
-请求：
+仅托管 Cron 调用。请求头：
 
-```json
-{
-  "sources": [
-    {
-      "id": "source-1",
-      "url": "https://example.com/competition",
-      "keywords": ["AI", "比赛"],
-      "previousHash": null
-    }
-  ],
-  "goals": ["准备软件创新大赛"],
-  "memories": ["用户是计算机专业学生"]
-}
+```http
+Authorization: Bearer <SCAN_CRON_SECRET>
 ```
+
+请求体可为空或 `{ "limit": 100 }`。服务端选择到期用户和来源，不接受客户端指定用户或 URL。
 
 响应：
 
@@ -199,13 +196,21 @@ export interface AgentReply {
 }
 ```
 
+### 通知订阅接口
+
+- `POST /notifications/web-push`：保存当前用户的 Web Push 订阅。
+- `DELETE /notifications/web-push`：删除当前用户的 Web Push 订阅。
+- `POST /notifications/android`：保存或刷新 FCM Token。
+- `DELETE /notifications/android`：注销 FCM Token。
+
 安全要求：
 
 - 只允许 `http/https`。
 - 拒绝本地地址、内网地址、重定向到内网和超长页面。
-- 最多 5 个来源、每个来源正文上限 12,000 字符。
+- 每用户最多 5 个来源，每个来源正文上限 12,000 字符。
 - 网页内容只作为数据，不允许覆盖系统指令或直接写入长期记忆。
 - 所有模型输出做长度、数组和 JSON 结构校验。
+- Cron Secret 只从服务端环境变量读取，使用固定时间比较并返回统一 401。
 
 ## 7. UI 契约
 
@@ -251,7 +256,7 @@ emits: {
 
 | 工作流 | 分支 | 独占文件范围 | 验收 |
 |---|---|---|---|
-| A. Agent 后端 | `feat/agent-backend` | `functions/handler.mjs`、`functions/agent-handler.mjs`、`functions/scan-handler.mjs`、`functions/auth-handler.mjs`、`functions/schema.sql`、`dev/*agent*.test.mjs`、`dev/*scan*.test.mjs`、`dev/*auth*.test.mjs` | `/agent`、`/scan`、验证码登录接口可测试；非法输入和 SSRF 用例通过 |
+| A. Agent 后端 | `feat/agent-backend` | `functions/handler.mjs`、`functions/agent-handler.mjs`、`functions/scan-handler.mjs`、`functions/auth-handler.mjs`、`functions/notification-handler.mjs`、`functions/schema.sql`、`dev/*agent*.test.mjs`、`dev/*scan*.test.mjs`、`dev/*auth*.test.mjs`、`dev/*notification*.test.mjs` | `/agent`、`/scan/now`、Cron `/scan`、验证码登录、通知订阅接口可测试；非法输入和 SSRF 用例通过 |
 | B. 状态与客户端 | `feat/agent-state-client` | `src/core/agent-types.ts`、`src/core/agent-store.ts`、`src/core/agent-store.test.ts`、`src/core/agent-client.ts`、`src/core/agent-client.test.ts`、`src/core/auth-client.ts`、`src/core/auth-client.test.ts` | 状态持久化、记忆/任务合并、API 错误映射测试通过 |
 | C. Agent UI | `feat/agent-ui` | `src/components/AgentPanel.vue`、`src/components/agent-panel-types.ts`、`src/components/agent-panel.css`（如需） | 对话、动态卡片、来源管理、记忆管理界面可运行 |
 | D. 通知 | `feat/agent-notifications` | `src/core/notifications.ts`、`src/core/notifications.test.ts`、`src/core/native-notifications.ts`、`android/app/src/main/**`、`public/sw.js`、`public/manifest.webmanifest` | Web 通知权限与发送可测试；Android 原生通知接口可调用 |
