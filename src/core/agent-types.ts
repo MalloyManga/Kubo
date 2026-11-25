@@ -1,0 +1,94 @@
+export type AgentMessageRole = 'user' | 'agent'
+
+export interface AgentMessage {
+  id: string
+  role: AgentMessageRole
+  content: string
+  createdAt: string
+}
+
+export interface AgentMemory {
+  id: string
+  content: string
+  source: 'user' | 'inferred'
+  confirmed: boolean
+  createdAt: string
+}
+
+export interface AgentGoal {
+  id: string
+  title: string
+  status: 'active' | 'paused' | 'done'
+  createdAt: string
+}
+
+export interface AgentTask {
+  id: string
+  title: string
+  dueAt: string | null
+  status: 'open' | 'done'
+  sourceId?: string
+  createdAt: string
+}
+
+export interface AgentSource {
+  id: string
+  url: string
+  title: string
+  keywords: string[]
+  enabled: boolean
+  lastCheckedAt: string | null
+  contentHash: string | null
+}
+
+export interface AgentNotification {
+  id: string
+  title: string
+  body: string
+  sourceUrl?: string
+  createdAt: string
+  read: boolean
+}
+
+export interface AgentState {
+  messages: AgentMessage[]
+  memories: AgentMemory[]
+  goals: AgentGoal[]
+  tasks: AgentTask[]
+  sources: AgentSource[]
+  notifications: AgentNotification[]
+  emailNotificationsEnabled: boolean
+}
+
+export interface AgentContext {
+  originalText?: string
+  summary?: string
+  translation?: string
+}
+
+export interface AgentReply {
+  reply: string
+  memories: Array<{ content: string; confidence: number }>
+  tasks: Array<{ title: string; dueAt: string | null }>
+  notification: { title: string; body: string } | null
+}
+
+export interface ScanSourceInput {
+  id: string
+  url: string
+  keywords: string[]
+  previousHash: string | null
+}
+
+export interface ScanSourceResult {
+  id: string
+  url: string
+  title: string
+  changed: boolean
+  hash: string
+}
+
+export interface ScanResponse {
+  result: AgentReply
+  sources: ScanSourceResult[]
+}

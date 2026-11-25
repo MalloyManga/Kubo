@@ -1,0 +1,311 @@
+import { z } from 'zod'
+import type { AgentContext, AgentReply, ScanResponse, ScanSourceInput } from './agent-types'
+
+const API_BASE_PATH = '/functions/v1/app'
+const MAX_REQUEST_BYTES = 64 * 1024
+const DEFAULT_TIMEOUT_MS = 30_000
+const MAX_CONTENT_LENGTH = 12_000
+
+export type AgentApiErrorCode =
+  | 'invalid_input'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'payload_too_large'
+  | 'rate_limited'
+  | 'invalid_response'
+  | 'network_error'
+  | 'timeout'
+  | 'upstream_error'
+  | 'source_blocked'
+  | 'auth_failed'
+  | 'code_expired'
+
+const errorMessages: Record<AgentApiErrorCode, string> = {
+  invalid_input: '请求内容无效，请检查后重试。',
+  unauthorized: '登录状态已失效，请重新登录。',
+  forbidden: '没有权限执行此操作。',
+  not_found: '未找到请求的服务。',
+  payload_too_large: '请求内容过大，请精简后重试。',
+  rate_limited: '请求过于频繁，请稍后再试。',
+  invalid_response: '服务返回了无法识别的结果，请重试。',
+  network_error: '无法连接服务，请检查网络后重试。',
+  timeout: '服务请求超时，请稍后重试。',
+  upstream_error: '服务暂时不可用，请稍后重试。',
+  source_blocked: '来源地址不安全，请更换后重试。',
+  auth_failed: '验证码无效，请检查后重试。',
+  code_expired: '验证码已过期，请重新获取。'
+}
+
+export class AgentApiError extends Error {
+  readonly code: AgentApiErrorCode
+  readonly status?: number
+
+  constructor(code: AgentApiErrorCode, status?: number) {
+    super(errorMessages[code])
+    this.name = 'AgentApiError'
+    this.code = code
+    this.status = status
+  }
+}
+
+export interface AgentApiConfig {
+  baseUrl?: string
+  fetch?: typeof fetch
+  getToken?: () => string | null
+  timeoutMs?: number
+}
+
+export interface AgentChatInput {
+  message: string
+  context?: AgentContext
+  goals: string[]
+  memories: string[]
+  tasks: Array<{ title: string; dueAt: string | null }>
+}
+
+export interface AgentScanInput {
+  sources: ScanSourceInput[]
+  goals: string[]
+  memories: string[]
+}
+
+export interface AuthCodeRequestResult {
+  expiresIn?: number
+}
+
+export interface AuthSession {
+  token: string
+}
+
+const contextSchema = z.object({
+  originalText: z.string().max(MAX_CONTENT_LENGTH).optional(),
+  summary: z.string().max(MAX_CONTENT_LENGTH).optional(),
+  translation: z.string().max(MAX_CONTENT_LENGTH).optional()
+})
+
+const taskInputSchema = z.object({
+  title: z.string().trim().min(1).max(500),
+  dueAt: z.string().max(100).nullable()
+})
+
+const agentChatSchema = z.object({
+  message: z.string().trim().min(1).max(MAX_CONTENT_LENGTH),
+  context: contextSchema.optional(),
+  goals: z.array(z.string().trim().min(1).max(200)).max(50),
+  memories: z.array(z.string().trim().min(1).max(1_000)).max(100),
+  tasks: z.array(taskInputSchema).max(100)
+})
+
+const scanSourceSchema = z.object({
+  id: z.string().min(1).max(200),
+  url: z.string().url().max(2_048).refine(value => /^https?:\/\//i.test(value)),
+  keywords: z.array(z.string().trim().min(1).max(100)).max(20),
+  previousHash: z.string().max(500).nullable()
+})
+
+const agentScanSchema = z.object({
+  sources: z.array(scanSourceSchema).min(1).max(5),
+  goals: z.array(z.string().trim().min(1).max(200)).max(50),
+  memories: z.array(z.string().trim().min(1).max(1_000)).max(100)
+})
+
+const emailSchema = z.string().trim().email().max(254)
+const codeSchema = z.string().regex(/^\d{6}$/)
+const requestCodeResponseSchema = z.object({
+  result: z.object({
+    expiresIn: z.number().int().positive().optional()
+  })
+})
+const verifyCodeResponseSchema = z.object({
+  result: z.object({
+    token: z.string().min(1).max(8_192)
+  })
+})
+
+const agentReplySchema = z.object({
+  reply: z.string().max(MAX_CONTENT_LENGTH),
+  memories: z.array(z.object({
+    content: z.string().max(2_000),
+    confidence: z.number().min(0).max(1)
+  })).max(100),
+  tasks: z.array(z.object({
+    title: z.string().max(500),
+    dueAt: z.string().max(100).nullable()
+  })).max(100),
+  notification: z.object({
+    title: z.string().max(200),
+    body: z.string().max(2_000)
+  }).nullable()
+})
+
+const agentResponseSchema = z.object({ result: agentReplySchema })
+const scanResponseSchema = z.object({
+  result: agentReplySchema,
+  sources: z.array(z.object({
+    id: z.string().min(1).max(200),
+    url: z.string().url().max(2_048),
+    title: z.string().max(500),
+    changed: z.boolean(),
+    hash: z.string().max(500)
+  })).max(5)
+})
+
+const knownErrorCodes = new Set<AgentApiErrorCode>([
+  'invalid_input',
+  'unauthorized',
+  'forbidden',
+  'not_found',
+  'payload_too_large',
+  'rate_limited',
+  'invalid_response',
+  'network_error',
+  'timeout',
+  'upstream_error',
+  'source_blocked',
+  'auth_failed',
+  'code_expired'
+])
+
+function errorCodeFromStatus(status: number): AgentApiErrorCode {
+  if (status === 400 || status === 422) return 'invalid_input'
+  if (status === 401) return 'unauthorized'
+  if (status === 403) return 'forbidden'
+  if (status === 404) return 'not_found'
+  if (status === 413) return 'payload_too_large'
+  if (status === 429) return 'rate_limited'
+  return 'upstream_error'
+}
+
+function errorCodeFromPayload(payload: unknown): AgentApiErrorCode | undefined {
+  if (!payload || typeof payload !== 'object') return undefined
+  const record = payload as Record<string, unknown>
+  const nested = record.error
+  const code = typeof nested === 'object' && nested !== null
+    ? (nested as Record<string, unknown>).code
+    : nested ?? record.code
+
+  return typeof code === 'string' && knownErrorCodes.has(code as AgentApiErrorCode)
+    ? code as AgentApiErrorCode
+    : undefined
+}
+
+export async function postApiJson<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  config: AgentApiConfig = {}
+): Promise<T> {
+  let serialized: string
+  try {
+    const value = JSON.stringify(body)
+    if (value === undefined) throw new TypeError('Missing request body')
+    serialized = value
+  } catch {
+    throw new AgentApiError('invalid_input')
+  }
+
+  if (new TextEncoder().encode(serialized).byteLength > MAX_REQUEST_BYTES) {
+    throw new AgentApiError('payload_too_large')
+  }
+
+  const baseUrl = (config.baseUrl ?? '').replace(/\/+$/, '')
+  const controller = new AbortController()
+  const timeoutMs = config.timeoutMs && config.timeoutMs > 0 ? config.timeoutMs : DEFAULT_TIMEOUT_MS
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  const token = config.getToken?.()
+
+  try {
+    const fetchImpl = config.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init))
+    const response = await fetchImpl(`${baseUrl}${API_BASE_PATH}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: serialized,
+      signal: controller.signal,
+      credentials: 'omit'
+    })
+
+    let payload: unknown
+    try {
+      payload = await response.json() as unknown
+    } catch {
+      if (!response.ok) throw new AgentApiError(errorCodeFromStatus(response.status), response.status)
+      throw new AgentApiError('invalid_response', response.status)
+    }
+
+    if (!response.ok) {
+      throw new AgentApiError(errorCodeFromPayload(payload) ?? errorCodeFromStatus(response.status), response.status)
+    }
+
+    const result = schema.safeParse(payload)
+    if (!result.success) throw new AgentApiError('invalid_response', response.status)
+    return result.data
+  } catch (error) {
+    if (error instanceof AgentApiError) throw error
+    if (controller.signal.aborted) throw new AgentApiError('timeout')
+    if (error instanceof TypeError) throw new AgentApiError('network_error')
+    throw new AgentApiError('network_error')
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+export class AgentClient {
+  private readonly config: AgentApiConfig
+  private readonly authConfig: AgentApiConfig
+
+  constructor(config: AgentApiConfig = {}) {
+    this.config = config
+    this.authConfig = {
+      baseUrl: config.baseUrl,
+      fetch: config.fetch,
+      timeoutMs: config.timeoutMs
+    }
+  }
+
+  async sendMessage(input: AgentChatInput): Promise<AgentReply> {
+    const parsed = agentChatSchema.safeParse(input)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    const response = await postApiJson('/agent', parsed.data, agentResponseSchema, this.config)
+    return response.result
+  }
+
+  async scan(input: AgentScanInput): Promise<ScanResponse> {
+    const parsed = agentScanSchema.safeParse(input)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    return postApiJson('/scan', parsed.data, scanResponseSchema, this.config)
+  }
+
+  async requestCode(email: string): Promise<AuthCodeRequestResult> {
+    const parsed = emailSchema.safeParse(email)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    const response = await postApiJson(
+      '/auth/request-code',
+      { email: parsed.data },
+      requestCodeResponseSchema,
+      this.authConfig
+    )
+    return response.result
+  }
+
+  async verifyCode(email: string, code: string): Promise<AuthSession> {
+    const parsedEmail = emailSchema.safeParse(email)
+    const parsedCode = codeSchema.safeParse(code)
+    if (!parsedEmail.success || !parsedCode.success) throw new AgentApiError('invalid_input')
+
+    const response = await postApiJson(
+      '/auth/verify',
+      { email: parsedEmail.data, code: parsedCode.data },
+      verifyCodeResponseSchema,
+      this.authConfig
+    )
+    return response.result
+  }
+}
