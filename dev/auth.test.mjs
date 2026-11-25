@@ -298,6 +298,27 @@ test('auth routes map database configuration failures without provider details',
   assert.deepEqual(await unconfiguredResponse.json(), { error: 'database_not_configured' })
 })
 
+test('all protected routes reject a well-formed but invalid Bearer session', async () => {
+  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+    authRepository: { authenticate: async () => null },
+    scanRepository: {},
+    notificationRepository: {},
+    stateRepository: {}
+  })
+  const headers = { Authorization: `Bearer ${'A'.repeat(43)}`, 'Content-Type': 'application/json' }
+  const requests = [
+    new Request('http://localhost/functions/v1/app/agent', { method: 'POST', headers, body: JSON.stringify({ message: 'hello' }) }),
+    new Request('http://localhost/functions/v1/app/scan/now', { method: 'POST', headers: { Authorization: headers.Authorization } }),
+    new Request('http://localhost/functions/v1/app/state', { method: 'GET', headers: { Authorization: headers.Authorization } }),
+    new Request('http://localhost/functions/v1/app/notifications/android', { method: 'POST', headers, body: JSON.stringify({ token: 'fcm-token' }) })
+  ]
+  for (const request of requests) {
+    const response = await handler(request)
+    assert.equal(response.status, 401)
+    assert.deepEqual(await response.json(), { error: 'unauthorized' })
+  }
+})
+
 test('auth validates input before resolving an unavailable production repository', async () => {
   const handler = createHandler({})
   const response = await handler(request('/auth/verify', { email: 'invalid', code: '123456' }))

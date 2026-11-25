@@ -130,14 +130,41 @@ function validateResult(result) {
       && typeof point.isKnown === 'boolean')
 }
 
-function resolveRepository(options, kind) {
-  if (options[kind]) return options[kind]
-  if (!options.db) throw new HttpError('database_not_configured', 503)
-  if (kind === 'authRepository') return createAuthRepository(options.db)
-  if (kind === 'scanRepository') return createScanRepository(options.db)
-  if (kind === 'notificationRepository') return createNotificationRepository(options.db)
-  if (kind === 'stateRepository') return createStateRepository(options.db)
-  throw new HttpError('database_not_configured', 503)
+function createRepositoryResolver(options) {
+  let databasePromise
+  return async function resolveRepository(kind) {
+    if (options[kind]) return options[kind]
+    if (options.db) {
+      if (kind === 'authRepository') return createAuthRepository(options.db)
+      if (kind === 'scanRepository') return createScanRepository(options.db)
+      if (kind === 'notificationRepository') return createNotificationRepository(options.db)
+      if (kind === 'stateRepository') return createStateRepository(options.db)
+      throw new HttpError('database_not_configured', 503)
+    }
+
+    if (!databasePromise) {
+      databasePromise = (async () => {
+        try {
+          const { createDatabaseClient } = await import('./_qoder/backend.mjs')
+          return createDatabaseClient()
+        } catch (error) {
+          if (error?.code === 'database_credential_rejected') {
+            throw new HttpError('database_credential_rejected', 503)
+          }
+          throw new HttpError('database_not_configured', 503)
+        }
+      })().catch((error) => {
+        databasePromise = null
+        throw error
+      })
+    }
+    const db = await databasePromise
+    if (kind === 'authRepository') return createAuthRepository(db)
+    if (kind === 'scanRepository') return createScanRepository(db)
+    if (kind === 'notificationRepository') return createNotificationRepository(db)
+    if (kind === 'stateRepository') return createStateRepository(db)
+    throw new HttpError('database_not_configured', 503)
+  }
 }
 
 function constantTimeEqual(left, right) {
@@ -172,6 +199,7 @@ export function createHandler(env = {}, options = {}) {
   const now = options.now ?? Date.now
   const randomBytes = options.randomBytes ?? ((size) => crypto.getRandomValues(new Uint8Array(size)))
   const randomUUID = options.randomUUID ?? (() => crypto.randomUUID())
+  const resolveRepository = createRepositoryResolver(options)
 
   return async function handleRequest(request) {
     const url = new URL(request.url)
@@ -299,14 +327,14 @@ export function createHandler(env = {}, options = {}) {
       }
 
       if (route === 'agent') {
-        const repository = resolveRepository(options, 'authRepository')
+        const repository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository, now })
         return responseJson(await handleAgent(payload, { apiKey, fetchImpl }))
       }
       if (route === 'scan-now') {
         validateManualScanPayload(payload)
-        const repository = resolveRepository(options, 'scanRepository')
-        const authRepository = resolveRepository(options, 'authRepository')
+        const repository = await resolveRepository('scanRepository')
+        const authRepository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository: authRepository, now })
         return responseJson(await handleUserScan(payload, {
           user,
@@ -320,7 +348,7 @@ export function createHandler(env = {}, options = {}) {
       }
       if (route === 'scan') {
         validateCronPayload(payload)
-        const repository = resolveRepository(options, 'scanRepository')
+        const repository = await resolveRepository('scanRepository')
         return responseJson(await handleCronScan(payload, {
           repository,
           apiKey,
@@ -331,21 +359,21 @@ export function createHandler(env = {}, options = {}) {
         }))
       }
       if (route === 'state') {
-        const repository = resolveRepository(options, 'stateRepository')
-        const authRepository = resolveRepository(options, 'authRepository')
+        const repository = await resolveRepository('stateRepository')
+        const authRepository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository: authRepository, now })
         if (request.method === 'GET') return responseJson(await handleStateGet({ user, repository }))
         return responseJson(await handleStatePut(payload, { user, repository, now }))
       }
       if (notificationRoute) {
-        const repository = resolveRepository(options, 'notificationRepository')
-        const authRepository = resolveRepository(options, 'authRepository')
+        const repository = await resolveRepository('notificationRepository')
+        const authRepository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository: authRepository, now })
         return responseJson(await handleNotification(request.method, route, payload, { user, repository }))
       }
 
       validateAuthPayload(route, payload)
-      const repository = resolveRepository(options, 'authRepository')
+      const repository = await resolveRepository('authRepository')
       return responseJson(await handleAuth(route, payload, {
         repository,
         sendCode: options.sendCode,
