@@ -1,3 +1,11 @@
+import { handleAgent, HttpError } from './agent-handler.mjs'
+import { handleScan } from './scan-handler.mjs'
+import {
+  createAuthRepository,
+  handleAuth,
+  validateAuthPayload
+} from './auth-handler.mjs'
+
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions'
 const MAX_BODY_BYTES = 8 * 1024 * 1024
 const MAX_IMAGE_BYTES = 7 * 1024 * 1024
@@ -46,7 +54,7 @@ function responseJson(body, status = 200, headers = {}) {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       Vary: 'Origin',
@@ -107,9 +115,34 @@ function validateResult(result) {
       && typeof point.isKnown === 'boolean')
 }
 
+async function resolveAuthRepository(options) {
+  if (options.authRepository) return options.authRepository
+  try {
+    const { createDatabaseClient } = await import('./_qoder/backend.mjs')
+    return createAuthRepository(createDatabaseClient())
+  } catch (error) {
+    if (error?.code === 'database_credential_rejected') {
+      throw new HttpError('database_credential_rejected', 503)
+    }
+    throw new HttpError('database_not_configured', 503)
+  }
+}
+
+function routeFor(pathname) {
+  if (pathname.endsWith('/analyze')) return 'analyze'
+  if (pathname.endsWith('/agent')) return 'agent'
+  if (pathname.endsWith('/scan')) return 'scan'
+  if (pathname.endsWith('/auth/request-code')) return 'request-code'
+  if (pathname.endsWith('/auth/verify')) return 'verify'
+  return null
+}
+
 export function createHandler(env = {}, options = {}) {
   const fetchImpl = options.fetch ?? globalThis.fetch
   const buckets = new Map()
+  const now = options.now ?? Date.now
+  const randomBytes = options.randomBytes ?? ((size) => crypto.getRandomValues(new Uint8Array(size)))
+  const randomUUID = options.randomUUID ?? (() => crypto.randomUUID())
 
   return async function handleRequest(request) {
     const url = new URL(request.url)
@@ -120,7 +153,7 @@ export function createHandler(env = {}, options = {}) {
         headers: {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
           'Access-Control-Max-Age': '600',
           Vary: 'Origin'
         }
@@ -131,25 +164,18 @@ export function createHandler(env = {}, options = {}) {
       return responseJson({ ok: true })
     }
 
-    if (!url.pathname.endsWith('/analyze')) {
-      return responseJson({ error: 'not_found' }, 404)
-    }
-    if (request.method !== 'POST') {
-      return responseJson({ error: 'method_not_allowed' }, 405)
-    }
-    if (isRateLimited(buckets, clientKey(request), Date.now())) {
+    const route = routeFor(url.pathname)
+    if (!route) return responseJson({ error: 'not_found' }, 404)
+    if (request.method !== 'POST') return responseJson({ error: 'method_not_allowed' }, 405)
+    if (isRateLimited(buckets, clientKey(request), now())) {
       return responseJson({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
 
     const apiKey = env.DEEPSEEK_API_KEY
-    if (!apiKey) {
-      return responseJson({ error: 'service_not_configured' }, 503)
-    }
+    if (route === 'analyze' && !apiKey) return responseJson({ error: 'service_not_configured' }, 503)
 
     const contentLength = Number(request.headers.get('content-length') ?? 0)
-    if (contentLength > MAX_BODY_BYTES) {
-      return responseJson({ error: 'payload_too_large' }, 413)
-    }
+    if (contentLength > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
 
     try {
       const rawBody = await request.text()
@@ -160,75 +186,93 @@ export function createHandler(env = {}, options = {}) {
       let payload
       try {
         payload = JSON.parse(rawBody)
-        validatePayload(payload)
-      } catch (error) {
-        return responseJson({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
+      } catch {
+        return responseJson({ error: 'invalid_json' }, 400)
       }
 
-      const upstream = await fetchImpl(DEEPSEEK_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`
-        },
-        signal: AbortSignal.timeout(45_000),
-        body: JSON.stringify({
-          model: 'deepseek-flash',
-          max_tokens: 2048,
-          temperature: 0.2,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: `分析深度：${payload.level}。请分析这张截图。` },
-                { type: 'image_url', image_url: { url: payload.image } }
-              ]
-            }
-          ]
+      if (route === 'analyze') {
+        try {
+          validatePayload(payload)
+        } catch (error) {
+          return responseJson({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
+        }
+
+        const upstream = await fetchImpl(DEEPSEEK_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`
+          },
+          signal: AbortSignal.timeout(45_000),
+          body: JSON.stringify({
+            model: 'deepseek-flash',
+            max_tokens: 2048,
+            temperature: 0.2,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: SYSTEM_PROMPT },
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: `分析深度：${payload.level}。请分析这张截图。` },
+                  { type: 'image_url', image_url: { url: payload.image } }
+                ]
+              }
+            ]
+          })
         })
-      })
 
-      if (!upstream.ok) {
-        if (upstream.status === 429) {
-          return responseJson({ error: 'upstream_rate_limited' }, 429, { 'Retry-After': upstream.headers.get('retry-after') ?? '60' })
+        if (!upstream.ok) {
+          if (upstream.status === 429) {
+            return responseJson({ error: 'upstream_rate_limited' }, 429, { 'Retry-After': upstream.headers.get('retry-after') ?? '60' })
+          }
+          return responseJson({ error: 'upstream_error' }, 502)
         }
-        return responseJson({ error: 'upstream_error' }, 502)
-      }
 
-      let completion
-      try {
-        completion = await upstream.json()
-      } catch {
-        return responseJson({ error: 'invalid_upstream_response' }, 502)
-      }
-      const content = completion?.choices?.[0]?.message?.content
-      if (!content?.trim()) {
-        return responseJson({ error: 'empty_upstream_result' }, 502)
-      }
-
-      let result
-      try {
-        result = JSON.parse(content)
-      } catch {
-        return responseJson({ error: 'invalid_upstream_json' }, 502)
-      }
-      if (!validateResult(result)) {
-        return responseJson({ error: 'invalid_upstream_result' }, 502)
-      }
-
-      return responseJson({
-        result: {
-          ...result,
-          words: result.words.slice(0, 6),
-          grammarPoints: result.grammarPoints.slice(0, 2)
+        let completion
+        try {
+          completion = await upstream.json()
+        } catch {
+          return responseJson({ error: 'invalid_upstream_response' }, 502)
         }
-      })
+        const content = completion?.choices?.[0]?.message?.content
+        if (!content?.trim()) return responseJson({ error: 'empty_upstream_result' }, 502)
+
+        let result
+        try {
+          result = JSON.parse(content)
+        } catch {
+          return responseJson({ error: 'invalid_upstream_json' }, 502)
+        }
+        if (!validateResult(result)) return responseJson({ error: 'invalid_upstream_result' }, 502)
+        return responseJson({
+          result: {
+            ...result,
+            words: result.words.slice(0, 6),
+            grammarPoints: result.grammarPoints.slice(0, 2)
+          }
+        })
+      }
+
+      if (route === 'agent') {
+        return responseJson(await handleAgent(payload, { apiKey, fetchImpl }))
+      }
+      if (route === 'scan') {
+        return responseJson(await handleScan(payload, { apiKey, fetchImpl: options.fetch, lookup: options.lookup }))
+      }
+
+      validateAuthPayload(route, payload)
+      const repository = await resolveAuthRepository(options)
+      return responseJson(await handleAuth(route, payload, {
+        repository,
+        sendCode: options.sendCode,
+        now,
+        randomBytes,
+        randomUUID
+      }))
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'TimeoutError') {
-        return responseJson({ error: 'upstream_timeout' }, 504)
-      }
+      if (error instanceof HttpError) return responseJson({ error: error.code }, error.status, error.headers)
+      if (error?.name === 'TimeoutError') return responseJson({ error: 'upstream_timeout' }, 504)
       return responseJson({ error: 'internal_error' }, 500)
     }
   }
