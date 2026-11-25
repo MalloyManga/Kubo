@@ -119,6 +119,18 @@ App 集成待办：
 - 用 Capacitor Kotlin Plugin 执行本地推理、传递 JSON Schema、取消和释放内存。
 - provider 增加“翻译无中文时回退中文摘要”的确定性规则。
 
+## DeepSeek 云端兜底
+
+- 官方视觉模型：`deepseek-flash`
+- OpenAI 兼容地址：`https://api.deepseek.com`
+- 图片输入：`user.content` 中的 `image_url` base64 data URL
+- JSON Output：`response_format: { type: "json_object" }`，本地再用 Zod Schema 校验
+- CORS：官方预检允许 `https://localhost`，Capacitor WebView 可直接调用
+- API Key：只存 `sessionStorage`，不写 `.env`、localStorage、源码或安装包
+- Provider 选择会保存；LM Studio 继续使用 `json_schema`
+
+真机 API 测试尚未执行，等待队友提供 Key 后直接在 App 推理设置填写。
+
 ## 赛后清理步骤
 
 以下命令仅供赛后手动执行，当前不执行。执行前先备份项目、APK、签名文件和必要测试证据。
