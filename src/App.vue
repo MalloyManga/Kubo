@@ -10,6 +10,7 @@ import { AnalysisService } from './core/analysis-service'
 import { MemoryAnalysisCache } from './core/cache'
 import { filterAnalysis } from './core/filter'
 import { LMStudioProvider } from './core/lm-studio-provider'
+import { DeepSeekProvider } from './core/deepseek-provider'
 import {
   addWordToReview,
   createDefaultProfile,
@@ -31,6 +32,13 @@ type ViewMode = 'idle' | 'selecting' | 'loading' | 'result' | 'error'
 const PROFILE_KEY = 'studylens.profile'
 const MODEL_KEY = 'studylens.model'
 const BASE_URL_KEY = 'studylens.baseUrl'
+const API_KEY_KEY = 'studylens.apiKey'
+const PROVIDER_KEY = 'studylens.provider'
+const LOCAL_MODEL = 'local-model'
+const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
+const DEEPSEEK_MODEL = 'deepseek-flash'
+const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
+type ProviderChoice = 'lm-studio' | 'deepseek'
 
 const mode = ref<ViewMode>('idle')
 const result = ref<AnalysisResult | null>(null)
@@ -42,8 +50,10 @@ const errorMessage = ref('')
 const notice = ref('')
 const isSettingsOpen = ref(false)
 const activeResultTab = ref<'concepts' | 'rules'>('concepts')
-const modelId = ref(localStorage.getItem(MODEL_KEY) ?? 'local-model')
-const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? 'http://127.0.0.1:1234/v1')
+const modelId = ref(localStorage.getItem(MODEL_KEY) ?? LOCAL_MODEL)
+const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? LOCAL_BASE_URL)
+const provider = ref<ProviderChoice>(localStorage.getItem(PROVIDER_KEY) === 'deepseek' ? 'deepseek' : 'lm-studio')
+const apiKey = ref(sessionStorage.getItem(API_KEY_KEY) ?? '')
 const level = ref<JapaneseLevel>('N5')
 const profile = ref<UserProfile>(loadProfile())
 const isElectron = computed(() => Boolean(window.studyLens))
@@ -51,10 +61,16 @@ const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPl
 const cache = new MemoryAnalysisCache()
 
 const service = computed(() => new AnalysisService(
-  new LMStudioProvider({
-    baseUrl: baseUrl.value.trim() || 'http://127.0.0.1:1234/v1',
-    model: modelId.value.trim() || 'local-model'
-  }),
+  provider.value === 'deepseek' && apiKey.value.trim()
+    ? new DeepSeekProvider({
+        baseUrl: baseUrl.value.trim() || DEEPSEEK_BASE_URL,
+        model: modelId.value.trim() || DEEPSEEK_MODEL,
+        apiKey: apiKey.value.trim()
+      })
+    : new LMStudioProvider({
+        baseUrl: baseUrl.value.trim() || LOCAL_BASE_URL,
+        model: modelId.value.trim() || LOCAL_MODEL
+      }),
   cache
 ))
 
@@ -83,6 +99,27 @@ watch(baseUrl, () => {
   localStorage.setItem(BASE_URL_KEY, baseUrl.value)
   void cache.clear()
 })
+
+watch(provider, (value) => {
+  localStorage.setItem(PROVIDER_KEY, value)
+})
+
+watch(apiKey, (value) => {
+  if (value) {
+    sessionStorage.setItem(API_KEY_KEY, value)
+  } else {
+    sessionStorage.removeItem(API_KEY_KEY)
+  }
+  void cache.clear()
+})
+
+function selectProvider(event: Event) {
+  const value = (event.target as HTMLSelectElement).value as ProviderChoice
+  provider.value = value
+  modelId.value = value === 'deepseek' ? DEEPSEEK_MODEL : LOCAL_MODEL
+  baseUrl.value = value === 'deepseek' ? DEEPSEEK_BASE_URL : LOCAL_BASE_URL
+  void cache.clear()
+}
 
 watch(level, (value) => {
   profile.value = { ...profile.value, level: value }
@@ -266,11 +303,18 @@ function closeResult() {
       <div class="settings-heading">
         <div>
           <h2>推理设置</h2>
-          <p>连接与解析偏好仅保存在本机。</p>
+          <p>模型与服务地址保存在本机，API Key 仅保存在当前标签页。</p>
         </div>
         <button class="icon-button" type="button" aria-label="关闭推理设置" @click="isSettingsOpen = false">×</button>
       </div>
       <div class="settings-grid">
+        <label class="field">
+          <span>推理 Provider</span>
+          <select :value="provider" @change="selectProvider">
+            <option value="lm-studio">LM Studio（本地调试）</option>
+            <option value="deepseek">DeepSeek（云端）</option>
+          </select>
+        </label>
         <label class="field">
           <span>分析深度</span>
           <select v-model="level">
@@ -286,6 +330,10 @@ function closeResult() {
         <label class="field">
           <span>服务地址</span>
           <input v-model="baseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1234/v1" />
+        </label>
+        <label class="field">
+          <span>API Key（DeepSeek，可选）</span>
+          <input v-model="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="仅当前标签页保存" />
         </label>
       </div>
     </section>
@@ -631,7 +679,7 @@ function closeResult() {
 
 .settings-grid {
   display: grid;
-  grid-template-columns: 0.8fr 1fr 1.6fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   padding: 16px;
 }
