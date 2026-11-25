@@ -471,7 +471,7 @@ test('Cron POST /scan selects due sources on the server and records owner-scoped
   const body = await response.json()
   assert.equal(body.sources[0].id, 'source-1')
   assert.equal(body.sources[0].changed, true)
-  assert.deepEqual(body.scanRuns, { processed: 1, changed: 1, failed: 0 })
+  assert.deepEqual(Object.keys(body).sort(), ['result', 'sources'])
   assert.equal(calls.some((call) => call[0] === 'listDueSourcesForCron' && call[2] === 10), true)
   assert.equal(calls.some((call) => call[0] === 'saveAgentReply' && call[1] === 'owner-1'), true)
   assert.equal(calls.some((call) => call[0] === 'updateSourceResult' && call[1].ownerId === 'owner-1'), true)

@@ -643,7 +643,7 @@ export async function handleCronScan(payload, { repository, apiKey, fetchImpl, s
   const limit = validateCronPayload(payload)
   const timestamp = databaseDate(now())
   const due = await repository.listDueSourcesForCron(timestamp, limit)
-  if (due.length === 0) return { ...emptyScan(), scanRuns: { processed: 0, changed: 0, failed: 0 } }
+  if (due.length === 0) return emptyScan()
 
   const byOwner = new Map()
   for (const source of due) {
@@ -685,7 +685,6 @@ export async function handleCronScan(payload, { repository, apiKey, fetchImpl, s
       tasks: [],
       notification: null
     },
-    sources,
-    scanRuns: { processed, changed, failed }
+    sources
   }
 }
