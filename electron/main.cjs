@@ -9,15 +9,31 @@ let tray = null
 let quitting = false
 
 function createTray() {
-  tray = new Tray(path.join(__dirname, '../build/icon.png'))
-  tray.setToolTip('StudyLens')
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'StudyLens', enabled: false },
-    { type: 'separator' },
-    { label: `Start capture (${CAPTURE_SHORTCUT})`, click: showCapture },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() }
-  ]))
+  try {
+    tray = new Tray(path.join(__dirname, '../build/icon.png'))
+    tray.setToolTip('StudyLens')
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'StudyLens', enabled: false },
+      { type: 'separator' },
+      { label: `Start capture (${CAPTURE_SHORTCUT})`, click: showCapture },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() }
+    ]))
+  } catch (error) {
+    console.warn('StudyLens 托盘创建失败，全局快捷键仍可使用。', error)
+  }
+}
+
+function isAllowedNavigation(target) {
+  try {
+    return new URL(target).origin === new URL(app.isPackaged ? SITE_URL : 'http://127.0.0.1:5173').origin
+  } catch {
+    return false
+  }
+}
+
+function isTrustedCaptureSender(event) {
+  return Boolean(captureWindow && event.senderFrame === captureWindow.webContents.mainFrame)
 }
 
 function createCaptureWindow() {
@@ -50,6 +66,11 @@ function createCaptureWindow() {
   })
 
   captureWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  captureWindow.webContents.on('will-navigate', (event, target) => {
+    if (isAllowedNavigation(target)) return
+    event.preventDefault()
+    console.warn('StudyLens 已阻止外部页面导航。')
+  })
 
   if (!app.isPackaged) {
     void captureWindow.loadURL('http://127.0.0.1:5173')
@@ -97,7 +118,7 @@ async function captureScreen(_event, rect) {
   const source = sources.find((item) => item.display_id === display.id.toString()) ?? sources[0]
 
   if (!source || source.thumbnail.isEmpty()) {
-    throw new Error('无法读取屏幕，请检查 macOS 屏幕录制权限。')
+    throw new Error('无法读取屏幕，请检查系统屏幕捕获权限。')
   }
 
   const cropped = source.thumbnail.crop(normalized)
@@ -124,12 +145,22 @@ app.whenReady().then(() => {
     console.info(`StudyLens 全局快捷键已注册：${CAPTURE_SHORTCUT}`)
   }
 
-  ipcMain.handle('capture:show', showCapture)
-  ipcMain.handle('capture:hide', hideCapture)
-  ipcMain.handle('capture:set-interactive', (_event, interactive) => {
+  ipcMain.handle('capture:show', (event) => {
+    if (!isTrustedCaptureSender(event)) throw new Error('Untrusted capture request')
+    showCapture()
+  })
+  ipcMain.handle('capture:hide', (event) => {
+    if (!isTrustedCaptureSender(event)) throw new Error('Untrusted capture request')
+    hideCapture()
+  })
+  ipcMain.handle('capture:set-interactive', (event, interactive) => {
+    if (!isTrustedCaptureSender(event)) throw new Error('Untrusted capture request')
     captureWindow?.setIgnoreMouseEvents(!Boolean(interactive))
   })
-  ipcMain.handle('capture:screen', captureScreen)
+  ipcMain.handle('capture:screen', (event, rect) => {
+    if (!isTrustedCaptureSender(event)) throw new Error('Untrusted capture request')
+    return captureScreen(event, rect)
+  })
 })
 
 app.on('window-all-closed', () => {
