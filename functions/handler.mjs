@@ -1,10 +1,19 @@
-import { handleAgent, HttpError } from './agent-handler.mjs'
-import { handleScan } from './scan-handler.mjs'
+import { handleAgent, HttpError, isRecord } from './agent-handler.mjs'
+import {
+  createScanRepository,
+  handleCronScan,
+  handleUserScan,
+  validateCronPayload,
+  validateManualScanPayload
+} from './scan-handler.mjs'
 import {
   createAuthRepository,
   handleAuth,
+  hasBearerToken,
+  requireAuth,
   validateAuthPayload
 } from './auth-handler.mjs'
+import { createNotificationRepository, handleNotification } from './notification-handler.mjs'
 
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions'
 const MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -53,7 +62,7 @@ function responseJson(body, status = 200, headers = {}) {
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -115,30 +124,42 @@ function validateResult(result) {
       && typeof point.isKnown === 'boolean')
 }
 
-async function resolveAuthRepository(options) {
-  if (options.authRepository) return options.authRepository
-  try {
-    const { createDatabaseClient } = await import('./_qoder/backend.mjs')
-    return createAuthRepository(createDatabaseClient())
-  } catch (error) {
-    if (error?.code === 'database_credential_rejected') {
-      throw new HttpError('database_credential_rejected', 503)
-    }
-    throw new HttpError('database_not_configured', 503)
-  }
+function resolveRepository(options, kind) {
+  if (options[kind]) return options[kind]
+  if (!options.db) throw new HttpError('database_not_configured', 503)
+  if (kind === 'authRepository') return createAuthRepository(options.db)
+  if (kind === 'scanRepository') return createScanRepository(options.db)
+  if (kind === 'notificationRepository') return createNotificationRepository(options.db)
+  throw new HttpError('database_not_configured', 503)
+}
+
+function constantTimeEqual(left, right) {
+  if (left.length !== right.length) return false
+  let difference = 0
+  for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index)
+  return difference === 0
+}
+
+function authorizeCron(request, secret) {
+  if (!secret) throw new HttpError('service_not_configured', 503)
+  const match = /^Bearer (\S{1,512})$/.exec(request.headers.get('authorization') ?? '')
+  if (!match || !constantTimeEqual(match[1], secret)) throw new HttpError('unauthorized', 401)
 }
 
 function routeFor(pathname) {
   if (pathname.endsWith('/analyze')) return 'analyze'
   if (pathname.endsWith('/agent')) return 'agent'
+  if (pathname.endsWith('/scan/now')) return 'scan-now'
   if (pathname.endsWith('/scan')) return 'scan'
   if (pathname.endsWith('/auth/request-code')) return 'request-code'
   if (pathname.endsWith('/auth/verify')) return 'verify'
+  if (pathname.endsWith('/notifications/web-push')) return 'web-push'
+  if (pathname.endsWith('/notifications/android')) return 'android'
   return null
 }
 
 export function createHandler(env = {}, options = {}) {
-  const fetchImpl = options.fetch ?? globalThis.fetch
+  const fetchImpl = options.fetch ?? options.modelFetch ?? globalThis.fetch
   const buckets = new Map()
   const now = options.now ?? Date.now
   const randomBytes = options.randomBytes ?? ((size) => crypto.getRandomValues(new Uint8Array(size)))
@@ -152,7 +173,7 @@ export function createHandler(env = {}, options = {}) {
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
           'Access-Control-Max-Age': '600',
           Vary: 'Origin'
@@ -166,28 +187,39 @@ export function createHandler(env = {}, options = {}) {
 
     const route = routeFor(url.pathname)
     if (!route) return responseJson({ error: 'not_found' }, 404)
-    if (request.method !== 'POST') return responseJson({ error: 'method_not_allowed' }, 405)
+    const notificationRoute = route === 'web-push' || route === 'android'
+    const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : ['POST']
+    if (!allowedMethods.includes(request.method)) return responseJson({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
       return responseJson({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
+    }
+    if ((route === 'agent' || route === 'scan-now' || notificationRoute) && !hasBearerToken(request)) {
+      return responseJson({ error: 'unauthorized' }, 401)
     }
 
     const apiKey = env.DEEPSEEK_API_KEY
     if (route === 'analyze' && !apiKey) return responseJson({ error: 'service_not_configured' }, 503)
 
-    const contentLength = Number(request.headers.get('content-length') ?? 0)
-    if (contentLength > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
-
     try {
+      if (route === 'scan') authorizeCron(request, env.SCAN_CRON_SECRET)
+      const contentLength = Number(request.headers.get('content-length') ?? 0)
+      if (contentLength > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
       const rawBody = await request.text()
       if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
         return responseJson({ error: 'payload_too_large' }, 413)
       }
 
       let payload
-      try {
-        payload = JSON.parse(rawBody)
-      } catch {
-        return responseJson({ error: 'invalid_json' }, 400)
+      if (!rawBody.trim()) {
+        const allowEmpty = route === 'scan' || route === 'scan-now' || (notificationRoute && request.method === 'DELETE')
+        if (!allowEmpty) return responseJson({ error: 'invalid_json' }, 400)
+        payload = {}
+      } else {
+        try {
+          payload = JSON.parse(rawBody)
+        } catch {
+          return responseJson({ error: 'invalid_json' }, 400)
+        }
       }
 
       if (route === 'analyze') {
@@ -255,14 +287,46 @@ export function createHandler(env = {}, options = {}) {
       }
 
       if (route === 'agent') {
+        const repository = resolveRepository(options, 'authRepository')
+        const user = await requireAuth(request, { repository, now })
         return responseJson(await handleAgent(payload, { apiKey, fetchImpl }))
       }
+      if (route === 'scan-now') {
+        validateManualScanPayload(payload)
+        const repository = resolveRepository(options, 'scanRepository')
+        const authRepository = resolveRepository(options, 'authRepository')
+        const user = await requireAuth(request, { repository: authRepository, now })
+        return responseJson(await handleUserScan(payload, {
+          user,
+          repository,
+          apiKey,
+          fetchImpl,
+          sourceFetch: options.fetch,
+          lookup: options.lookup,
+          now
+        }))
+      }
       if (route === 'scan') {
-        return responseJson(await handleScan(payload, { apiKey, fetchImpl: options.fetch, lookup: options.lookup }))
+        validateCronPayload(payload)
+        const repository = resolveRepository(options, 'scanRepository')
+        return responseJson(await handleCronScan(payload, {
+          repository,
+          apiKey,
+          fetchImpl,
+          sourceFetch: options.fetch,
+          lookup: options.lookup,
+          now
+        }))
+      }
+      if (notificationRoute) {
+        const repository = resolveRepository(options, 'notificationRepository')
+        const authRepository = resolveRepository(options, 'authRepository')
+        const user = await requireAuth(request, { repository: authRepository, now })
+        return responseJson(await handleNotification(request.method, route, payload, { user, repository }))
       }
 
       validateAuthPayload(route, payload)
-      const repository = await resolveAuthRepository(options)
+      const repository = resolveRepository(options, 'authRepository')
       return responseJson(await handleAuth(route, payload, {
         repository,
         sendCode: options.sendCode,

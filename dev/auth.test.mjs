@@ -40,6 +40,11 @@ class FakeQuery {
     return this
   }
 
+  delete() {
+    this.mode = 'delete'
+    return this
+  }
+
   insertIfAbsent(values, options) {
     this.mode = 'insertIfAbsent'
     this.values = values
@@ -57,11 +62,25 @@ class FakeQuery {
     const matches = table.filter((row) => this.filters.every(([column, value]) => row[column] === value))
     if (this.mode === 'select') return { data: matches.slice(0, this.maxRows), error: null }
     if (this.mode === 'insert' || this.mode === 'insertIfAbsent') {
+      const uniqueColumns = {
+        users: ['email'],
+        auth_codes: ['email'],
+        auth_sessions: ['token_hash'],
+        notification_subscriptions: ['owner_id', 'channel', 'device_key']
+      }[this.table] ?? []
+      if (this.mode === 'insert' && uniqueColumns.length > 0
+        && table.some((row) => uniqueColumns.every((column) => row[column] === this.values[column]))) {
+        return { data: null, error: { code: '23505' } }
+      }
       if (this.mode === 'insertIfAbsent' && table.some((row) => this.conflictColumns.every((column) => row[column] === this.values[column]))) {
         return { data: [], error: null }
       }
       table.push({ ...this.values })
       return { data: this.selected ? [{ ...this.values }] : null, error: null }
+    }
+    if (this.mode === 'delete') {
+      for (let index = matches.length - 1; index >= 0; index -= 1) table.splice(table.indexOf(matches[index]), 1)
+      return { data: this.selected ? matches : null, error: null }
     }
     if (this.mode === 'update') {
       for (const row of matches) Object.assign(row, this.values)
@@ -95,8 +114,9 @@ function setup(options = {}) {
   let clock = options.now ?? Date.parse('2026-11-25T08:00:00Z')
   let uuid = 0
   const sent = []
+  const repository = createAuthRepository(db)
   const handler = createHandler({}, {
-    authRepository: createAuthRepository(db),
+    authRepository: repository,
     sendCode: options.sendCode ?? (async (message) => sent.push(message)),
     now: () => clock,
     randomBytes: (size) => {
@@ -111,6 +131,7 @@ function setup(options = {}) {
   })
   return {
     db,
+    repository,
     sent,
     handler,
     advance(milliseconds) {
@@ -177,6 +198,21 @@ test('POST /auth/verify creates a user and stores only a session token hash', as
   assert.equal(replay.status, 400)
   assert.deepEqual(await replay.json(), { error: 'invalid_code' })
   assert.equal(db.tables.auth_sessions.length, 1)
+})
+
+test('auth repository resolves only valid unexpired session hashes', async () => {
+  const { handler, repository, advance } = setup()
+  await handler(request('/auth/request-code', { email: 'user@example.com' }))
+  const verified = await handler(request('/auth/verify', { email: 'user@example.com', code: '123456' }))
+  const { token } = (await verified.json()).result
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+  const tokenHash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  const authenticated = await repository.authenticate({ tokenHash, now: new Date('2026-11-25T08:00:00Z') })
+  assert.equal(authenticated.id, '00000000-0000-4000-8000-000000000002')
+  assert.equal(authenticated.email, 'user@example.com')
+  assert.equal(await repository.authenticate({ tokenHash: '0'.repeat(64), now: new Date('2026-11-25T08:00:00Z') }), null)
+  advance(31 * 24 * 60 * 60 * 1000)
+  assert.equal(await repository.authenticate({ tokenHash, now: new Date('2026-12-26T08:00:00Z') }), null)
 })
 
 test('POST /auth/verify rejects expired codes', async () => {

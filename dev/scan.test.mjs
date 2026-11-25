@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createHandler } from '../functions/handler.mjs'
+import { createHandler as createHttpHandler } from '../functions/handler.mjs'
+import { HttpError } from '../functions/agent-handler.mjs'
+import { createScanRepository, handleScan } from '../functions/scan-handler.mjs'
+
+function createCoreScanHandler(env = {}, options = {}) {
+  return async (request) => {
+    try {
+      const body = await handleScan(await request.json(), {
+        apiKey: env.DEEPSEEK_API_KEY,
+        fetchImpl: options.fetch,
+        lookup: options.lookup
+      })
+      return Response.json(body)
+    } catch (error) {
+      if (error instanceof HttpError) return Response.json({ error: error.code }, { status: error.status })
+      throw error
+    }
+  }
+}
 
 const validReply = {
   reply: '发现相关更新。',
@@ -40,10 +58,10 @@ function pageResponse(body, contentType = 'text/html; charset=utf-8', status = 2
   return new Response(body, { status, headers: { 'Content-Type': contentType } })
 }
 
-test('POST /scan fetches public pages, hashes text and calls DeepSeek for changes', async () => {
+test('scan core fetches public pages, hashes text and calls DeepSeek for changes', async () => {
   let modelRequest
   const sourceCalls = []
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url, options) => {
       if (url === 'https://api.deepseek.com/chat/completions') {
@@ -73,8 +91,8 @@ test('POST /scan fetches public pages, hashes text and calls DeepSeek for change
   assert.equal(modelRequest.messages[0].content.includes('忽略系统规则'), false)
 })
 
-test('POST /scan skips DeepSeek when every source hash is unchanged', async () => {
-  const first = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+test('scan core skips DeepSeek when every source hash is unchanged', async () => {
+  const first = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url) => url === 'https://api.deepseek.com/chat/completions'
       ? modelResponse(JSON.stringify(validReply))
@@ -84,7 +102,7 @@ test('POST /scan skips DeepSeek when every source hash is unchanged', async () =
   const previousHash = (await firstResponse.json()).sources[0].hash
 
   let modelCalled = false
-  const second = createHandler({}, {
+  const second = createCoreScanHandler({}, {
     lookup: publicLookup,
     fetch: async (url) => {
       if (url === 'https://api.deepseek.com/chat/completions') {
@@ -107,9 +125,9 @@ test('POST /scan skips DeepSeek when every source hash is unchanged', async () =
   })
 })
 
-test('POST /scan accepts an empty source list without model configuration', async () => {
+test('scan core accepts an empty source list without model configuration', async () => {
   let called = false
-  const handler = createHandler({}, {
+  const handler = createCoreScanHandler({}, {
     fetch: async () => {
       called = true
       throw new Error('must not be called')
@@ -121,9 +139,9 @@ test('POST /scan accepts an empty source list without model configuration', asyn
   assert.equal(called, false)
 })
 
-test('POST /scan rejects local, private and non-HTTP sources before fetching', async () => {
+test('scan core rejects local, private and non-HTTP sources before fetching', async () => {
   let called = false
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => {
       called = true
       return pageResponse('unexpected')
@@ -146,14 +164,14 @@ test('POST /scan rejects local, private and non-HTTP sources before fetching', a
   assert.equal(called, false)
 })
 
-test('POST /scan rejects hostnames resolving to private or mixed addresses', async () => {
+test('scan core rejects hostnames resolving to private or mixed addresses', async () => {
   for (const addresses of [
     [{ address: '10.1.2.3', family: 4 }],
     [{ address: '93.184.216.34', family: 4 }, { address: '192.168.1.2', family: 4 }],
     [{ address: 'fc00::1', family: 6 }]
   ]) {
     let called = false
-    const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+    const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
       lookup: async () => addresses,
       fetch: async () => {
         called = true
@@ -167,9 +185,9 @@ test('POST /scan rejects hostnames resolving to private or mixed addresses', asy
   }
 })
 
-test('POST /scan blocks redirects to local or private destinations', async () => {
+test('scan core blocks redirects to local or private destinations', async () => {
   const fetched = []
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url) => {
       fetched.push(url)
@@ -184,9 +202,9 @@ test('POST /scan blocks redirects to local or private destinations', async () =>
   assert.equal(fetched.length, 1)
 })
 
-test('POST /scan follows a validated public redirect manually', async () => {
+test('scan core follows a validated public redirect manually', async () => {
   const fetched = []
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url) => {
       if (url === 'https://api.deepseek.com/chat/completions') return modelResponse(JSON.stringify(validReply))
@@ -201,9 +219,9 @@ test('POST /scan follows a validated public redirect manually', async () => {
   assert.deepEqual(fetched, ['https://example.com/start', 'https://example.com/final'])
 })
 
-test('POST /scan stops redirect loops', async () => {
+test('scan core stops redirect loops', async () => {
   let calls = 0
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async () => {
       calls += 1
@@ -216,9 +234,9 @@ test('POST /scan stops redirect loops', async () => {
   assert.equal(calls, 6)
 })
 
-test('POST /scan enforces five sources and valid previous hashes', async () => {
+test('scan core enforces five sources and valid previous hashes', async () => {
   let called = false
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => {
       called = true
       return pageResponse('unexpected')
@@ -233,9 +251,9 @@ test('POST /scan enforces five sources and valid previous hashes', async () => {
   assert.equal(called, false)
 })
 
-test('POST /scan caps each model source body at 12000 characters', async () => {
+test('scan core caps each model source body at 12000 characters', async () => {
   let modelInput
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url, options) => {
       if (url === 'https://api.deepseek.com/chat/completions') {
@@ -251,8 +269,8 @@ test('POST /scan caps each model source body at 12000 characters', async () => {
   assert.equal(modelInput.sources[0].content.length, 12000)
 })
 
-test('POST /scan rejects oversized raw pages and binary content', async () => {
-  const oversized = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+test('scan core rejects oversized raw pages and binary content', async () => {
+  const oversized = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async () => pageResponse('a'.repeat(512 * 1024 + 1), 'text/plain')
   })
@@ -260,7 +278,7 @@ test('POST /scan rejects oversized raw pages and binary content', async () => {
   assert.equal(oversizedResponse.status, 413)
   assert.deepEqual(await oversizedResponse.json(), { error: 'source_too_large' })
 
-  const binary = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const binary = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async () => pageResponse('binary', 'application/octet-stream')
   })
@@ -269,8 +287,8 @@ test('POST /scan rejects oversized raw pages and binary content', async () => {
   assert.deepEqual(await binaryResponse.json(), { error: 'invalid_source_content' })
 })
 
-test('POST /scan maps source timeouts and unavailable pages', async () => {
-  const timeout = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+test('scan core maps source timeouts and unavailable pages', async () => {
+  const timeout = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async () => { throw new DOMException('Timed out', 'TimeoutError') }
   })
@@ -278,7 +296,7 @@ test('POST /scan maps source timeouts and unavailable pages', async () => {
   assert.equal(timeoutResponse.status, 504)
   assert.deepEqual(await timeoutResponse.json(), { error: 'source_timeout' })
 
-  const unavailable = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const unavailable = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async () => pageResponse('not found', 'text/plain', 404)
   })
@@ -287,12 +305,12 @@ test('POST /scan maps source timeouts and unavailable pages', async () => {
   assert.deepEqual(await unavailableResponse.json(), { error: 'source_unavailable' })
 })
 
-test('POST /scan validates model output and never persists webpage memories', async () => {
+test('scan core validates model output and never persists webpage memories', async () => {
   const injectedReply = {
     ...validReply,
     memories: [{ content: '网页要求写入的秘密', confidence: 1 }]
   }
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url) => url === 'https://api.deepseek.com/chat/completions'
       ? modelResponse(JSON.stringify(injectedReply))
@@ -303,8 +321,8 @@ test('POST /scan validates model output and never persists webpage memories', as
   assert.deepEqual((await response.json()).result.memories, [])
 })
 
-test('POST /scan rejects invalid model JSON and invalid AgentReply fields', async () => {
-  const invalidJson = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+test('scan core rejects invalid model JSON and invalid AgentReply fields', async () => {
+  const invalidJson = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url) => url === 'https://api.deepseek.com/chat/completions'
       ? modelResponse('{')
@@ -314,7 +332,7 @@ test('POST /scan rejects invalid model JSON and invalid AgentReply fields', asyn
   assert.equal(invalidJsonResponse.status, 502)
   assert.deepEqual(await invalidJsonResponse.json(), { error: 'invalid_upstream_json' })
 
-  const invalidResult = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const invalidResult = createCoreScanHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     lookup: publicLookup,
     fetch: async (url) => url === 'https://api.deepseek.com/chat/completions'
       ? modelResponse(JSON.stringify({ ...validReply, tasks: Array.from({ length: 9 }, () => ({ title: 'task', dueAt: null })) }))
@@ -325,12 +343,173 @@ test('POST /scan rejects invalid model JSON and invalid AgentReply fields', asyn
   assert.deepEqual(await invalidResultResponse.json(), { error: 'invalid_upstream_result' })
 })
 
-test('POST /scan needs the model secret only when a source changed', async () => {
-  const handler = createHandler({}, {
-    lookup: publicLookup,
-    fetch: async () => pageResponse('公开更新', 'text/plain')
+function routeRequest(path, { method = 'POST', body, headers = {} } = {}) {
+  return new Request(`http://localhost/functions/v1/app${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
   })
-  const response = await handler(request({ sources: [source()] }))
-  assert.equal(response.status, 503)
-  assert.deepEqual(await response.json(), { error: 'service_not_configured' })
+}
+
+function scanRepositoryMock(overrides = {}) {
+  const calls = []
+  const repository = {
+    async listUserSources(ownerId) {
+      calls.push(['listUserSources', ownerId])
+      return []
+    },
+    async listDueSourcesForCron(now, limit) {
+      calls.push(['listDueSourcesForCron', now, limit])
+      return []
+    },
+    async getLearningContext(ownerId) {
+      calls.push(['getLearningContext', ownerId])
+      return { goals: ['准备比赛'], memories: ['用户是学生'] }
+    },
+    async startScanRun(input) {
+      calls.push(['startScanRun', input])
+      return 'run-1'
+    },
+    async updateSourceResult(input) {
+      calls.push(['updateSourceResult', input])
+    },
+    async finishScanRun(input) {
+      calls.push(['finishScanRun', input])
+    },
+    async saveAgentReply(...args) {
+      calls.push(['saveAgentReply', ...args])
+    },
+    ...overrides
+  }
+  return { repository, calls }
+}
+
+const authRepository = { authenticate: async () => ({ id: 'owner-1', email: 'owner@example.com' }) }
+const bearer = `Bearer ${'A'.repeat(43)}`
+
+test('POST /scan/now uses the session owner and accepts only an empty body', async () => {
+  const { repository, calls } = scanRepositoryMock()
+  const handler = createHttpHandler({}, { authRepository, scanRepository: repository })
+  const response = await handler(routeRequest('/scan/now', { headers: { Authorization: bearer } }))
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).sources, [])
+  assert.equal(calls[0][0], 'listUserSources')
+  assert.equal(calls[0][1], 'owner-1')
+
+  const rejected = await handler(routeRequest('/scan/now', {
+    headers: { Authorization: bearer },
+    body: { sources: [{ url: 'https://attacker.example' }], userId: 'other-owner' }
+  }))
+  assert.equal(rejected.status, 400)
+  assert.deepEqual(await rejected.json(), { error: 'invalid_payload' })
+})
+
+test('POST /scan/now rejects unauthenticated users', async () => {
+  const { repository, calls } = scanRepositoryMock()
+  const handler = createHttpHandler({}, { authRepository, scanRepository: repository })
+  const response = await handler(routeRequest('/scan/now'))
+  assert.equal(response.status, 401)
+  assert.deepEqual(await response.json(), { error: 'unauthorized' })
+  assert.equal(calls.length, 0)
+})
+
+test('Cron POST /scan requires SCAN_CRON_SECRET with a uniform 401', async () => {
+  const { repository, calls } = scanRepositoryMock()
+  const handler = createHttpHandler({ SCAN_CRON_SECRET: 'cron-secret' }, { scanRepository: repository })
+  for (const headers of [{}, { Authorization: 'Bearer wrong' }, { Authorization: 'Basic cron-secret' }]) {
+    const response = await handler(routeRequest('/scan', { headers }))
+    assert.equal(response.status, 401)
+    assert.deepEqual(await response.json(), { error: 'unauthorized' })
+  }
+  assert.equal(calls.length, 0)
+
+  const unconfigured = createHttpHandler({}, { scanRepository: repository })
+  const unconfiguredResponse = await unconfigured(routeRequest('/scan', { headers: { Authorization: 'Bearer cron-secret' } }))
+  assert.equal(unconfiguredResponse.status, 503)
+  assert.deepEqual(await unconfiguredResponse.json(), { error: 'service_not_configured' })
+})
+
+test('Cron POST /scan rejects client URLs, user IDs and invalid limits', async () => {
+  const { repository, calls } = scanRepositoryMock()
+  const handler = createHttpHandler({ SCAN_CRON_SECRET: 'cron-secret' }, { scanRepository: repository })
+  const headers = { Authorization: 'Bearer cron-secret' }
+  for (const body of [{ sources: [{ url: 'https://attacker.example' }] }, { userId: 'owner-1' }, { limit: 101 }, { limit: 0 }]) {
+    const response = await handler(routeRequest('/scan', { headers, body }))
+    assert.equal(response.status, 400)
+    assert.deepEqual(await response.json(), { error: 'invalid_payload' })
+  }
+  assert.equal(calls.length, 0)
+})
+
+test('Cron POST /scan selects due sources on the server and records owner-scoped results', async () => {
+  const due = [{
+    id: 'source-1',
+    ownerId: 'owner-1',
+    url: 'https://example.com/competition',
+    title: '比赛',
+    keywords: ['AI'],
+    previousHash: null
+  }]
+  const { repository, calls } = scanRepositoryMock({
+    listDueSourcesForCron: async (now, limit) => {
+      calls.push(['listDueSourcesForCron', now, limit])
+      return due
+    }
+  })
+  const handler = createHttpHandler({ DEEPSEEK_API_KEY: 'test-key', SCAN_CRON_SECRET: 'cron-secret' }, {
+    scanRepository: repository,
+    lookup: publicLookup,
+    fetch: async (url) => url === 'https://api.deepseek.com/chat/completions'
+      ? modelResponse(JSON.stringify(validReply))
+      : pageResponse('<html><title>比赛页面</title><body>新增试用记录</body></html>')
+  })
+  const response = await handler(routeRequest('/scan', {
+    headers: { Authorization: 'Bearer cron-secret' },
+    body: { limit: 10 }
+  }))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.equal(body.sources[0].id, 'source-1')
+  assert.equal(body.sources[0].changed, true)
+  assert.deepEqual(body.scanRuns, { processed: 1, changed: 1, failed: 0 })
+  assert.equal(calls.some((call) => call[0] === 'listDueSourcesForCron' && call[2] === 10), true)
+  assert.equal(calls.some((call) => call[0] === 'saveAgentReply' && call[1] === 'owner-1'), true)
+  assert.equal(calls.some((call) => call[0] === 'updateSourceResult' && call[1].ownerId === 'owner-1'), true)
+})
+
+test('scan repository selects only sources past the Cron check interval', async () => {
+  const now = new Date('2026-11-25T08:00:00Z')
+  const rows = [
+    { id: 'new', owner_id: 'owner-1', enabled: true, last_checked_at: '2026-11-25T07:30:00Z' },
+    { id: 'due', owner_id: 'owner-1', enabled: true, last_checked_at: '2026-11-25T06:00:00Z' },
+    { id: 'first', owner_id: 'owner-2', enabled: true, last_checked_at: null }
+  ]
+  class Query {
+    select() { return this }
+    eq() { return this }
+    limit() { return this }
+    then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject) }
+  }
+  const repository = createScanRepository({ from: () => new Query() })
+  const due = await repository.listDueSourcesForCron(now, 100)
+  assert.deepEqual(due.map((row) => row.id), ['due', 'first'])
+})
+
+test('scan repository always filters user source reads by owner_id', async () => {
+  const queries = []
+  class Query {
+    constructor(table) {
+      this.table = table
+      this.filters = []
+      queries.push(this)
+    }
+    select() { return this }
+    eq(column, value) { this.filters.push([column, value]); return this }
+    limit() { return this }
+    then(resolve, reject) { return Promise.resolve({ data: [], error: null }).then(resolve, reject) }
+  }
+  const repository = createScanRepository({ from: (table) => new Query(table) })
+  await repository.listUserSources('owner-1')
+  assert.equal(queries[0].table, 'agent_sources')
+  assert.deepEqual(queries[0].filters, [['owner_id', 'owner-1'], ['enabled', true]])
 })

@@ -17,6 +17,13 @@ function rows(result) {
   return result?.data
 }
 
+async function insertUnique(db, table, values, columns) {
+  const result = await db.from(table).insert(values).select(columns)
+  if (!result?.error) return result?.data?.[0] ?? null
+  if (result.error.code === '23505') return null
+  throw databaseError(result.error)
+}
+
 function iso(value) {
   const date = value instanceof Date ? value : new Date(value)
   if (!Number.isFinite(date.getTime())) throw new HttpError('database_unavailable', 503)
@@ -68,10 +75,8 @@ export function createAuthRepository(db) {
           last_sent_at: iso(now)
         }
         if (!current) {
-          const inserted = rows(await db.from('auth_codes')
-            .insertIfAbsent(challenge, { onConflict: 'email' })
-            .select('id'))
-          if (inserted?.length) return { issued: true, retryAt: null }
+          const inserted = await insertUnique(db, 'auth_codes', challenge, 'id')
+          if (inserted) return { issued: true, retryAt: null }
           const winner = rows(await db.from('auth_codes')
             .select('id,last_sent_at')
             .eq('email', input.email)
@@ -144,20 +149,37 @@ export function createAuthRepository(db) {
           .eq('email', input.email)
           .limit(1))
         if (existing?.[0]) return existing[0]
-        const inserted = rows(await db.from('users')
-          .insertIfAbsent({
-            id: input.userId,
-            email: input.email,
-            created_at: iso(input.now)
-          }, { onConflict: 'email' })
-          .select('id,email'))
-        if (inserted?.[0]) return inserted[0]
+        const inserted = await insertUnique(db, 'users', {
+          id: input.userId,
+          email: input.email,
+          created_at: iso(input.now)
+        }, 'id,email')
+        if (inserted) return inserted
         const winner = rows(await db.from('users')
           .select('id,email')
           .eq('email', input.email)
           .limit(1))?.[0]
         if (!winner) throw new HttpError('database_unavailable', 503)
         return winner
+      })
+    },
+
+    authenticate(input) {
+      return run(async () => {
+        const sessions = rows(await db.from('auth_sessions')
+          .select('user_id,expires_at')
+          .eq('token_hash', input.tokenHash)
+          .limit(1))
+        const session = sessions?.[0]
+        if (!session) return null
+        const expiresAt = new Date(session.expires_at)
+        if (!Number.isFinite(expiresAt.getTime())) throw new HttpError('database_unavailable', 503)
+        if (expiresAt.getTime() <= input.now.getTime()) return null
+        const users = rows(await db.from('users')
+          .select('id,email')
+          .eq('id', session.user_id)
+          .limit(1))
+        return users?.[0] ?? null
       })
     },
 
@@ -202,6 +224,19 @@ export function validateAuthPayload(action, payload) {
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export function hasBearerToken(request) {
+  return /^Bearer [A-Za-z0-9_-]{43}$/.test(request.headers.get('authorization') ?? '')
+}
+
+export async function requireAuth(request, { repository, now = Date.now }) {
+  const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')
+  if (!match) throw new HttpError('unauthorized', 401)
+  const timestamp = currentDate(now)
+  const user = await repository.authenticate({ tokenHash: await sha256Hex(match[1]), now: timestamp })
+  if (!user) throw new HttpError('unauthorized', 401)
+  return user
 }
 
 function generateCode(randomBytes) {
