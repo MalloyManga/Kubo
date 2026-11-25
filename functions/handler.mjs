@@ -1,6 +1,7 @@
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions'
 const MAX_BODY_BYTES = 8 * 1024 * 1024
-const MAX_IMAGE_CHARS = 7 * 1024 * 1024
+const MAX_IMAGE_BYTES = 7 * 1024 * 1024
+const MAX_IMAGE_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 128
 const RATE_LIMIT = 20
 const RATE_WINDOW_MS = 60_000
 
@@ -38,7 +39,7 @@ JSON 字段：
 }
 words 只列关键概念，grammarPoints 只列明确存在的规则。isKnown 永远填 false。`
 
-function responseJson(body, status = 200) {
+function responseJson(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -48,7 +49,8 @@ function responseJson(body, status = 200) {
       'Access-Control-Allow-Headers': 'Content-Type',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
-      Vary: 'Origin'
+      Vary: 'Origin',
+      ...headers
     }
   })
 }
@@ -60,6 +62,11 @@ function clientKey(request) {
 }
 
 function isRateLimited(buckets, key, now) {
+  if (buckets.size > 1000) {
+    for (const [storedKey, timestamps] of buckets) {
+      if (!timestamps.some((time) => now - time < RATE_WINDOW_MS)) buckets.delete(storedKey)
+    }
+  }
   const timestamps = (buckets.get(key) ?? []).filter((time) => now - time < RATE_WINDOW_MS)
   if (timestamps.length >= RATE_LIMIT) {
     buckets.set(key, timestamps)
@@ -72,10 +79,13 @@ function isRateLimited(buckets, key, now) {
 
 function validatePayload(payload) {
   if (!payload || typeof payload !== 'object') throw new Error('请求体必须是 JSON 对象')
-  if (typeof payload.image !== 'string' || !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(payload.image)) {
-    throw new Error('image 必须是受支持的 base64 data URL')
-  }
+  if (typeof payload.image !== 'string') throw new Error('image 必须是受支持的 base64 data URL')
+  const match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(payload.image)
+  if (!match || match[2].length % 4 !== 0) throw new Error('image 必须是受支持的 base64 data URL')
   if (payload.image.length > MAX_IMAGE_CHARS) throw new Error('图片过大')
+  const decoded = atob(match[2])
+  if (!decoded.length) throw new Error('图片内容为空')
+  if (decoded.length > MAX_IMAGE_BYTES) throw new Error('图片过大')
   if (!['N5', 'N4', 'N3'].includes(payload.level)) throw new Error('level 无效')
 }
 
@@ -85,15 +95,15 @@ function validateResult(result) {
     return false
   }
   if (!Array.isArray(result.words) || !Array.isArray(result.grammarPoints)) return false
-  if (typeof result.confidence !== 'number') return false
-  return result.words.every((word) => word
-    && typeof word.surface === 'string'
-    && typeof word.meaning === 'string'
+  if (typeof result.confidence !== 'number' || !Number.isFinite(result.confidence) || result.confidence < 0 || result.confidence > 1) return false
+  return result.words.slice(0, 6).every((word) => word
+    && typeof word.surface === 'string' && word.surface.trim()
+    && typeof word.meaning === 'string' && word.meaning.trim()
     && typeof word.isKnown === 'boolean')
-    && result.grammarPoints.every((point) => point
-      && typeof point.pattern === 'string'
-      && typeof point.evidence === 'string'
-      && typeof point.explanation === 'string'
+    && result.grammarPoints.slice(0, 2).every((point) => point
+      && typeof point.pattern === 'string' && point.pattern.trim()
+      && typeof point.evidence === 'string' && point.evidence.trim()
+      && typeof point.explanation === 'string' && point.explanation.trim()
       && typeof point.isKnown === 'boolean')
 }
 
@@ -128,7 +138,7 @@ export function createHandler(env = {}, options = {}) {
       return responseJson({ error: 'method_not_allowed' }, 405)
     }
     if (isRateLimited(buckets, clientKey(request), Date.now())) {
-      return responseJson({ error: 'rate_limited' }, 429)
+      return responseJson({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
 
     const apiKey = env.DEEPSEEK_API_KEY
@@ -181,11 +191,19 @@ export function createHandler(env = {}, options = {}) {
       })
 
       if (!upstream.ok) {
+        if (upstream.status === 429) {
+          return responseJson({ error: 'upstream_rate_limited' }, 429, { 'Retry-After': upstream.headers.get('retry-after') ?? '60' })
+        }
         return responseJson({ error: 'upstream_error' }, 502)
       }
 
-      const completion = await upstream.json()
-      const content = completion.choices?.[0]?.message?.content
+      let completion
+      try {
+        completion = await upstream.json()
+      } catch {
+        return responseJson({ error: 'invalid_upstream_response' }, 502)
+      }
+      const content = completion?.choices?.[0]?.message?.content
       if (!content?.trim()) {
         return responseJson({ error: 'empty_upstream_result' }, 502)
       }
@@ -200,7 +218,13 @@ export function createHandler(env = {}, options = {}) {
         return responseJson({ error: 'invalid_upstream_result' }, 502)
       }
 
-      return responseJson({ result })
+      return responseJson({
+        result: {
+          ...result,
+          words: result.words.slice(0, 6),
+          grammarPoints: result.grammarPoints.slice(0, 2)
+        }
+      })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'TimeoutError') {
         return responseJson({ error: 'upstream_timeout' }, 504)

@@ -1,7 +1,7 @@
 {
   "name": "studylens",
   "version": "0.1.0",
-  "description": "AI-powered screen lens for Japanese study",
+  "description": "AI-powered screen lens for language learning",
   "author": "StudyLens Team",
   "private": true,
   "type": "module",
@@ -11,6 +11,7 @@
     "build": "npm run typecheck && vite build",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
+    "test:function": "node --test dev/handler.test.mjs",
     "test:watch": "vitest",
     "desktop:dev": "concurrently -k \"npm:dev\" \"wait-on http://127.0.0.1:5173 && electron .\"",
     "desktop:start": "electron .",
