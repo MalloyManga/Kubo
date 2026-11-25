@@ -14,6 +14,14 @@ function jsonResponse(payload: unknown, status = 200): Response {
   } as Response
 }
 
+function emptyResponse(): Response {
+  return {
+    ok: true,
+    status: 204,
+    json: vi.fn()
+  } as unknown as Response
+}
+
 function createTokenStorage(): AuthTokenStorage & {
   set: ReturnType<typeof vi.fn>
   clear: ReturnType<typeof vi.fn>
@@ -63,6 +71,32 @@ describe('AuthClient', () => {
     client.clearSession()
     expect(tokenStorage.clear).toHaveBeenCalledOnce()
     expect(client.getToken()).toBeNull()
+  })
+
+  it('attaches the stored session token to scans and notification subscriptions', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        result: { reply: 'Scan complete.', memories: [], tasks: [], notification: null },
+        sources: []
+      }))
+      .mockResolvedValueOnce(jsonResponse({ result: { ok: true } }))
+      .mockResolvedValueOnce(emptyResponse())
+    const tokenStorage = createTokenStorage()
+    tokenStorage.set('session-token')
+    const client = new AuthClient({ baseUrl: 'https://example.test', fetch: fetchMock }, tokenStorage)
+
+    await client.scan()
+    await client.registerAndroidToken('fcm-token')
+    await client.removeWebPushSubscription('https://push.example.test/subscription-1')
+
+    expect(fetchMock.mock.calls.map(call => [call[0], (call[1] as RequestInit).method])).toEqual([
+      ['https://example.test/functions/v1/app/scan/now', 'POST'],
+      ['https://example.test/functions/v1/app/notifications/android', 'POST'],
+      ['https://example.test/functions/v1/app/notifications/web-push', 'DELETE']
+    ])
+    for (const call of fetchMock.mock.calls) {
+      expect((call[1] as RequestInit).headers).toHaveProperty('Authorization', 'Bearer session-token')
+    }
   })
 
   it('rejects invalid codes without changing the current session', async () => {

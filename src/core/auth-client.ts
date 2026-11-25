@@ -4,6 +4,7 @@ import {
   type AuthCodeRequestResult,
   type AuthSession
 } from './agent-client'
+import type { ScanResponse, WebPushSubscriptionInput } from './agent-types'
 
 export const AUTH_SESSION_STORAGE_KEY = 'studylens.auth.session.v1'
 
@@ -49,12 +50,13 @@ export class AuthClient {
   private readonly tokenStorage: AuthTokenStorage
 
   constructor(config: AgentApiConfig = {}, tokenStorage = createSessionTokenStorage()) {
+    this.tokenStorage = tokenStorage
     this.client = new AgentClient({
       baseUrl: config.baseUrl,
       fetch: config.fetch,
-      timeoutMs: config.timeoutMs
+      timeoutMs: config.timeoutMs,
+      getToken: () => this.tokenStorage.get()
     })
-    this.tokenStorage = tokenStorage
   }
 
   async requestCode(email: string): Promise<AuthCodeRequestResult> {
@@ -65,6 +67,26 @@ export class AuthClient {
     const session = await this.client.verifyCode(email, code)
     this.tokenStorage.set(session.token)
     return session
+  }
+
+  scan(): Promise<ScanResponse> {
+    return this.client.scan()
+  }
+
+  registerWebPushSubscription(subscription: WebPushSubscriptionInput): Promise<void> {
+    return this.client.registerWebPushSubscription(subscription)
+  }
+
+  removeWebPushSubscription(endpoint: string): Promise<void> {
+    return this.client.removeWebPushSubscription(endpoint)
+  }
+
+  registerAndroidToken(token: string): Promise<void> {
+    return this.client.registerAndroidToken(token)
+  }
+
+  removeAndroidToken(token: string): Promise<void> {
+    return this.client.removeAndroidToken(token)
   }
 
   getToken(): string | null {
