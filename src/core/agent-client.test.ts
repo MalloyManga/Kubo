@@ -16,16 +16,6 @@ const chatInput = {
   tasks: [{ title: 'Build the prototype', dueAt: null }]
 }
 
-const scanInput = {
-  sources: [{
-    id: 'source-1',
-    url: 'https://example.com/competition',
-    keywords: ['AI', 'competition'],
-    previousHash: null
-  }],
-  goals: ['Prepare for the software innovation competition'],
-  memories: ['User is a computer science student']
-}
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return {
@@ -33,6 +23,14 @@ function jsonResponse(payload: unknown, status = 200): Response {
     status,
     json: async () => payload
   } as Response
+}
+
+function emptyResponse(): Response {
+  return {
+    ok: true,
+    status: 204,
+    json: vi.fn()
+  } as unknown as Response
 }
 
 describe('AgentClient', () => {
@@ -61,7 +59,7 @@ describe('AgentClient', () => {
     expect(JSON.parse(options.body as string)).toEqual(chatInput)
   })
 
-  it('posts watched sources and returns scan results', async () => {
+  it('starts an authenticated manual scan without a request body', async () => {
     const response = {
       result: reply,
       sources: [{
@@ -73,13 +71,78 @@ describe('AgentClient', () => {
       }]
     }
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(response))
-    const client = new AgentClient({ baseUrl: 'https://example.test', fetch: fetchMock })
+    const client = new AgentClient({
+      baseUrl: 'https://example.test',
+      fetch: fetchMock,
+      getToken: () => 'session-token'
+    })
 
-    await expect(client.scan(scanInput)).resolves.toEqual(response)
+    await expect(client.scan()).resolves.toEqual(response)
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://example.test/functions/v1/app/scan',
+      'https://example.test/functions/v1/app/scan/now',
       expect.objectContaining({ method: 'POST' })
     )
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(options).not.toHaveProperty('body')
+    expect(options.headers).not.toHaveProperty('Content-Type')
+    expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
+  })
+
+  it('registers and removes Web Push and Android subscriptions', async () => {
+    const subscription = {
+      endpoint: 'https://push.example.test/subscription-1',
+      expirationTime: null,
+      keys: { p256dh: 'public-key', auth: 'auth-secret' }
+    }
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ result: { ok: true } }))
+      .mockResolvedValueOnce(emptyResponse())
+      .mockResolvedValueOnce(jsonResponse({ result: { ok: true } }))
+      .mockResolvedValueOnce(emptyResponse())
+    const client = new AgentClient({
+      baseUrl: 'https://example.test',
+      fetch: fetchMock,
+      getToken: () => 'session-token'
+    })
+
+    await expect(client.registerWebPushSubscription(subscription)).resolves.toBeUndefined()
+    await expect(client.removeWebPushSubscription(subscription.endpoint)).resolves.toBeUndefined()
+    await expect(client.registerAndroidToken('fcm-token')).resolves.toBeUndefined()
+    await expect(client.removeAndroidToken('fcm-token')).resolves.toBeUndefined()
+
+    expect(fetchMock.mock.calls.map(call => [call[0], (call[1] as RequestInit).method])).toEqual([
+      ['https://example.test/functions/v1/app/notifications/web-push', 'POST'],
+      ['https://example.test/functions/v1/app/notifications/web-push', 'DELETE'],
+      ['https://example.test/functions/v1/app/notifications/android', 'POST'],
+      ['https://example.test/functions/v1/app/notifications/android', 'DELETE']
+    ])
+    const bodies = fetchMock.mock.calls.map(call => JSON.parse((call[1] as RequestInit).body as string))
+    expect(bodies).toEqual([
+      { subscription },
+      { endpoint: subscription.endpoint },
+      { token: 'fcm-token' },
+      { token: 'fcm-token' }
+    ])
+    for (const call of fetchMock.mock.calls) {
+      expect((call[1] as RequestInit).headers).toHaveProperty('Authorization', 'Bearer session-token')
+    }
+  })
+
+  it('validates notification subscriptions and maps authentication failures', async () => {
+    const fetchMock = vi.fn()
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.registerWebPushSubscription({
+      endpoint: 'ftp://push.example.test/subscription-1',
+      keys: { p256dh: 'public-key', auth: 'auth-secret' }
+    })).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(client.removeWebPushSubscription('')).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(client.registerAndroidToken('   ')).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(client.removeAndroidToken('')).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fetchMock.mockResolvedValue(jsonResponse({ error: 'unauthorized' }, 401))
+    await expect(client.registerAndroidToken('fcm-token')).rejects.toMatchObject({ code: 'unauthorized' })
   })
 
   it('exposes auth routes without attaching the agent bearer token', async () => {
@@ -112,10 +175,6 @@ describe('AgentClient', () => {
     await expect(client.sendMessage({ ...chatInput, message: '   ' })).rejects.toMatchObject({
       code: 'invalid_input'
     })
-    await expect(client.scan({
-      ...scanInput,
-      sources: Array.from({ length: 6 }, (_, index) => ({ ...scanInput.sources[0]!, id: `source-${index}` }))
-    })).rejects.toMatchObject({ code: 'invalid_input' })
 
     const oversized = {
       ...chatInput,

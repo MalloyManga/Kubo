@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import type { AgentContext, AgentReply, ScanResponse, ScanSourceInput } from './agent-types'
+import type {
+  AgentContext,
+  AgentReply,
+  ScanResponse,
+  WebPushSubscriptionInput
+} from './agent-types'
 
 const API_BASE_PATH = '/functions/v1/app'
 const MAX_REQUEST_BYTES = 64 * 1024
@@ -64,12 +69,6 @@ export interface AgentChatInput {
   tasks: Array<{ title: string; dueAt: string | null }>
 }
 
-export interface AgentScanInput {
-  sources: ScanSourceInput[]
-  goals: string[]
-  memories: string[]
-}
-
 export interface AuthCodeRequestResult {
   expiresIn?: number
 }
@@ -97,18 +96,19 @@ const agentChatSchema = z.object({
   tasks: z.array(taskInputSchema).max(100)
 })
 
-const scanSourceSchema = z.object({
-  id: z.string().min(1).max(200),
-  url: z.string().url().max(2_048).refine(value => /^https?:\/\//i.test(value)),
-  keywords: z.array(z.string().trim().min(1).max(100)).max(20),
-  previousHash: z.string().max(500).nullable()
+const webPushEndpointSchema = z.string().url().max(2_048).refine(value => /^https?:\/\//i.test(value))
+const webPushSubscriptionSchema = z.object({
+  endpoint: webPushEndpointSchema,
+  expirationTime: z.number().int().positive().nullable().optional(),
+  keys: z.object({
+    p256dh: z.string().min(1).max(500),
+    auth: z.string().min(1).max(500)
+  })
 })
-
-const agentScanSchema = z.object({
-  sources: z.array(scanSourceSchema).min(1).max(5),
-  goals: z.array(z.string().trim().min(1).max(200)).max(50),
-  memories: z.array(z.string().trim().min(1).max(1_000)).max(100)
-})
+const androidTokenSchema = z.string().trim().min(1).max(4_096)
+const notificationResponseSchema = z.object({
+  result: z.unknown().optional()
+}).optional()
 
 const emailSchema = z.string().trim().email().max(254)
 const codeSchema = z.string().regex(/^\d{6}$/)
@@ -190,22 +190,24 @@ function errorCodeFromPayload(payload: unknown): AgentApiErrorCode | undefined {
     : undefined
 }
 
-export async function postApiJson<T>(
+async function requestApiJson<T>(
+  method: 'POST' | 'DELETE',
   path: string,
   body: unknown,
   schema: z.ZodType<T>,
-  config: AgentApiConfig = {}
+  config: AgentApiConfig
 ): Promise<T> {
-  let serialized: string
-  try {
-    const value = JSON.stringify(body)
-    if (value === undefined) throw new TypeError('Missing request body')
-    serialized = value
-  } catch {
-    throw new AgentApiError('invalid_input')
+  let serialized: string | undefined
+  if (body !== undefined) {
+    try {
+      serialized = JSON.stringify(body)
+      if (serialized === undefined) throw new TypeError('Missing request body')
+    } catch {
+      throw new AgentApiError('invalid_input')
+    }
   }
 
-  if (new TextEncoder().encode(serialized).byteLength > MAX_REQUEST_BYTES) {
+  if (serialized !== undefined && new TextEncoder().encode(serialized).byteLength > MAX_REQUEST_BYTES) {
     throw new AgentApiError('payload_too_large')
   }
 
@@ -218,23 +220,29 @@ export async function postApiJson<T>(
   try {
     const fetchImpl = config.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init))
     const response = await fetchImpl(`${baseUrl}${API_BASE_PATH}${path}`, {
-      method: 'POST',
+      method,
       headers: {
-        'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...(serialized === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       },
-      body: serialized,
+      ...(serialized === undefined ? {} : { body: serialized }),
       signal: controller.signal,
       credentials: 'omit'
     })
 
     let payload: unknown
-    try {
-      payload = await response.json() as unknown
-    } catch {
-      if (!response.ok) throw new AgentApiError(errorCodeFromStatus(response.status), response.status)
-      throw new AgentApiError('invalid_response', response.status)
+    if (response.status === 204) {
+      payload = undefined
+    } else {
+      try {
+        payload = await response.json() as unknown
+      } catch {
+        if (!response.ok) throw new AgentApiError(errorCodeFromStatus(response.status), response.status)
+        const emptyResult = schema.safeParse(undefined)
+        if (emptyResult.success) return emptyResult.data
+        throw new AgentApiError('invalid_response', response.status)
+      }
     }
 
     if (!response.ok) {
@@ -252,6 +260,24 @@ export async function postApiJson<T>(
   } finally {
     clearTimeout(timeout)
   }
+}
+
+export function postApiJson<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  config: AgentApiConfig = {}
+): Promise<T> {
+  return requestApiJson('POST', path, body, schema, config)
+}
+
+export function deleteApiJson<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  config: AgentApiConfig = {}
+): Promise<T> {
+  return requestApiJson('DELETE', path, body, schema, config)
 }
 
 export class AgentClient {
@@ -275,11 +301,56 @@ export class AgentClient {
     return response.result
   }
 
-  async scan(input: AgentScanInput): Promise<ScanResponse> {
-    const parsed = agentScanSchema.safeParse(input)
+  async scan(): Promise<ScanResponse> {
+    return postApiJson('/scan/now', undefined, scanResponseSchema, this.config)
+  }
+
+  async registerWebPushSubscription(subscription: WebPushSubscriptionInput): Promise<void> {
+    const parsed = webPushSubscriptionSchema.safeParse(subscription)
     if (!parsed.success) throw new AgentApiError('invalid_input')
 
-    return postApiJson('/scan', parsed.data, scanResponseSchema, this.config)
+    await postApiJson(
+      '/notifications/web-push',
+      { subscription: parsed.data },
+      notificationResponseSchema,
+      this.config
+    )
+  }
+
+  async removeWebPushSubscription(endpoint: string): Promise<void> {
+    const parsed = webPushEndpointSchema.safeParse(endpoint)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    await deleteApiJson(
+      '/notifications/web-push',
+      { endpoint: parsed.data },
+      notificationResponseSchema,
+      this.config
+    )
+  }
+
+  async registerAndroidToken(token: string): Promise<void> {
+    const parsed = androidTokenSchema.safeParse(token)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    await postApiJson(
+      '/notifications/android',
+      { token: parsed.data },
+      notificationResponseSchema,
+      this.config
+    )
+  }
+
+  async removeAndroidToken(token: string): Promise<void> {
+    const parsed = androidTokenSchema.safeParse(token)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    await deleteApiJson(
+      '/notifications/android',
+      { token: parsed.data },
+      notificationResponseSchema,
+      this.config
+    )
   }
 
   async requestCode(email: string): Promise<AuthCodeRequestResult> {
