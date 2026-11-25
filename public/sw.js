@@ -35,7 +35,8 @@ self.addEventListener('notificationclick', (event) => {
   if (typeof sourceUrl === 'string' && sourceUrl) {
     try {
       const url = new URL(sourceUrl, self.location.origin)
-      if (url.protocol === 'https:' || url.protocol === 'http:') destination = url.href
+      const sameOrigin = url.origin === self.location.origin
+      if (url.protocol === 'https:' || (url.protocol === 'http:' && sameOrigin)) destination = url.href
     } catch {
       destination = fallback
     }

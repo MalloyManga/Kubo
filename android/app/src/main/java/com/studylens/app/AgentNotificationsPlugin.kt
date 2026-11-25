@@ -13,10 +13,12 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
-import com.getcapacitor.annotation.PluginMethod
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 
 @CapacitorPlugin(
     name = "AgentNotifications",
@@ -113,6 +115,42 @@ class AgentNotificationsPlugin : Plugin() {
                 }
         }
         call.resolve(JSObject().put("notification", state.toString()))
+    }
+
+    @PluginMethod
+    fun getToken(call: PluginCall) {
+        if (!hasGooglePlayServices()) {
+            resolveFcmToken(call, false, null)
+            return
+        }
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            resolveFcmToken(call, false, null)
+            return
+        }
+
+        call.setKeepAlive(true)
+        try {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                val token = if (task.isSuccessful) task.result?.trim()?.takeIf { it.isNotEmpty() } else null
+                if (token != null) StudyLensMessagingService.persistToken(context, token)
+                resolveFcmToken(call, true, token ?: StudyLensMessagingService.getCachedToken(context))
+            }
+        } catch (_: Exception) {
+            resolveFcmToken(call, true, StudyLensMessagingService.getCachedToken(context))
+        }
+    }
+
+    private fun hasGooglePlayServices(): Boolean {
+        return try {
+            context.packageManager.getPackageInfo("com.google.android.gms", 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    private fun resolveFcmToken(call: PluginCall, supported: Boolean, token: String?) {
+        call.resolve(JSObject().put("supported", supported).put("token", token))
     }
 
     private fun ensureChannel(context: Context = getContext()) {
