@@ -63,6 +63,7 @@ export interface AgentApiConfig {
   getToken?: () => string | null
   timeoutMs?: number
   maxRequestBytes?: number
+  credentials?: RequestCredentials
 }
 
 export interface AgentChatInput {
@@ -238,7 +239,7 @@ async function requestApiJson<T>(
       },
       ...(serialized === undefined ? {} : { body: serialized }),
       signal: controller.signal,
-      credentials: 'omit'
+      credentials: config.credentials ?? 'same-origin'
     })
 
     let payload: unknown
@@ -317,7 +318,8 @@ export class AgentClient {
       baseUrl: config.baseUrl,
       fetch: config.fetch,
       timeoutMs: config.timeoutMs,
-      maxRequestBytes: config.maxRequestBytes
+      maxRequestBytes: config.maxRequestBytes,
+      credentials: config.credentials
     }
   }
 
@@ -426,5 +428,24 @@ export class AgentClient {
       this.authConfig
     )
     return response.result
+  }
+
+  async refreshSession(): Promise<AuthSession> {
+    const response = await postApiJson(
+      '/auth/refresh',
+      undefined,
+      verifyCodeResponseSchema,
+      { ...this.authConfig, credentials: 'include' }
+    )
+    return response.result
+  }
+
+  async logout(): Promise<void> {
+    await postApiJson(
+      '/auth/logout',
+      undefined,
+      optionalResultResponseSchema,
+      { ...this.authConfig, credentials: 'include' }
+    )
   }
 }
