@@ -71,7 +71,7 @@ describe('AgentClient', () => {
       'https://example.test/functions/v1/app/agent',
       expect.objectContaining({
         method: 'POST',
-        credentials: 'omit',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -271,6 +271,79 @@ describe('AgentClient', () => {
     for (const call of fetchMock.mock.calls) {
       expect((call[1] as RequestInit).headers).not.toHaveProperty('Authorization')
     }
+  })
+
+  it('refreshes a persistent session with cookies and without a bearer token or body', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: { token: 'refreshed-token' } }))
+    const client = new AgentClient({
+      baseUrl: 'https://example.test',
+      fetch: fetchMock,
+      getToken: () => 'expired-token',
+      credentials: 'omit'
+    })
+
+    await expect(client.refreshSession()).resolves.toEqual({ token: 'refreshed-token' })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/functions/v1/app/auth/refresh',
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
+    )
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(options).not.toHaveProperty('body')
+    expect(options.headers).not.toHaveProperty('Content-Type')
+    expect(options.headers).not.toHaveProperty('Authorization')
+  })
+
+  it('logs out with cookies and accepts empty or JSON responses', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(emptyResponse())
+      .mockResolvedValueOnce(jsonResponse({ result: { ok: true } }))
+    const client = new AgentClient({
+      baseUrl: 'https://example.test',
+      fetch: fetchMock,
+      getToken: () => 'session-token'
+    })
+
+    await expect(client.logout()).resolves.toBeUndefined()
+    await expect(client.logout()).resolves.toBeUndefined()
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      'https://example.test/functions/v1/app/auth/logout',
+      'https://example.test/functions/v1/app/auth/logout'
+    ])
+    for (const call of fetchMock.mock.calls) {
+      const options = call[1] as RequestInit
+      expect(options.method).toBe('POST')
+      expect(options.credentials).toBe('include')
+      expect(options).not.toHaveProperty('body')
+      expect(options.headers).not.toHaveProperty('Authorization')
+    }
+  })
+
+  it('applies configured credentials to ordinary requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: reply }))
+    const client = new AgentClient({
+      fetch: fetchMock,
+      credentials: 'include'
+    })
+
+    await client.sendMessage(chatInput)
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).credentials).toBe('include')
+  })
+
+  it('maps refresh and logout failures to stable API errors', async () => {
+    const refreshClient = new AgentClient({
+      fetch: vi.fn().mockResolvedValue(jsonResponse({ error: 'unauthorized' }, 401))
+    })
+    await expect(refreshClient.refreshSession()).rejects.toMatchObject({ code: 'unauthorized', status: 401 })
+
+    const malformedClient = new AgentClient({
+      fetch: vi.fn().mockResolvedValue(jsonResponse({ result: { token: '' } }))
+    })
+    await expect(malformedClient.refreshSession()).rejects.toMatchObject({ code: 'invalid_response' })
+
+    const logoutClient = new AgentClient({
+      fetch: vi.fn().mockResolvedValue(jsonResponse({ error: 'unknown' }, 500))
+    })
+    await expect(logoutClient.logout()).rejects.toMatchObject({ code: 'upstream_error', status: 500 })
   })
 
   it('rejects invalid input and oversized request bodies before fetching', async () => {

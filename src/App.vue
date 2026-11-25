@@ -103,7 +103,8 @@ const agentUnreadCount = computed(() => getUnreadNotificationCount(agentState.va
 const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
-  getToken: () => agentTokenStorage.get()
+  getToken: () => agentTokenStorage.get(),
+  credentials: import.meta.env.DEV ? 'include' : 'same-origin'
 })
 const pushEnabled = ref(false)
 const pushBusy = ref(false)
@@ -113,12 +114,14 @@ const accountCode = ref('')
 const accountToken = ref(agentTokenStorage.get())
 const accountCodeSending = ref(false)
 const accountSigningIn = ref(false)
+const accountRestoring = ref(false)
 const accountSyncing = ref(false)
+const accountSigningOut = ref(false)
 const accountError = ref('')
 const accountNotice = ref('')
 const accountSyncStatus = ref<'idle' | 'syncing' | 'synced' | 'error'>('idle')
 const isAuthenticated = computed(() => Boolean(accountToken.value))
-const accountBusy = computed(() => accountCodeSending.value || accountSigningIn.value || accountSyncing.value)
+const accountBusy = computed(() => accountCodeSending.value || accountSigningIn.value || accountRestoring.value || accountSyncing.value || accountSigningOut.value)
 const canConfigurePush = computed(() => isAndroid.value || (isWebPushSupported() && Boolean(VAPID_PUBLIC_KEY)))
 const notifiedNotificationIds = new Set(agentState.value.notifications.map((item) => item.id))
 const AGENT_STATE_EVENT = 'studylens:agent-state'
@@ -419,6 +422,27 @@ async function sendAccountCode() {
   }
 }
 
+async function restoreSession() {
+  if (accountToken.value) {
+    void refreshRemoteState()
+    return
+  }
+
+  accountRestoring.value = true
+  try {
+    const session = await agentClient.refreshSession()
+    agentTokenStorage.set(session.token)
+    accountToken.value = session.token
+    await refreshRemoteState()
+  } catch {
+    agentTokenStorage.clear()
+    accountToken.value = ''
+    accountError.value = ''
+  } finally {
+    accountRestoring.value = false
+  }
+}
+
 async function signInWithCode() {
   if (accountSigningIn.value) return
   accountSigningIn.value = true
@@ -439,14 +463,33 @@ async function signInWithCode() {
   }
 }
 
-function signOut() {
-  cancelRemoteSave()
-  agentTokenStorage.clear()
-  accountToken.value = ''
-  accountCode.value = ''
+async function signOut() {
+  if (accountSigningOut.value) return
+  accountSigningOut.value = true
   accountError.value = ''
-  accountNotice.value = '已退出登录，本地学习数据仍保留。'
-  accountSyncStatus.value = 'idle'
+  accountNotice.value = ''
+  cancelRemoteSave()
+  await saveRemoteStateNow()
+  accountError.value = ''
+
+  let logoutFailed = false
+  try {
+    await agentClient.logout()
+  } catch {
+    logoutFailed = true
+  } finally {
+    agentTokenStorage.clear()
+    accountToken.value = ''
+    accountCode.value = ''
+    accountSyncStatus.value = 'idle'
+    accountSigningOut.value = false
+  }
+
+  if (logoutFailed) {
+    accountError.value = '本地登录已退出，但服务端注销失败，请稍后重试。'
+  } else {
+    accountNotice.value = '已退出登录，本地学习数据仍保留。'
+  }
 }
 
 function handleWindowFocus() {
@@ -788,7 +831,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   void syncPushRegistration()
   void scanAgentSources(true)
-  if (accountToken.value) void refreshRemoteState()
+  void restoreSession()
 })
 
 watch(result, (value) => {
@@ -1061,6 +1104,7 @@ function closeResult() {
       </div>
 
       <form v-if="!isAuthenticated" class="account-form" @submit.prevent="signInWithCode">
+        <p v-if="accountRestoring" class="account-sync-status" role="status">正在恢复登录状态…</p>
         <label class="field">
           <span>邮箱</span>
           <input v-model="accountEmail" type="email" autocomplete="email" :disabled="accountBusy" placeholder="name@example.com" />
@@ -1088,7 +1132,7 @@ function closeResult() {
         </p>
         <div class="account-actions">
           <button class="secondary-button" type="button" :disabled="accountBusy" @click="refreshRemoteState">立即同步</button>
-          <button class="secondary-button" type="button" :disabled="accountBusy" @click="signOut">退出登录</button>
+          <button class="secondary-button" type="button" :disabled="accountBusy" @click="signOut">{{ accountSigningOut ? '退出中…' : '退出登录' }}</button>
         </div>
       </div>
 
