@@ -419,7 +419,7 @@ test('POST /scan/now rejects unauthenticated users', async () => {
 test('Cron POST /scan requires SCAN_CRON_SECRET with a uniform 401', async () => {
   const { repository, calls } = scanRepositoryMock()
   const handler = createHttpHandler({ SCAN_CRON_SECRET: 'cron-secret' }, { scanRepository: repository })
-  for (const headers of [{}, { Authorization: 'Bearer wrong' }, { Authorization: 'Basic cron-secret' }]) {
+  for (const headers of [{}, { Authorization: 'Bearer wrong' }, { Authorization: 'Basic cron-secret' }, { Authorization: bearer }]) {
     const response = await handler(routeRequest('/scan', { headers }))
     assert.equal(response.status, 401)
     assert.deepEqual(await response.json(), { error: 'unauthorized' })
