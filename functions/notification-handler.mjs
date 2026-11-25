@@ -74,45 +74,29 @@ export function createNotificationRepository(db) {
   })
 
   async function save(ownerId, channel, deviceKey, subscription) {
-    const existing = rows(await db.from('notification_subscriptions')
-      .select('id')
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    const inserted = rows(await db.from('notification_subscriptions')
+      .insertIfAbsent({
+        id,
+        owner_id: ownerId,
+        channel,
+        device_key: deviceKey,
+        subscription,
+        created_at: now,
+        updated_at: now
+      }, { onConflict: 'owner_id,channel,device_key' })
+      .select('id'))
+    if (inserted?.length) return inserted[0].id
+
+    const updated = rows(await db.from('notification_subscriptions')
+      .update({ subscription, updated_at: now })
       .eq('owner_id', ownerId)
       .eq('channel', channel)
       .eq('device_key', deviceKey)
-      .limit(1))
-    const now = new Date().toISOString()
-    if (existing?.[0]) {
-      const updated = rows(await db.from('notification_subscriptions')
-        .update({ subscription, updated_at: now })
-        .eq('id', existing[0].id)
-        .eq('owner_id', ownerId)
-        .select('id'))
-      if (!updated?.length) throw new HttpError('write_conflict', 409)
-      return updated[0].id
-    }
-
-    const id = crypto.randomUUID()
-    const inserted = await db.from('notification_subscriptions').insert({
-      id,
-      owner_id: ownerId,
-      channel,
-      device_key: deviceKey,
-      subscription,
-      created_at: now,
-      updated_at: now
-    }).select('id')
-    if (!inserted?.error && inserted?.data?.[0]) return inserted.data[0].id
-    if (inserted?.error?.code === '23505') {
-      const updated = rows(await db.from('notification_subscriptions')
-        .update({ subscription, updated_at: now })
-        .eq('owner_id', ownerId)
-        .eq('channel', channel)
-        .eq('device_key', deviceKey)
-        .select('id'))
-      if (updated?.length) return updated[0].id
-    }
-    if (inserted?.error) rows(inserted)
-    throw new HttpError('database_unavailable', 503)
+      .select('id'))
+    if (!updated?.length) throw new HttpError('write_conflict', 409)
+    return updated[0].id
   }
 
   return {

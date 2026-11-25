@@ -147,34 +147,21 @@ export function createStateRepository(db) {
     put(ownerId, state, now) {
       return run(async () => {
         const updatedAt = now.toISOString()
-        const existing = databaseRows(await db.from('agent_state')
-          .select('owner_id')
-          .eq('owner_id', ownerId)
-          .limit(1))
-        if (existing?.[0]) {
-          const updated = databaseRows(await db.from('agent_state')
-            .update({ state, updated_at: updatedAt })
-            .eq('owner_id', ownerId)
-            .select('updated_at'))
-          if (!updated?.length) throw new HttpError('write_conflict', 409)
-          return updated[0].updated_at
-        }
+        const inserted = databaseRows(await db.from('agent_state')
+          .insertIfAbsent({
+            owner_id: ownerId,
+            state,
+            updated_at: updatedAt
+          }, { onConflict: 'owner_id' })
+          .select('updated_at'))
+        if (inserted?.length) return inserted[0].updated_at
 
-        const inserted = await db.from('agent_state').insert({
-          owner_id: ownerId,
-          state,
-          updated_at: updatedAt
-        }).select('updated_at')
-        if (!inserted?.error && inserted?.data?.[0]) return inserted.data[0].updated_at
-        if (inserted?.error?.code === '23505') {
-          const updated = databaseRows(await db.from('agent_state')
-            .update({ state, updated_at: updatedAt })
-            .eq('owner_id', ownerId)
-            .select('updated_at'))
-          if (updated?.length) return updated[0].updated_at
-        }
-        if (inserted?.error) databaseRows(inserted)
-        throw new HttpError('database_unavailable', 503)
+        const updated = databaseRows(await db.from('agent_state')
+          .update({ state, updated_at: updatedAt })
+          .eq('owner_id', ownerId)
+          .select('updated_at'))
+        if (!updated?.length) throw new HttpError('write_conflict', 409)
+        return updated[0].updated_at
       })
     }
   }
