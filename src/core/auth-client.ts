@@ -55,6 +55,7 @@ export class AuthClient {
       baseUrl: config.baseUrl,
       fetch: config.fetch,
       timeoutMs: config.timeoutMs,
+      maxRequestBytes: config.maxRequestBytes,
       getToken: () => this.tokenStorage.get()
     })
   }
