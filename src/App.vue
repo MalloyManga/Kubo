@@ -11,6 +11,7 @@ import { MemoryAnalysisCache } from './core/cache'
 import { filterAnalysis } from './core/filter'
 import { LMStudioProvider } from './core/lm-studio-provider'
 import { DeepSeekProvider } from './core/deepseek-provider'
+import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
 import {
   addWordToReview,
   createDefaultProfile,
@@ -38,6 +39,7 @@ const LOCAL_MODEL = 'local-model'
 const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
 const DEEPSEEK_MODEL = 'deepseek-flash'
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
+const HOSTED_API_URL = import.meta.env.VITE_STUDYLENS_API_URL ?? 'http://127.0.0.1:8000/functions/v1/app'
 type ProviderChoice = 'lm-studio' | 'deepseek'
 
 const mode = ref<ViewMode>('idle')
@@ -48,7 +50,11 @@ const isCropping = ref(false)
 const fromCache = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
-const isSettingsOpen = ref(false)
+const isPreferencesOpen = ref(false)
+const isDebugOpen = ref(false)
+let brandClickCount = 0
+let brandClickStartedAt = 0
+const DEBUG_CLICK_WINDOW_MS = 1200
 const activeResultTab = ref<'concepts' | 'rules'>('concepts')
 const modelId = ref(localStorage.getItem(MODEL_KEY) ?? LOCAL_MODEL)
 const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? LOCAL_BASE_URL)
@@ -61,12 +67,14 @@ const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPl
 const cache = new MemoryAnalysisCache()
 
 const service = computed(() => new AnalysisService(
-  provider.value === 'deepseek' && apiKey.value.trim()
-    ? new DeepSeekProvider({
-        baseUrl: baseUrl.value.trim() || DEEPSEEK_BASE_URL,
-        model: modelId.value.trim() || DEEPSEEK_MODEL,
-        apiKey: apiKey.value.trim()
-      })
+  provider.value === 'deepseek'
+    ? apiKey.value.trim()
+      ? new DeepSeekProvider({
+          baseUrl: baseUrl.value.trim() || DEEPSEEK_BASE_URL,
+          model: modelId.value.trim() || DEEPSEEK_MODEL,
+          apiKey: apiKey.value.trim()
+        })
+      : new HostedAnalysisProvider({ baseUrl: HOSTED_API_URL })
     : new LMStudioProvider({
         baseUrl: baseUrl.value.trim() || LOCAL_BASE_URL,
         model: modelId.value.trim() || LOCAL_MODEL
@@ -124,6 +132,23 @@ function selectProvider(event: Event) {
 watch(level, (value) => {
   profile.value = { ...profile.value, level: value }
 })
+
+function handleBrandClick() {
+  const now = Date.now()
+  if (!brandClickStartedAt || now - brandClickStartedAt > DEBUG_CLICK_WINDOW_MS) {
+    brandClickStartedAt = now
+    brandClickCount = 1
+    return
+  }
+
+  brandClickCount += 1
+  if (brandClickCount === 7) {
+    brandClickCount = 0
+    brandClickStartedAt = 0
+    isPreferencesOpen.value = false
+    isDebugOpen.value = true
+  }
+}
 
 let unsubscribeCapture: (() => void) | undefined
 
@@ -268,26 +293,22 @@ function closeResult() {
 
   <main v-if="!isElectron" class="app-shell">
     <header class="app-header">
-      <div class="brand" aria-label="StudyLens">
+      <button class="brand" type="button" aria-label="StudyLens" @click="handleBrandClick">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span>StudyLens</span>
-      </div>
+      </button>
 
       <span class="language-status"><i aria-hidden="true"></i>自动识别语言</span>
 
       <div class="header-actions">
         <button
-          class="secondary-button settings-button"
+          class="secondary-button"
           type="button"
-          :aria-expanded="isSettingsOpen"
-          aria-controls="inference-settings"
-          @click="isSettingsOpen = !isSettingsOpen"
+          :aria-expanded="isPreferencesOpen"
+          aria-controls="preferences"
+          @click="isPreferencesOpen = !isPreferencesOpen; isDebugOpen = false"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
-            <path d="m19.4 15 .1.2-1.2 2.1-.2.1-2 .8-.2-.1-1.5-1.4h-.3l-1.7 1-.1.3-.2 2.2h-.4l-1.5-1.6-.2-.2-2.2-.2-.1-.3.8-2-.1-.3-1.4-1.5-.3-.1-2 .2h-.3l-1.6 1.5-.2-.4.2-2.2.2-.2 1.5-1.6v-.3l-1-1.7-.3-.1-2.2-.2v-.4l2.2-1.2.2-.2.2-2 .3-.1 2 .8.2-.1 1.4-1.5h.4l1.6 1.5.3.1 2-.2.2.3-.8 2 .1.2 1.5 1.5.1.3 2 .2.3-.2 1.2-2.2h.4l1.2 2.1.1.3-1 1.7Z" />
-          </svg>
-          设置
+          偏好
         </button>
         <button class="primary-button" type="button" :disabled="mode === 'loading'" @click="startCapture">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -299,28 +320,37 @@ function closeResult() {
       </div>
     </header>
 
-    <section v-if="isSettingsOpen" id="inference-settings" class="settings-panel" aria-label="推理设置">
+    <section v-if="isPreferencesOpen" id="preferences" class="settings-panel preferences-panel" aria-label="偏好">
       <div class="settings-heading">
-        <div>
-          <h2>推理设置</h2>
-          <p>模型与服务地址保存在本机，API Key 仅保存在当前标签页。</p>
-        </div>
-        <button class="icon-button" type="button" aria-label="关闭推理设置" @click="isSettingsOpen = false">×</button>
+        <h2>偏好</h2>
+        <button class="icon-button" type="button" aria-label="关闭偏好" @click="isPreferencesOpen = false">×</button>
       </div>
       <div class="settings-grid">
-        <label class="field">
-          <span>推理 Provider</span>
-          <select :value="provider" @change="selectProvider">
-            <option value="lm-studio">LM Studio（本地调试）</option>
-            <option value="deepseek">DeepSeek（云端）</option>
-          </select>
-        </label>
         <label class="field">
           <span>分析深度</span>
           <select v-model="level">
             <option value="N5">基础</option>
             <option value="N4">标准</option>
             <option value="N3">进阶</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section v-if="isDebugOpen" id="developer-debug" class="settings-panel" aria-label="开发者调试">
+      <div class="settings-heading">
+        <div>
+          <h2>开发者调试</h2>
+          <p>模型与服务地址保存在本机，API Key 仅保存在当前标签页。</p>
+        </div>
+        <button class="icon-button" type="button" aria-label="关闭开发者调试" @click="isDebugOpen = false">×</button>
+      </div>
+      <div class="settings-grid debug-grid">
+        <label class="field">
+          <span>推理 Provider</span>
+          <select :value="provider" @change="selectProvider">
+            <option value="lm-studio">LM Studio（本地调试）</option>
+            <option value="deepseek">DeepSeek（云端）</option>
           </select>
         </label>
         <label class="field">
@@ -541,9 +571,22 @@ function closeResult() {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-size: 17px;
   font-weight: 750;
   letter-spacing: -0.02em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+  border-radius: 4px;
 }
 
 .brand-mark {
@@ -638,8 +681,7 @@ function closeResult() {
   background: #1d2733;
 }
 
-.primary-button svg,
-.settings-button svg {
+.primary-button svg {
   width: 17px;
   height: 17px;
   fill: none;
@@ -682,6 +724,14 @@ function closeResult() {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   padding: 16px;
+}
+
+.preferences-panel .settings-grid {
+  grid-template-columns: minmax(0, 280px);
+}
+
+.debug-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .field {
@@ -1180,10 +1230,6 @@ function closeResult() {
     width: 100%;
     margin: 0;
     padding: 1px 0 2px;
-  }
-
-  .settings-button {
-    padding-inline: 11px;
   }
 
   .settings-grid {

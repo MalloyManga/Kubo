@@ -56,7 +56,7 @@ function normalizeWordLemma(word: WordAnalysis): WordAnalysis {
   return word
 }
 
-function normalizeResult(result: AnalysisResult): AnalysisResult {
+export function normalizeAnalysisResult(result: AnalysisResult): AnalysisResult {
   return {
     ...result,
     words: result.words.map((word) => {
@@ -132,7 +132,7 @@ export class OpenAICompatibleProvider implements InferenceProvider {
         throw new Error(`${this.providerName} 未返回有效分析内容`)
       }
 
-      return normalizeResult(parseAnalysisResult(JSON.parse(content)))
+      return normalizeAnalysisResult(parseAnalysisResult(JSON.parse(content)))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new Error(`${this.providerName} 请求超时`)
