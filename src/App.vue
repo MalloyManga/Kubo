@@ -39,7 +39,7 @@ const LOCAL_MODEL = 'local-model'
 const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
 const DEEPSEEK_MODEL = 'deepseek-flash'
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
-const HOSTED_API_URL = import.meta.env.VITE_STUDYLENS_API_URL ?? 'http://127.0.0.1:8000/functions/v1/app'
+const HOSTED_API_URL = import.meta.env.DEV ? 'http://127.0.0.1:8000/functions/v1/app' : '/functions/v1/app'
 type ProviderChoice = 'lm-studio' | 'deepseek'
 
 const mode = ref<ViewMode>('idle')

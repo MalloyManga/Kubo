@@ -1,6 +1,7 @@
 const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, screen, Tray } = require('electron')
 const path = require('node:path')
 
+const SITE_URL = 'https://studylens-i68p2x8jx2u.qoder.zone'
 const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+L'
 
 let captureWindow = null
@@ -53,7 +54,7 @@ function createCaptureWindow() {
   if (!app.isPackaged) {
     void captureWindow.loadURL('http://127.0.0.1:5173')
   } else {
-    void captureWindow.loadFile(path.join(__dirname, '../dist/index.html'))
+    void captureWindow.loadURL(SITE_URL)
   }
 
   captureWindow.on('close', (event) => {
