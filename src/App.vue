@@ -9,6 +9,7 @@ import ResultPanel from './components/ResultPanel.vue'
 import ReviewList from './components/ReviewList.vue'
 import { AnalysisService } from './core/analysis-service'
 import { AgentClient } from './core/agent-client'
+import { createSessionTokenStorage } from './core/auth-client'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
@@ -29,7 +30,14 @@ import { filterAnalysis } from './core/filter'
 import { LMStudioProvider } from './core/lm-studio-provider'
 import { DeepSeekProvider } from './core/deepseek-provider'
 import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
-import { requestNotificationPermission, sendNotification } from './core/notifications'
+import {
+  getNotificationPermission,
+  isWebPushSupported,
+  requestNotificationPermission,
+  sendNotification,
+  subscribeWebPush,
+  unsubscribeWebPush
+} from './core/notifications'
 import { NativeNotifications } from './core/native-notifications'
 import {
   addWordToReview,
@@ -61,6 +69,9 @@ const DEEPSEEK_MODEL = 'deepseek-flash'
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 const HOSTED_API_URL = import.meta.env.DEV ? 'http://127.0.0.1:8000/functions/v1/app' : '/functions/v1/app'
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
+const PUSH_ENDPOINT_KEY = 'studylens.agent.pushEndpoint.v1'
+const ANDROID_PUSH_TOKEN_KEY = 'studylens.agent.androidPushToken.v1'
+const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 type ProviderChoice = 'lm-studio' | 'deepseek'
 
 const mode = ref<ViewMode>('idle')
@@ -87,7 +98,14 @@ const agentSending = ref(false)
 const agentScanning = ref(false)
 const agentError = ref('')
 const agentUnreadCount = computed(() => getUnreadNotificationCount(agentState.value))
-const agentClient = new AgentClient({ baseUrl: AGENT_API_ORIGIN })
+const agentTokenStorage = createSessionTokenStorage()
+const agentClient = new AgentClient({
+  baseUrl: AGENT_API_ORIGIN,
+  getToken: () => agentTokenStorage.get()
+})
+const pushEnabled = ref(false)
+const pushBusy = ref(false)
+const canConfigurePush = computed(() => isAndroid.value || (isWebPushSupported() && Boolean(VAPID_PUBLIC_KEY)))
 const notifiedNotificationIds = new Set(agentState.value.notifications.map((item) => item.id))
 const AGENT_STATE_EVENT = 'studylens:agent-state'
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
@@ -287,6 +305,136 @@ async function requestAgentNotifications() {
   }
 }
 
+function savePushPreference(key: string, value: string | null) {
+  try {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+  } catch {
+    notice.value = '通知设置无法保存，本次使用不受影响。'
+  }
+}
+
+async function enablePushNotifications() {
+  if (pushBusy.value || pushEnabled.value) return
+  if (!canConfigurePush.value) {
+    notice.value = '当前环境暂不支持后台通知。'
+    return
+  }
+  if (!agentTokenStorage.get()) {
+    notice.value = '请先登录后再开启后台通知。'
+    return
+  }
+
+  pushBusy.value = true
+  try {
+    if (isAndroid.value) {
+      const permission = await NativeNotifications.requestPermission()
+      if (!permission.granted) {
+        notice.value = '通知权限未开启，请在系统设置中允许通知。'
+        return
+      }
+      const result = await NativeNotifications.getToken()
+      if (!result.supported || !result.token) {
+        notice.value = '当前设备暂不支持 FCM 后台通知。'
+        return
+      }
+      await agentClient.registerAndroidToken(result.token)
+      savePushPreference(ANDROID_PUSH_TOKEN_KEY, result.token)
+    } else {
+      const subscription = await subscribeWebPush(VAPID_PUBLIC_KEY)
+      if (!subscription) {
+        notice.value = !VAPID_PUBLIC_KEY
+          ? '当前站点暂未配置后台通知。'
+          : getNotificationPermission() === 'denied'
+            ? '通知权限被拒绝，请在浏览器设置中允许通知。'
+            : '后台通知订阅失败，请稍后重试。'
+        return
+      }
+      const subscriptionJson = subscription.toJSON()
+      const endpoint = subscriptionJson.endpoint
+      const p256dh = subscriptionJson.keys?.p256dh
+      const auth = subscriptionJson.keys?.auth
+      if (!endpoint || !p256dh || !auth) {
+        await unsubscribeWebPush()
+        notice.value = '后台通知订阅信息不完整，请重试。'
+        return
+      }
+      await agentClient.registerWebPushSubscription({
+        endpoint,
+        expirationTime: subscriptionJson.expirationTime ?? null,
+        keys: { p256dh, auth }
+      })
+      savePushPreference(PUSH_ENDPOINT_KEY, endpoint)
+    }
+    pushEnabled.value = true
+    notice.value = '后台通知已开启，重要动态会及时送达。'
+  } catch (error) {
+    if (!isAndroid.value) await unsubscribeWebPush()
+    notice.value = error instanceof Error ? error.message : '后台通知开启失败，请稍后重试。'
+  } finally {
+    pushBusy.value = false
+  }
+}
+
+async function disablePushNotifications() {
+  if (pushBusy.value) return
+  if (!agentTokenStorage.get()) {
+    notice.value = '请先登录后再管理后台通知。'
+    return
+  }
+
+  pushBusy.value = true
+  let localSubscriptionRemoved = true
+  try {
+    if (isAndroid.value) {
+      const token = readPreference(ANDROID_PUSH_TOKEN_KEY)
+      if (token) await agentClient.removeAndroidToken(token)
+      savePushPreference(ANDROID_PUSH_TOKEN_KEY, null)
+    } else {
+      const endpoint = readPreference(PUSH_ENDPOINT_KEY)
+      if (endpoint) await agentClient.removeWebPushSubscription(endpoint)
+      localSubscriptionRemoved = await unsubscribeWebPush()
+      savePushPreference(PUSH_ENDPOINT_KEY, null)
+    }
+    pushEnabled.value = false
+    notice.value = localSubscriptionRemoved
+      ? '后台通知已关闭，站内主动动态仍会保留。'
+      : '账号后台订阅已关闭，本机浏览器订阅可能仍保留。'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '后台通知关闭失败，请稍后重试。'
+  } finally {
+    pushBusy.value = false
+  }
+}
+
+function togglePushNotifications() {
+  if (pushEnabled.value) void disablePushNotifications()
+  else void enablePushNotifications()
+}
+
+async function syncPushRegistration() {
+  pushEnabled.value = Boolean(readPreference(isAndroid.value ? ANDROID_PUSH_TOKEN_KEY : PUSH_ENDPOINT_KEY))
+  if (!isAndroid.value || !agentTokenStorage.get()) return
+  if (!(await NativeNotifications.areEnabled())) {
+    pushEnabled.value = false
+    return
+  }
+
+  try {
+    const result = await NativeNotifications.getToken()
+    if (!result.supported || !result.token) return
+    const previousToken = readPreference(ANDROID_PUSH_TOKEN_KEY)
+    if (previousToken && previousToken !== result.token) {
+      await agentClient.removeAndroidToken(previousToken)
+    }
+    if (previousToken !== result.token) await agentClient.registerAndroidToken(result.token)
+    savePushPreference(ANDROID_PUSH_TOKEN_KEY, result.token)
+    pushEnabled.value = true
+  } catch {
+    pushEnabled.value = false
+  }
+}
+
 async function deliverAgentNotification(notification: AgentState['notifications'][number]) {
   try {
     if (isAndroid.value) {
@@ -372,7 +520,7 @@ function removeAgentSource(id: string) {
 
 function needsAutomaticScan() {
   const enabledSources = agentState.value.sources.filter((source) => source.enabled)
-  return enabledSources.some((source) => {
+  return enabledSources.length > 0 && enabledSources.some((source) => {
     if (!source.lastCheckedAt) return true
     const elapsed = Date.now() - Date.parse(source.lastCheckedAt)
     return !Number.isFinite(elapsed) || elapsed >= AUTO_SCAN_INTERVAL_MS
@@ -381,21 +529,10 @@ function needsAutomaticScan() {
 
 async function scanAgentSources(automatic = false) {
   if (agentScanning.value || (automatic && !needsAutomaticScan())) return
-  const enabledSources = agentState.value.sources.filter((source) => source.enabled)
-  if (enabledSources.length === 0) return
   agentScanning.value = true
   agentError.value = ''
   try {
-    const response = await agentClient.scan({
-      sources: enabledSources.map((source) => ({
-        id: source.id,
-        url: source.url,
-        keywords: source.keywords,
-        previousHash: source.contentHash
-      })),
-      goals: agentRequestState().goals,
-      memories: agentRequestState().memories
-    })
+    const response = await agentClient.scan()
     const checkedAt = new Date().toISOString()
     const current = loadAgentState()
     const updatedSources = current.sources.map((source) => {
@@ -447,7 +584,10 @@ let unsubscribeCapture: (() => void) | undefined
 let unsubscribeAgentContext: (() => void) | undefined
 
 function handleVisibilityChange() {
-  if (document.visibilityState === 'visible') void scanAgentSources(true)
+  if (document.visibilityState === 'visible') {
+    void scanAgentSources(true)
+    void syncPushRegistration()
+  }
 }
 
 onMounted(() => {
@@ -469,6 +609,7 @@ onMounted(() => {
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  void syncPushRegistration()
   void scanAgentSources(true)
 })
 
@@ -704,6 +845,20 @@ function closeResult() {
             <option value="N3">进阶</option>
           </select>
         </label>
+        <div class="field">
+          <span>后台通知</span>
+          <button
+            class="secondary-button"
+            type="button"
+            :disabled="pushBusy || !canConfigurePush"
+            @click="togglePushNotifications"
+          >
+            {{ pushBusy ? '处理中…' : pushEnabled ? '关闭后台通知' : '开启后台通知' }}
+          </button>
+          <small class="field-note">
+            {{ canConfigurePush ? '用于页面关闭后接收重要学习动态。' : '当前环境暂未配置后台通知。' }}
+          </small>
+        </div>
       </div>
     </section>
 
@@ -1218,6 +1373,12 @@ function closeResult() {
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+}
+
+.field-note {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .field select,
