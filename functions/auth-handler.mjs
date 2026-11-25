@@ -295,7 +295,7 @@ export async function handleAuth(action, payload, {
     } catch {
       throw new HttpError('code_delivery_failed', 503)
     }
-    return { result: { expiresInSeconds: CODE_TTL_MS / 1000 } }
+    return { result: { expiresIn: CODE_TTL_MS / 1000 } }
   }
 
   const status = await repository.consumeCode({
@@ -320,11 +320,5 @@ export async function handleAuth(action, payload, {
     expiresAt,
     createdAt: timestamp
   })
-  return {
-    result: {
-      token,
-      user: { id: user.id, email: user.email },
-      expiresAt: expiresAt.toISOString()
-    }
-  }
+  return { result: { token } }
 }
