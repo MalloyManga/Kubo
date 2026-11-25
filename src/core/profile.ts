@@ -1,5 +1,27 @@
+import { z } from 'zod'
 import { normalizeTerm } from './filter'
 import type { ReviewItem, UserProfile, WordAnalysis } from './types'
+
+const reviewItemSchema = z.object({
+  id: z.string().min(1),
+  surface: z.string().min(1),
+  reading: z.string().optional(),
+  meaning: z.string().min(1),
+  originalText: z.string(),
+  createdAt: z.string().min(1),
+  mastered: z.boolean()
+})
+
+export const userProfileSchema = z.object({
+  level: z.enum(['N5', 'N4', 'N3']).default('N5'),
+  knownWords: z.array(z.string()).default([]),
+  knownGrammar: z.array(z.string()).default([]),
+  reviewItems: z.array(reviewItemSchema).default([])
+})
+
+export function parseUserProfile(value: unknown): UserProfile {
+  return userProfileSchema.parse(value)
+}
 
 export function createDefaultProfile(): UserProfile {
   return {

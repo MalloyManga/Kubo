@@ -52,4 +52,40 @@ describe('HostedAnalysisProvider', () => {
       level: 'N5'
     })).rejects.toThrow('请求过于频繁')
   })
+
+  it('handles non-JSON service errors without exposing parser details', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => { throw new SyntaxError('Unexpected token') }
+    }))
+
+    const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
+    await expect(provider.analyze({
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
+      level: 'N5'
+    })).rejects.toThrow('分析服务暂时不可用')
+  })
+
+  it('maps malformed successful responses to a retry message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ result: { originalText: 'incomplete' } })
+    }))
+
+    const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
+    await expect(provider.analyze({
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
+      level: 'N5'
+    })).rejects.toThrow('分析结果格式异常')
+  })
+
+  it('maps network failures to a stable user message', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
+    await expect(provider.analyze({
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
+      level: 'N5'
+    })).rejects.toThrow('无法连接分析服务')
+  })
 })

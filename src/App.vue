@@ -16,6 +16,7 @@ import {
   addWordToReview,
   createDefaultProfile,
   markWordKnown,
+  parseUserProfile,
   removeReviewItem,
   setReviewMastered
 } from './core/profile'
@@ -56,13 +57,45 @@ let brandClickCount = 0
 let brandClickStartedAt = 0
 const DEBUG_CLICK_WINDOW_MS = 1200
 const activeResultTab = ref<'concepts' | 'rules'>('concepts')
-const modelId = ref(localStorage.getItem(MODEL_KEY) ?? LOCAL_MODEL)
-const baseUrl = ref(localStorage.getItem(BASE_URL_KEY) ?? LOCAL_BASE_URL)
-const provider = ref<ProviderChoice>(localStorage.getItem(PROVIDER_KEY) === 'deepseek' ? 'deepseek' : 'lm-studio')
-const apiKey = ref(sessionStorage.getItem(API_KEY_KEY) ?? '')
+const isElectron = computed(() => Boolean(window.studyLens))
+
+function readPreference(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const defaultProvider: ProviderChoice = import.meta.env.DEV ? 'lm-studio' : 'deepseek'
+const storedProvider = readPreference(PROVIDER_KEY)
+const initialProvider = storedProvider === 'deepseek' || storedProvider === 'lm-studio'
+  ? storedProvider
+  : defaultProvider
+const defaultModel = initialProvider === 'deepseek' ? DEEPSEEK_MODEL : LOCAL_MODEL
+const defaultBaseUrl = initialProvider === 'deepseek' ? DEEPSEEK_BASE_URL : LOCAL_BASE_URL
+const storedModel = readPreference(MODEL_KEY)
+const storedBaseUrl = readPreference(BASE_URL_KEY)
+const modelId = ref(isElectron.value
+  ? DEEPSEEK_MODEL
+  : storedModel && !(initialProvider === 'deepseek' && storedModel === LOCAL_MODEL)
+    ? storedModel
+    : defaultModel)
+const baseUrl = ref(isElectron.value
+  ? DEEPSEEK_BASE_URL
+  : storedBaseUrl && !(initialProvider === 'deepseek' && storedBaseUrl === LOCAL_BASE_URL)
+    ? storedBaseUrl
+    : defaultBaseUrl)
+const provider = ref<ProviderChoice>(isElectron.value ? 'deepseek' : initialProvider)
+let sessionApiKey = ''
+try {
+  sessionApiKey = sessionStorage.getItem(API_KEY_KEY) ?? ''
+} catch {
+  sessionApiKey = ''
+}
+const apiKey = ref(sessionApiKey)
 const level = ref<JapaneseLevel>('N5')
 const profile = ref<UserProfile>(loadProfile())
-const isElectron = computed(() => Boolean(window.studyLens))
 const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
 const cache = new MemoryAnalysisCache()
 
@@ -88,35 +121,55 @@ const reviewCount = computed(() => profile.value.reviewItems.length)
 function loadProfile(): UserProfile {
   try {
     const stored = localStorage.getItem(PROFILE_KEY)
-    return stored ? { ...createDefaultProfile(), ...JSON.parse(stored) as Partial<UserProfile> } : createDefaultProfile()
+    return stored ? parseUserProfile(JSON.parse(stored)) : createDefaultProfile()
   } catch {
     return createDefaultProfile()
   }
 }
 
 watch(profile, (value) => {
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(value))
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(value))
+  } catch {
+    notice.value = '学习记录无法保存，本次使用不受影响。'
+  }
 }, { deep: true })
 
 watch(modelId, () => {
-  localStorage.setItem(MODEL_KEY, modelId.value)
+  try {
+    localStorage.setItem(MODEL_KEY, modelId.value)
+  } catch {
+    notice.value = '设置无法保存，但不影响本次使用。'
+  }
   void cache.clear()
 })
 
 watch(baseUrl, () => {
-  localStorage.setItem(BASE_URL_KEY, baseUrl.value)
+  try {
+    localStorage.setItem(BASE_URL_KEY, baseUrl.value)
+  } catch {
+    notice.value = '设置无法保存，但不影响本次使用。'
+  }
   void cache.clear()
 })
 
 watch(provider, (value) => {
-  localStorage.setItem(PROVIDER_KEY, value)
+  try {
+    localStorage.setItem(PROVIDER_KEY, value)
+  } catch {
+    notice.value = '设置无法保存，但不影响本次使用。'
+  }
 })
 
 watch(apiKey, (value) => {
-  if (value) {
-    sessionStorage.setItem(API_KEY_KEY, value)
-  } else {
-    sessionStorage.removeItem(API_KEY_KEY)
+  try {
+    if (value) {
+      sessionStorage.setItem(API_KEY_KEY, value)
+    } else {
+      sessionStorage.removeItem(API_KEY_KEY)
+    }
+  } catch {
+    notice.value = 'API Key 无法在当前标签页保存。'
   }
   void cache.clear()
 })
@@ -160,6 +213,7 @@ onMounted(() => {
 onBeforeUnmount(() => unsubscribeCapture?.())
 
 async function startCapture() {
+  if (mode.value === 'loading') return
   if (isAndroid.value) {
     await pickAndroidPhoto()
     return
@@ -172,8 +226,13 @@ async function startCapture() {
   mode.value = 'selecting'
 
   if (window.studyLens) {
-    await window.studyLens.setInteractive(true)
-    await window.studyLens.showCapture()
+    try {
+      await window.studyLens.setInteractive(true)
+      await window.studyLens.showCapture()
+    } catch {
+      mode.value = 'error'
+      errorMessage.value = '无法启动屏幕截取，请重启 StudyLens 后重试。'
+    }
   }
 }
 
@@ -204,7 +263,15 @@ async function handleCapture(rect: CaptureRect) {
   }
 
   selectionRect.value = rect
-  await analyzeImage(await window.studyLens.captureScreen(rect))
+  mode.value = 'loading'
+  errorMessage.value = ''
+
+  try {
+    await analyzeImage(await window.studyLens.captureScreen(rect))
+  } catch {
+    errorMessage.value = '屏幕截取失败，请检查系统屏幕录制权限后重试。'
+    mode.value = 'error'
+  }
 }
 
 async function handleAndroidCrop(payload: { dataUrl: string; rect: CaptureRect }) {
