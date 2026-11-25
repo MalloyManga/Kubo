@@ -74,4 +74,9 @@ export interface StudyLensBridge {
   setInteractive(interactive: boolean): Promise<void>
   captureScreen(rect: CaptureRect): Promise<ImagePayload>
   onCaptureTriggered(callback: () => void): () => void
+  showAgent?(): Promise<void>
+  hideAgent?(): Promise<void>
+  getAgentContext?(): Promise<AnalysisResult | null>
+  setAgentContext?(context: AnalysisResult | null): Promise<void>
+  onAgentContext?(callback: (context: AnalysisResult | null) => void): () => void
 }
