@@ -34,6 +34,65 @@ export async function sendNotification(title: string, body = ''): Promise<boolea
   }
 }
 
+export function isWebPushSupported(): boolean {
+  return isNotificationSupported() &&
+    typeof globalThis.PushManager === 'function' &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.serviceWorker !== 'undefined' &&
+    typeof navigator.serviceWorker.register === 'function'
+}
+
+function decodeApplicationServerKey(value: string): Uint8Array<ArrayBuffer> {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '=')
+  const binary = globalThis.atob(base64)
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0))
+}
+
+export async function registerNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (!isWebPushSupported()) return null
+
+  try {
+    const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    await navigator.serviceWorker.ready
+    return registration
+  } catch {
+    return null
+  }
+}
+
+export async function subscribeWebPush(vapidPublicKey: string): Promise<PushSubscription | null> {
+  const applicationServerKey = vapidPublicKey.trim()
+  if (!isWebPushSupported() || !applicationServerKey) return null
+
+  const permission = await requestNotificationPermission()
+  if (permission !== 'granted') return null
+
+  try {
+    const registration = await registerNotificationServiceWorker()
+    if (!registration) return null
+    const existing = await registration.pushManager.getSubscription()
+    return existing ?? await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: decodeApplicationServerKey(applicationServerKey)
+    })
+  } catch {
+    return null
+  }
+}
+
+export async function unsubscribeWebPush(): Promise<boolean> {
+  if (!isWebPushSupported()) return false
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/')
+    if (!registration) return true
+    const subscription = await registration.pushManager.getSubscription()
+    return !subscription || subscription.unsubscribe()
+  } catch {
+    return false
+  }
+}
+
 function getLocalStorage(): Storage | null {
   try {
     return globalThis.localStorage ?? null
