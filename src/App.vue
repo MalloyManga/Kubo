@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import AgentPanel from './components/AgentPanel.vue'
@@ -71,6 +71,8 @@ const HOSTED_API_URL = import.meta.env.DEV ? 'http://127.0.0.1:8000/functions/v1
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
 const PUSH_ENDPOINT_KEY = 'studylens.agent.pushEndpoint.v1'
 const ANDROID_PUSH_TOKEN_KEY = 'studylens.agent.androidPushToken.v1'
+const REMOTE_SNAPSHOT_KEY = 'studylens.agent.remoteSnapshot.v1'
+const REMOTE_SAVE_DEBOUNCE_MS = 800
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 type ProviderChoice = 'lm-studio' | 'deepseek'
 
@@ -105,10 +107,26 @@ const agentClient = new AgentClient({
 })
 const pushEnabled = ref(false)
 const pushBusy = ref(false)
+const isAccountPanelOpen = ref(false)
+const accountEmail = ref('')
+const accountCode = ref('')
+const accountToken = ref(agentTokenStorage.get())
+const accountCodeSending = ref(false)
+const accountSigningIn = ref(false)
+const accountSyncing = ref(false)
+const accountError = ref('')
+const accountNotice = ref('')
+const accountSyncStatus = ref<'idle' | 'syncing' | 'synced' | 'error'>('idle')
+const isAuthenticated = computed(() => Boolean(accountToken.value))
+const accountBusy = computed(() => accountCodeSending.value || accountSigningIn.value || accountSyncing.value)
 const canConfigurePush = computed(() => isAndroid.value || (isWebPushSupported() && Boolean(VAPID_PUBLIC_KEY)))
 const notifiedNotificationIds = new Set(agentState.value.notifications.map((item) => item.id))
 const AGENT_STATE_EVENT = 'studylens:agent-state'
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
+let applyingRemoteState = false
+let lastRemoteSnapshot = ''
+let remoteSaveTimer: number | undefined
+let remoteSyncQueue: Promise<unknown> = Promise.resolve()
 
 type AgentBridge = NonNullable<Window['studyLens']> & {
   showAgent: () => Promise<void>
@@ -281,6 +299,161 @@ function commitAgentState(next: AgentState) {
   saveAgentState(next)
   window.dispatchEvent(new CustomEvent(AGENT_STATE_EVENT, { detail: next }))
 }
+
+function serializeAgentState(state: AgentState) {
+  return JSON.stringify(state)
+}
+
+function rememberRemoteSnapshot(snapshot: string) {
+  lastRemoteSnapshot = snapshot
+  try {
+    localStorage.setItem(REMOTE_SNAPSHOT_KEY, snapshot)
+  } catch {
+    return
+  }
+}
+
+async function replaceAgentState(next: AgentState, fromRemote = false) {
+  const snapshot = serializeAgentState(next)
+  if (fromRemote) {
+    rememberRemoteSnapshot(snapshot)
+    for (const notification of next.notifications) notifiedNotificationIds.add(notification.id)
+  }
+  applyingRemoteState = true
+  agentState.value = next
+  saveAgentState(next)
+  await nextTick()
+  applyingRemoteState = false
+  if (!fromRemote) scheduleRemoteSave()
+}
+
+function enqueueRemoteSync<T>(task: () => Promise<T>): Promise<T> {
+  const result = remoteSyncQueue.then(task, task)
+  remoteSyncQueue = result.then(() => undefined, () => undefined)
+  return result
+}
+
+function cancelRemoteSave() {
+  if (remoteSaveTimer !== undefined) window.clearTimeout(remoteSaveTimer)
+  remoteSaveTimer = undefined
+}
+
+function scheduleRemoteSave() {
+  if (!accountToken.value || applyingRemoteState) return
+  if (serializeAgentState(agentState.value) === lastRemoteSnapshot) return
+  cancelRemoteSave()
+  remoteSaveTimer = window.setTimeout(() => {
+    remoteSaveTimer = undefined
+    void saveRemoteStateNow()
+  }, REMOTE_SAVE_DEBOUNCE_MS)
+}
+
+async function saveRemoteStateNow(): Promise<boolean> {
+  const token = accountToken.value
+  if (!token) return false
+  accountSyncStatus.value = 'syncing'
+  try {
+    await enqueueRemoteSync(async () => {
+      if (accountToken.value !== token) return
+      const snapshot = agentState.value
+      await agentClient.saveRemoteState(snapshot)
+      if (accountToken.value === token) lastRemoteSnapshot = serializeAgentState(snapshot)
+    })
+    if (accountToken.value !== token) return false
+    accountSyncStatus.value = 'synced'
+    return true
+  } catch (error) {
+    if (accountToken.value === token) {
+      accountSyncStatus.value = 'error'
+      accountError.value = error instanceof Error ? error.message : '数据同步失败，请稍后重试。'
+    }
+    return false
+  }
+}
+
+async function refreshRemoteState(): Promise<boolean> {
+  const token = accountToken.value
+  if (!token) return false
+  accountSyncing.value = true
+  accountSyncStatus.value = 'syncing'
+  accountError.value = ''
+  try {
+    const remote = await enqueueRemoteSync(() => agentClient.getRemoteState())
+    if (accountToken.value !== token) return false
+    if (remote) {
+      if (serializeAgentState(remote) !== serializeAgentState(agentState.value)) {
+        await replaceAgentState(remote, true)
+      } else {
+        rememberRemoteSnapshot(serializeAgentState(remote))
+      }
+    } else {
+      const saved = await saveRemoteStateNow()
+      if (!saved) return false
+    }
+    if (accountToken.value !== token) return false
+    accountSyncStatus.value = 'synced'
+    return true
+  } catch (error) {
+    if (accountToken.value === token) {
+      accountSyncStatus.value = 'error'
+      accountError.value = error instanceof Error ? error.message : '无法同步账号数据，本地使用不受影响。'
+    }
+    return false
+  } finally {
+    if (accountToken.value === token) accountSyncing.value = false
+  }
+}
+
+async function sendAccountCode() {
+  if (accountCodeSending.value) return
+  accountCodeSending.value = true
+  accountError.value = ''
+  accountNotice.value = ''
+  try {
+    await agentClient.requestCode(accountEmail.value.trim())
+    accountNotice.value = '验证码已发送，请查看邮箱。'
+  } catch (error) {
+    accountError.value = error instanceof Error ? error.message : '验证码发送失败，请稍后重试。'
+  } finally {
+    accountCodeSending.value = false
+  }
+}
+
+async function signInWithCode() {
+  if (accountSigningIn.value) return
+  accountSigningIn.value = true
+  accountError.value = ''
+  accountNotice.value = ''
+  try {
+    const session = await agentClient.verifyCode(accountEmail.value.trim(), accountCode.value.trim())
+    agentTokenStorage.set(session.token)
+    accountToken.value = session.token
+    accountCode.value = ''
+    cancelRemoteSave()
+    const synced = await refreshRemoteState()
+    accountNotice.value = synced ? '登录成功，学习数据已同步。' : '登录成功，但暂时无法同步；本地使用不受影响。'
+  } catch (error) {
+    accountError.value = error instanceof Error ? error.message : '登录失败，请检查验证码后重试。'
+  } finally {
+    accountSigningIn.value = false
+  }
+}
+
+function signOut() {
+  cancelRemoteSave()
+  agentTokenStorage.clear()
+  accountToken.value = ''
+  accountCode.value = ''
+  accountError.value = ''
+  accountNotice.value = '已退出登录，本地学习数据仍保留。'
+  accountSyncStatus.value = 'idle'
+}
+
+function handleWindowFocus() {
+  if (accountToken.value) void refreshRemoteState()
+}
+
+watch(agentState, () => scheduleRemoteSave(), { deep: true })
 
 function agentRequestState() {
   return {
@@ -459,9 +632,12 @@ watch(() => agentState.value.notifications.map((item) => item.id), (ids) => {
 })
 
 function syncAgentState(event: Event) {
-  if (event instanceof StorageEvent && event.key !== AGENT_STORAGE_KEY) return
-  if (event instanceof CustomEvent && event.type !== AGENT_STATE_EVENT) return
-  agentState.value = loadAgentState()
+  if (event instanceof CustomEvent) return
+  if (!(event instanceof StorageEvent) || event.key !== AGENT_STORAGE_KEY) return
+  const next = loadAgentState()
+  const snapshot = serializeAgentState(next)
+  const fromRemote = readPreference(REMOTE_SNAPSHOT_KEY) === snapshot
+  void replaceAgentState(next, fromRemote)
 }
 
 async function openAgent() {
@@ -608,9 +784,11 @@ onMounted(() => {
   }
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
+  window.addEventListener('focus', handleWindowFocus)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   void syncPushRegistration()
   void scanAgentSources(true)
+  if (accountToken.value) void refreshRemoteState()
 })
 
 watch(result, (value) => {
@@ -618,10 +796,12 @@ watch(result, (value) => {
 }, { deep: true })
 
 onBeforeUnmount(() => {
+  cancelRemoteSave()
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
+  window.removeEventListener('focus', handleWindowFocus)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 
@@ -805,6 +985,15 @@ function closeResult() {
       <span class="language-status"><i aria-hidden="true"></i>自动识别语言</span>
 
       <div class="header-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          :aria-expanded="isAccountPanelOpen"
+          aria-controls="account"
+          @click="isAccountPanelOpen = !isAccountPanelOpen"
+        >
+          {{ isAuthenticated ? '已登录' : '登录' }}
+        </button>
         <button class="agent-entry-button secondary-button" type="button" aria-controls="learning-agent" @click="openAgent">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3v3M5 7h14v12H5zM9 12h.01M15 12h.01M9 16h6" />
@@ -860,6 +1049,51 @@ function closeResult() {
           </small>
         </div>
       </div>
+    </section>
+
+    <section v-if="isAccountPanelOpen" id="account" class="settings-panel account-panel" aria-label="账号与同步">
+      <div class="settings-heading">
+        <div>
+          <h2>账号与同步</h2>
+          <p>登录后可在电脑与 Android 设备之间同步学习数据。</p>
+        </div>
+        <button class="icon-button" type="button" aria-label="关闭账号面板" @click="isAccountPanelOpen = false">×</button>
+      </div>
+
+      <form v-if="!isAuthenticated" class="account-form" @submit.prevent="signInWithCode">
+        <label class="field">
+          <span>邮箱</span>
+          <input v-model="accountEmail" type="email" autocomplete="email" :disabled="accountBusy" placeholder="name@example.com" />
+        </label>
+        <div class="account-code-row">
+          <label class="field">
+            <span>验证码</span>
+            <input v-model="accountCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" :disabled="accountBusy" placeholder="6 位验证码" />
+          </label>
+          <button class="secondary-button" type="button" :disabled="accountBusy || !accountEmail.trim()" @click="sendAccountCode">
+            {{ accountCodeSending ? '发送中…' : '发送验证码' }}
+          </button>
+        </div>
+        <div class="account-actions">
+          <button class="primary-button" type="submit" :disabled="accountBusy || !accountEmail.trim() || accountCode.length !== 6">
+            {{ accountSigningIn ? '登录中…' : '登录' }}
+          </button>
+        </div>
+      </form>
+
+      <div v-else class="account-signed-in">
+        <p class="account-status">已登录{{ accountEmail ? ` · ${accountEmail}` : '' }}</p>
+        <p class="account-sync-status" role="status">
+          {{ accountSyncing ? '正在同步…' : accountSyncStatus === 'synced' ? '学习数据已同步' : accountSyncStatus === 'error' ? '同步失败，本地使用不受影响' : '本地数据已保留' }}
+        </p>
+        <div class="account-actions">
+          <button class="secondary-button" type="button" :disabled="accountBusy" @click="refreshRemoteState">立即同步</button>
+          <button class="secondary-button" type="button" :disabled="accountBusy" @click="signOut">退出登录</button>
+        </div>
+      </div>
+
+      <p v-if="accountError" class="account-feedback is-error" role="alert">{{ accountError }}</p>
+      <p v-if="accountNotice" class="account-feedback" role="status">{{ accountNotice }}</p>
     </section>
 
     <section v-if="isDebugOpen" id="developer-debug" class="settings-panel" aria-label="开发者调试">
@@ -1381,6 +1615,54 @@ function closeResult() {
   line-height: 1.5;
 }
 
+.account-form,
+.account-signed-in {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.account-code-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.account-code-row .field {
+  flex: 1;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-status {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.account-sync-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.account-feedback {
+  margin: 0;
+  padding: 0 16px 16px;
+  color: var(--success);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.account-feedback.is-error {
+  color: var(--danger);
+}
+
 .field select,
 .field input {
   width: 100%;
@@ -1878,6 +2160,11 @@ function closeResult() {
 
   .settings-grid {
     grid-template-columns: 1fr;
+  }
+
+  .account-code-row {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .field:last-child {
