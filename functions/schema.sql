@@ -21,7 +21,17 @@ CREATE TABLE app.auth_sessions (
  user_id uuid NOT NULL REFERENCES app.users (id),
  token_hash text NOT NULL UNIQUE,
  expires_at timestamptz NOT NULL,
- created_at timestamptz NOT NULL DEFAULT now()
+ created_at timestamptz NOT NULL DEFAULT now(),
+ revoked_at timestamptz
+);
+
+CREATE TABLE app.auth_refresh_tokens (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id uuid NOT NULL REFERENCES app.users (id),
+ token_hash text NOT NULL UNIQUE,
+ expires_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ revoked_at timestamptz
 );
 
 CREATE TABLE app.agent_state (
@@ -55,6 +65,8 @@ CREATE TABLE app.scan_runs (
 
 CREATE INDEX auth_sessions_user_created_at_idx ON app.auth_sessions (user_id, created_at);
 CREATE INDEX auth_sessions_expires_at_idx ON app.auth_sessions (expires_at);
+CREATE INDEX auth_refresh_tokens_user_created_at_idx ON app.auth_refresh_tokens (user_id, created_at);
+CREATE INDEX auth_refresh_tokens_expires_at_idx ON app.auth_refresh_tokens (expires_at);
 CREATE INDEX notification_subscriptions_owner_channel_idx ON app.notification_subscriptions (owner_id, channel);
 CREATE INDEX scan_runs_owner_started_at_idx ON app.scan_runs (owner_id, started_at);
 CREATE INDEX scan_runs_source_id_idx ON app.scan_runs (source_id);

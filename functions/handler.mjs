@@ -10,7 +10,9 @@ import {
   createAuthRepository,
   handleAuth,
   hasBearerToken,
+  normalizeAppOrigin,
   requireAuth,
+  requireAuthOrigin,
   validateAuthPayload
 } from './auth-handler.mjs'
 import { createNotificationRepository, handleNotification } from './notification-handler.mjs'
@@ -27,6 +29,12 @@ const MAX_IMAGE_BYTES = 7 * 1024 * 1024
 const MAX_IMAGE_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 128
 const RATE_LIMIT = 20
 const RATE_WINDOW_MS = 60_000
+const LOCAL_CORS_ORIGINS = new Set([
+  'http://localhost:5173',
+  'https://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://127.0.0.1:5173'
+])
 
 const SYSTEM_PROMPT = `你是通用内容学习分析器。分析图片中的任意文本，自动识别来源语言，只返回合法 JSON，不要 Markdown。
 严格要求：
@@ -67,7 +75,6 @@ function responseJson(body, status = 200, headers = {}) {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Cache-Control': 'no-store',
@@ -76,6 +83,20 @@ function responseJson(body, status = 200, headers = {}) {
       ...headers
     }
   })
+}
+
+function corsHeaders(request, appOrigin) {
+  const origin = request.headers.get('origin')
+  if (origin) {
+    if (origin !== appOrigin && !LOCAL_CORS_ORIGINS.has(origin)) return { Vary: 'Origin' }
+    return {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      Vary: 'Origin'
+    }
+  }
+  if (request.headers.has('cookie') || request.headers.has('authorization')) return { Vary: 'Origin' }
+  return { 'Access-Control-Allow-Origin': '*', Vary: 'Origin' }
 }
 
 function clientKey(request) {
@@ -187,6 +208,8 @@ function routeFor(pathname) {
   if (pathname.endsWith('/scan')) return 'scan'
   if (pathname.endsWith('/auth/request-code')) return 'request-code'
   if (pathname.endsWith('/auth/verify')) return 'verify'
+  if (pathname.endsWith('/auth/refresh')) return 'refresh'
+  if (pathname.endsWith('/auth/logout')) return 'logout'
   if (pathname.endsWith('/notifications/web-push')) return 'web-push'
   if (pathname.endsWith('/notifications/android')) return 'android'
   if (pathname.endsWith('/state')) return 'state'
@@ -200,65 +223,72 @@ export function createHandler(env = {}, options = {}) {
   const randomBytes = options.randomBytes ?? ((size) => crypto.getRandomValues(new Uint8Array(size)))
   const randomUUID = options.randomUUID ?? (() => crypto.randomUUID())
   const resolveRepository = createRepositoryResolver(options)
+  const appOrigin = normalizeAppOrigin(env.APP_ORIGIN)
 
   return async function handleRequest(request) {
     const url = new URL(request.url)
+    const requestOrigin = request.headers.get('origin')
+    if (requestOrigin && requestOrigin !== appOrigin && !LOCAL_CORS_ORIGINS.has(requestOrigin)) {
+      return responseJson({ error: 'origin_not_allowed' }, 403)
+    }
+    const cors = corsHeaders(request, appOrigin)
+    const respond = (body, status = 200, headers = {}) => responseJson(body, status, { ...cors, ...headers })
 
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         status: 204,
         headers: {
-          'Access-Control-Allow-Origin': '*',
+          ...cors,
           'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Max-Age': '600',
-          Vary: 'Origin'
+          'Access-Control-Max-Age': '600'
         }
       })
     }
 
     if (request.method === 'GET' && url.pathname.endsWith('/health')) {
-      return responseJson({ ok: true })
+      return respond({ ok: true })
     }
 
     const route = routeFor(url.pathname)
-    if (!route) return responseJson({ error: 'not_found' }, 404)
+    if (!route) return respond({ error: 'not_found' }, 404)
     const notificationRoute = route === 'web-push' || route === 'android'
     const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : route === 'state' ? ['GET', 'PUT', 'POST'] : ['POST']
-    if (!allowedMethods.includes(request.method)) return responseJson({ error: 'method_not_allowed' }, 405)
+    if (!allowedMethods.includes(request.method)) return respond({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
-      return responseJson({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
+      return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
     if ((route === 'agent' || route === 'scan-now' || route === 'state' || notificationRoute) && !hasBearerToken(request)) {
-      return responseJson({ error: 'unauthorized' }, 401)
+      return respond({ error: 'unauthorized' }, 401)
     }
 
     const apiKey = env.DEEPSEEK_API_KEY
-    if (route === 'analyze' && !apiKey) return responseJson({ error: 'service_not_configured' }, 503)
+    if (route === 'analyze' && !apiKey) return respond({ error: 'service_not_configured' }, 503)
 
     try {
       if (route === 'scan') authorizeCron(request, env.SCAN_CRON_SECRET)
+      if (route === 'refresh' || route === 'logout') requireAuthOrigin(request, appOrigin)
       const contentLength = Number(request.headers.get('content-length') ?? 0)
-      if (contentLength > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
+      if (contentLength > MAX_BODY_BYTES) return respond({ error: 'payload_too_large' }, 413)
       const rawBody = await request.text()
       const bodyBytes = new TextEncoder().encode(rawBody).byteLength
-      if (bodyBytes > MAX_BODY_BYTES) return responseJson({ error: 'payload_too_large' }, 413)
+      if (bodyBytes > MAX_BODY_BYTES) return respond({ error: 'payload_too_large' }, 413)
       if (route === 'state' && request.method !== 'GET' && bodyBytes > MAX_STATE_BYTES) {
-        return responseJson({ error: 'payload_too_large' }, 413)
+        return respond({ error: 'payload_too_large' }, 413)
       }
 
       let payload
       if (!rawBody.trim()) {
-        const allowEmpty = route === 'scan' || route === 'scan-now'
+        const allowEmpty = route === 'scan' || route === 'scan-now' || route === 'refresh' || route === 'logout'
           || (route === 'state' && request.method === 'GET')
           || (notificationRoute && request.method === 'DELETE')
-        if (!allowEmpty) return responseJson({ error: 'invalid_json' }, 400)
+        if (!allowEmpty) return respond({ error: 'invalid_json' }, 400)
         payload = {}
       } else {
         try {
           payload = JSON.parse(rawBody)
         } catch {
-          return responseJson({ error: 'invalid_json' }, 400)
+          return respond({ error: 'invalid_json' }, 400)
         }
       }
 
@@ -266,7 +296,7 @@ export function createHandler(env = {}, options = {}) {
         try {
           validatePayload(payload)
         } catch (error) {
-          return responseJson({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
+          return respond({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
         }
 
         const upstream = await fetchImpl(DEEPSEEK_URL, {
@@ -296,28 +326,28 @@ export function createHandler(env = {}, options = {}) {
 
         if (!upstream.ok) {
           if (upstream.status === 429) {
-            return responseJson({ error: 'upstream_rate_limited' }, 429, { 'Retry-After': upstream.headers.get('retry-after') ?? '60' })
+            return respond({ error: 'upstream_rate_limited' }, 429, { 'Retry-After': upstream.headers.get('retry-after') ?? '60' })
           }
-          return responseJson({ error: 'upstream_error' }, 502)
+          return respond({ error: 'upstream_error' }, 502)
         }
 
         let completion
         try {
           completion = await upstream.json()
         } catch {
-          return responseJson({ error: 'invalid_upstream_response' }, 502)
+          return respond({ error: 'invalid_upstream_response' }, 502)
         }
         const content = completion?.choices?.[0]?.message?.content
-        if (!content?.trim()) return responseJson({ error: 'empty_upstream_result' }, 502)
+        if (!content?.trim()) return respond({ error: 'empty_upstream_result' }, 502)
 
         let result
         try {
           result = JSON.parse(content)
         } catch {
-          return responseJson({ error: 'invalid_upstream_json' }, 502)
+          return respond({ error: 'invalid_upstream_json' }, 502)
         }
-        if (!validateResult(result)) return responseJson({ error: 'invalid_upstream_result' }, 502)
-        return responseJson({
+        if (!validateResult(result)) return respond({ error: 'invalid_upstream_result' }, 502)
+        return respond({
           result: {
             ...result,
             words: result.words.slice(0, 6),
@@ -329,14 +359,14 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'agent') {
         const repository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository, now })
-        return responseJson(await handleAgent(payload, { apiKey, fetchImpl }))
+        return respond(await handleAgent(payload, { apiKey, fetchImpl }))
       }
       if (route === 'scan-now') {
         validateManualScanPayload(payload)
         const repository = await resolveRepository('scanRepository')
         const authRepository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository: authRepository, now })
-        return responseJson(await handleUserScan(payload, {
+        return respond(await handleUserScan(payload, {
           user,
           repository,
           apiKey,
@@ -349,7 +379,7 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'scan') {
         validateCronPayload(payload)
         const repository = await resolveRepository('scanRepository')
-        return responseJson(await handleCronScan(payload, {
+        return respond(await handleCronScan(payload, {
           repository,
           apiKey,
           fetchImpl,
@@ -362,29 +392,32 @@ export function createHandler(env = {}, options = {}) {
         const repository = await resolveRepository('stateRepository')
         const authRepository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository: authRepository, now })
-        if (request.method === 'GET') return responseJson(await handleStateGet({ user, repository }))
-        return responseJson(await handleStatePut(payload, { user, repository, now }))
+        if (request.method === 'GET') return respond(await handleStateGet({ user, repository }))
+        return respond(await handleStatePut(payload, { user, repository, now }))
       }
       if (notificationRoute) {
         const repository = await resolveRepository('notificationRepository')
         const authRepository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository: authRepository, now })
-        return responseJson(await handleNotification(request.method, route, payload, { user, repository }))
+        return respond(await handleNotification(request.method, route, payload, { user, repository }))
       }
 
-      validateAuthPayload(route, payload)
+      if (route === 'request-code' || route === 'verify') validateAuthPayload(route, payload)
       const repository = await resolveRepository('authRepository')
-      return responseJson(await handleAuth(route, payload, {
+      const result = await handleAuth(route, payload, {
+        request,
+        appOrigin,
         repository,
         sendCode: options.sendCode,
         now,
         randomBytes,
         randomUUID
-      }))
+      })
+      return respond(result.body, 200, result.headers)
     } catch (error) {
-      if (error instanceof HttpError) return responseJson({ error: error.code }, error.status, error.headers)
-      if (error?.name === 'TimeoutError') return responseJson({ error: 'upstream_timeout' }, 504)
-      return responseJson({ error: 'internal_error' }, 500)
+      if (error instanceof HttpError) return respond({ error: error.code }, error.status, error.headers)
+      if (error?.name === 'TimeoutError') return respond({ error: 'upstream_timeout' }, 504)
+      return respond({ error: 'internal_error' }, 500)
     }
   }
 }
