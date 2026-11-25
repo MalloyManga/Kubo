@@ -7,9 +7,9 @@ const authRepository = { authenticate: async () => ({ id: 'owner-1', email: 'own
 const bearer = `Bearer ${'A'.repeat(43)}`
 const webPush = {
   endpoint: 'https://push.example.com/subscription',
-  keys: { p256dh: 'p256dh-key', auth: 'auth-key' },
-  expirationTime: null
+  keys: { p256dh: 'p256dh-key', auth: 'auth-key' }
 }
+const storedWebPush = { ...webPush, expirationTime: null }
 
 function request(path, { method = 'POST', body, headers = {} } = {}) {
   return new Request(`http://localhost/functions/v1/app${path}`, {
@@ -35,13 +35,13 @@ test('POST /notifications/web-push stores the session owner subscription', async
   const { handler, calls } = setup()
   const response = await handler(request('/notifications/web-push', {
     headers: { Authorization: bearer },
-    body: { subscription: webPush, ownerId: 'other-owner' }
+    body: { subscription: webPush }
   }))
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { result: { ok: true } })
   assert.equal(calls[0][0], 'saveWebPush')
   assert.equal(calls[0][1], 'owner-1')
-  assert.deepEqual(calls[0][2], webPush)
+  assert.deepEqual(calls[0][2], storedWebPush)
 })
 
 test('DELETE /notifications/web-push removes only the current owner endpoint', async () => {
@@ -52,6 +52,7 @@ test('DELETE /notifications/web-push removes only the current owner endpoint', a
     body: { endpoint: webPush.endpoint }
   }))
   assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { result: { ok: true } })
   assert.deepEqual(calls[0], ['deleteWebPush', 'owner-1', webPush.endpoint])
 })
 
@@ -62,12 +63,14 @@ test('POST and DELETE /notifications/android manage the current owner FCM token'
     body: { token: 'fcm-token' }
   }))
   assert.equal(saved.status, 200)
+  assert.deepEqual(await saved.json(), { result: { ok: true } })
   const removed = await handler(request('/notifications/android', {
     method: 'DELETE',
     headers: { Authorization: bearer },
     body: { token: 'fcm-token' }
   }))
   assert.equal(removed.status, 200)
+  assert.deepEqual(await removed.json(), { result: { ok: true } })
   assert.deepEqual(calls, [['saveFcm', 'owner-1', 'fcm-token'], ['deleteFcm', 'owner-1', 'fcm-token']])
 })
 

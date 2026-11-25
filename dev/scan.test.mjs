@@ -390,7 +390,10 @@ const bearer = `Bearer ${'A'.repeat(43)}`
 test('POST /scan/now uses the session owner and accepts only an empty body', async () => {
   const { repository, calls } = scanRepositoryMock()
   const handler = createHttpHandler({}, { authRepository, scanRepository: repository })
-  const response = await handler(routeRequest('/scan/now', { headers: { Authorization: bearer } }))
+  const response = await handler(new Request('http://localhost/functions/v1/app/scan/now', {
+    method: 'POST',
+    headers: { Authorization: bearer }
+  }))
   assert.equal(response.status, 200)
   assert.deepEqual((await response.json()).sources, [])
   assert.equal(calls[0][0], 'listUserSources')
