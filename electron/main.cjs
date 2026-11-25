@@ -5,6 +5,8 @@ const SITE_URL = 'https://studylens-i68p2x8jx2u.qoder.zone'
 const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+L'
 
 let captureWindow = null
+let agentWindow = null
+let agentContext = null
 let tray = null
 let quitting = false
 
@@ -16,6 +18,7 @@ function createTray() {
       { label: 'StudyLens', enabled: false },
       { type: 'separator' },
       { label: `Start capture (${CAPTURE_SHORTCUT})`, click: showCapture },
+      { label: 'Open learning agent', click: showAgent },
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() }
     ]))
@@ -34,6 +37,10 @@ function isAllowedNavigation(target) {
 
 function isTrustedCaptureSender(event) {
   return Boolean(captureWindow && event.senderFrame === captureWindow.webContents.mainFrame)
+}
+
+function isTrustedAgentSender(event) {
+  return Boolean(agentWindow && event.senderFrame === agentWindow.webContents.mainFrame)
 }
 
 function createCaptureWindow() {
@@ -98,6 +105,56 @@ function hideCapture() {
   captureWindow?.setIgnoreMouseEvents(true)
 }
 
+function createAgentWindow() {
+  agentWindow = new BrowserWindow({
+    width: 480,
+    height: 760,
+    minWidth: 360,
+    minHeight: 480,
+    show: false,
+    backgroundColor: '#0d1117',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+
+  agentWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  agentWindow.webContents.on('will-navigate', (event, target) => {
+    if (isAllowedNavigation(target)) return
+    event.preventDefault()
+    console.warn('StudyLens 已阻止外部页面导航。')
+  })
+  agentWindow.webContents.on('did-finish-load', () => {
+    agentWindow?.webContents.send('agent:context', agentContext)
+  })
+  agentWindow.on('closed', () => {
+    agentWindow = null
+  })
+  agentWindow.on('close', (event) => {
+    if (quitting) return
+    event.preventDefault()
+    agentWindow?.hide()
+  })
+
+  const url = app.isPackaged ? SITE_URL : 'http://127.0.0.1:5173'
+  void agentWindow.loadURL(`${url}#agent`)
+}
+
+function showAgent() {
+  if (!agentWindow || agentWindow.isDestroyed()) createAgentWindow()
+  agentWindow?.show()
+  agentWindow?.focus()
+  agentWindow?.webContents.send('agent:context', agentContext)
+}
+
+function hideAgent() {
+  agentWindow?.hide()
+}
+
 function normalizeRect(rect) {
   const display = screen.getPrimaryDisplay()
   const x = Math.max(0, Math.min(display.bounds.width, Math.round(Number(rect.x) || 0)))
@@ -160,6 +217,23 @@ app.whenReady().then(() => {
   ipcMain.handle('capture:screen', (event, rect) => {
     if (!isTrustedCaptureSender(event)) throw new Error('Untrusted capture request')
     return captureScreen(event, rect)
+  })
+  ipcMain.handle('agent:show', (event) => {
+    if (!isTrustedCaptureSender(event)) throw new Error('Untrusted agent request')
+    showAgent()
+  })
+  ipcMain.handle('agent:hide', (event) => {
+    if (!isTrustedAgentSender(event)) throw new Error('Untrusted agent request')
+    hideAgent()
+  })
+  ipcMain.handle('agent:get-context', (event) => {
+    if (!isTrustedAgentSender(event)) throw new Error('Untrusted agent request')
+    return agentContext
+  })
+  ipcMain.handle('agent:set-context', (event, context) => {
+    if (!isTrustedCaptureSender(event)) throw new Error('Untrusted agent request')
+    agentContext = context && typeof context === 'object' ? context : null
+    agentWindow?.webContents.send('agent:context', agentContext)
   })
 })
 
