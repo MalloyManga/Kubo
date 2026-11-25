@@ -37,8 +37,8 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 
 - 前端：Qoder Sites。
 - API：Qoder Sites Functions。
-- 数据库：保留现有 Site 的 `legacy` 后端模型，启用数据库后只允许 Function 内访问；应用登录验证 `owner_id`，不开放匿名 CRUD。
-- 模型：DeepSeek，沿用现有服务端 Secret。
+- 数据库：新建 `StudyLens Agent` Site，使用 `function_backend`；Project `01a212b4-d17f-7d9b-9914-5cb1b41e92cc`，Site `01a212b4-d183-7961-b02f-6f7e5f2ce4d1`。数据库仅 Function 内访问，应用登录验证 `owner_id`，不开放匿名 CRUD。
+- 模型：DeepSeek，沿用服务端 Secret。
 - 定时检查：GitHub Actions 或等价托管 Cron 使用独立 `SCAN_CRON_SECRET` 调用服务端 `/scan`；用户手动检查调用 `/scan/now`。
 - Web/Windows 通知：Notification API + Web Push + Service Worker；配置 VAPID。
 - Android 通知：FCM 原生通知（Vivo 等有 Google Play 服务设备），华为 Push Kit 作为后续兼容分支。
@@ -196,6 +196,13 @@ Authorization: Bearer <SCAN_CRON_SECRET>
 }
 ```
 
+### 跨设备状态接口
+
+- `GET /state`：返回 `{ "state": AgentState | null }`。
+- `PUT /state`：请求 `{ "state": AgentState }`，成功返回 204 或 `{ "result": { "updatedAt": "..." } }`。
+- 两个接口都要求有效 Bearer 会话，服务端忽略任何客户端 `owner_id`。
+- 状态保存上限 512 KiB，其余普通 API 请求上限 64 KiB。
+
 ### 通知订阅接口
 
 - `POST /notifications/web-push`：保存当前用户的 Web Push 订阅。
@@ -256,7 +263,7 @@ emits: {
 
 | 工作流 | 分支 | 独占文件范围 | 验收 |
 |---|---|---|---|
-| A. Agent 后端 | `feat/agent-backend` | `functions/handler.mjs`、`functions/agent-handler.mjs`、`functions/scan-handler.mjs`、`functions/auth-handler.mjs`、`functions/notification-handler.mjs`、`functions/schema.sql`、`dev/*agent*.test.mjs`、`dev/*scan*.test.mjs`、`dev/*auth*.test.mjs`、`dev/*notification*.test.mjs` | `/agent`、`/scan/now`、Cron `/scan`、验证码登录、通知订阅接口可测试；非法输入和 SSRF 用例通过 |
+| A. Agent 后端 | `feat/agent-backend` | `functions/handler.mjs`、`functions/agent-handler.mjs`、`functions/scan-handler.mjs`、`functions/auth-handler.mjs`、`functions/notification-handler.mjs`、`functions/state-handler.mjs`、`functions/schema.sql`、`dev/*agent*.test.mjs`、`dev/*scan*.test.mjs`、`dev/*auth*.test.mjs`、`dev/*notification*.test.mjs`、`dev/*state*.test.mjs` | `/agent`、`/scan/now`、Cron `/scan`、`/state`、验证码登录、通知订阅接口可测试；非法输入和 SSRF 用例通过 |
 | B. 状态与客户端 | `feat/agent-state-client` | `src/core/agent-types.ts`、`src/core/agent-store.ts`、`src/core/agent-store.test.ts`、`src/core/agent-client.ts`、`src/core/agent-client.test.ts`、`src/core/auth-client.ts`、`src/core/auth-client.test.ts` | 状态持久化、记忆/任务合并、API 错误映射测试通过 |
 | C. Agent UI | `feat/agent-ui` | `src/components/AgentPanel.vue`、`src/components/agent-panel-types.ts`、`src/components/agent-panel.css`（如需） | 对话、动态卡片、来源管理、记忆管理界面可运行 |
 | D. 通知 | `feat/agent-notifications` | `src/core/notifications.ts`、`src/core/notifications.test.ts`、`src/core/native-notifications.ts`、`android/app/src/main/**`、`public/sw.js`、`public/manifest.webmanifest` | Web 通知权限与发送可测试；Android 原生通知接口可调用 |
@@ -267,7 +274,7 @@ emits: {
 
 - 修改 `src/core/types.ts` 的既有学习分析契约；Agent 类型放入 `agent-types.ts`。
 - 修改其他工作流独占文件。
-- 直接提交、推送或发布。
+- 允许在各自分支创建原子 Conventional Commit；禁止推送或发布。
 - 修改 `.StudyLens.qoder.site`。
 
 ## 9. 接口集成顺序
