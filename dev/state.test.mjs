@@ -47,7 +47,7 @@ test('GET /state returns the exact AgentState document for the session owner', a
   const { handler, calls } = setup()
   const response = await handler(request('GET', undefined, { Authorization: bearer }))
   assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), { result: state })
+  assert.deepEqual(await response.json(), { state })
   assert.deepEqual(calls, [['get', 'owner-1']])
 })
 
@@ -55,7 +55,7 @@ test('GET /state returns null when the owner has no document', async () => {
   const { handler } = setup({ get: async () => null })
   const response = await handler(request('GET', undefined, { Authorization: bearer }))
   assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), { result: null })
+  assert.deepEqual(await response.json(), { state: null })
 })
 
 test('PUT /state stores only the supplied state under the session owner', async () => {

@@ -181,7 +181,7 @@ export function createStateRepository(db) {
 }
 
 export async function handleStateGet({ user, repository }) {
-  return { result: await repository.get(user.id) }
+  return { state: await repository.get(user.id) }
 }
 
 export async function handleStatePut(payload, { user, repository, now }) {
