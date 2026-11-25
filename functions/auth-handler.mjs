@@ -3,7 +3,10 @@ import { HttpError, isRecord } from './agent-handler.mjs'
 const CODE_TTL_MS = 10 * 60 * 1000
 const RESEND_COOLDOWN_MS = 60 * 1000
 const MAX_CODE_ATTEMPTS = 5
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000
+const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const REFRESH_COOKIE = 'studylens_refresh'
+const MAX_COOKIE_HEADER = 8192
 
 function databaseError(error) {
   if (error?.code === 'database_not_configured' || error?.code === 'database_credential_rejected') {
@@ -48,6 +51,13 @@ export function createAuthRepository(db) {
     if (error instanceof HttpError) throw error
     throw databaseError(error)
   })
+
+  async function revokeAllRefreshTokens(userId, now) {
+    rows(await db.from('auth_refresh_tokens')
+      .update({ revoked_at: iso(now) })
+      .eq('user_id', userId)
+      .select('id'))
+  }
 
   return {
     issueCode(input) {
@@ -165,11 +175,11 @@ export function createAuthRepository(db) {
     authenticate(input) {
       return run(async () => {
         const sessions = rows(await db.from('auth_sessions')
-          .select('user_id,expires_at')
+          .select('user_id,expires_at,revoked_at')
           .eq('token_hash', input.tokenHash)
           .limit(1))
         const session = sessions?.[0]
-        if (!session) return null
+        if (!session || session.revoked_at !== null) return null
         const expiresAt = new Date(session.expires_at)
         if (!Number.isFinite(expiresAt.getTime())) throw new HttpError('database_unavailable', 503)
         if (expiresAt.getTime() <= input.now.getTime()) return null
@@ -189,11 +199,85 @@ export function createAuthRepository(db) {
             user_id: input.userId,
             token_hash: input.tokenHash,
             expires_at: iso(input.expiresAt),
-            created_at: iso(input.createdAt)
+            created_at: iso(input.createdAt),
+            revoked_at: null
           })
           .select('id'))
         if (!inserted?.length) throw new HttpError('database_unavailable', 503)
         return inserted[0]
+      })
+    },
+
+    revokeSession(input) {
+      return run(async () => {
+        const revoked = rows(await db.from('auth_sessions')
+          .update({ revoked_at: iso(input.now) })
+          .eq('token_hash', input.tokenHash)
+          .select('id'))
+        return Boolean(revoked?.length)
+      })
+    },
+
+    createRefreshToken(input) {
+      return run(async () => {
+        const inserted = rows(await db.from('auth_refresh_tokens')
+          .insertIfAbsent({
+            id: input.refreshTokenId,
+            user_id: input.userId,
+            token_hash: input.tokenHash,
+            expires_at: iso(input.expiresAt),
+            created_at: iso(input.createdAt),
+            revoked_at: null
+          }, { onConflict: 'token_hash' })
+          .select('id'))
+        if (!inserted?.length) throw new HttpError('database_unavailable', 503)
+        return inserted[0]
+      })
+    },
+
+    rotateRefreshToken(input) {
+      return run(async () => {
+        const now = input.now instanceof Date ? input.now : new Date(input.now)
+        const found = rows(await db.from('auth_refresh_tokens')
+          .select('id,user_id,expires_at,revoked_at')
+          .eq('token_hash', input.tokenHash)
+          .limit(1))
+        const token = found?.[0]
+        if (!token) return { status: 'invalid', userId: null }
+        if (token.revoked_at !== null) {
+          await revokeAllRefreshTokens(token.user_id, now)
+          return { status: 'reused', userId: token.user_id }
+        }
+        const expiresAt = new Date(token.expires_at)
+        if (!Number.isFinite(expiresAt.getTime())) throw new HttpError('database_unavailable', 503)
+        if (expiresAt.getTime() <= now.getTime()) return { status: 'expired', userId: token.user_id }
+
+        const rotated = rows(await db.from('auth_refresh_tokens')
+          .update({ revoked_at: iso(now), expires_at: iso(now) })
+          .eq('id', token.id)
+          .eq('expires_at', token.expires_at)
+          .select('id'))
+        if (rotated?.length) return { status: 'valid', userId: token.user_id }
+
+        const latest = rows(await db.from('auth_refresh_tokens')
+          .select('user_id,revoked_at')
+          .eq('token_hash', input.tokenHash)
+          .limit(1))?.[0]
+        if (latest && latest.revoked_at != null) {
+          await revokeAllRefreshTokens(latest.user_id, now)
+          return { status: 'reused', userId: latest.user_id }
+        }
+        return { status: 'invalid', userId: null }
+      })
+    },
+
+    revokeRefreshToken(input) {
+      return run(async () => {
+        const revoked = rows(await db.from('auth_refresh_tokens')
+          .update({ revoked_at: iso(input.now) })
+          .eq('token_hash', input.tokenHash)
+          .select('id'))
+        return Boolean(revoked?.length)
       })
     }
   }
@@ -261,17 +345,90 @@ function currentDate(now) {
   return date
 }
 
+export function normalizeAppOrigin(value) {
+  try {
+    const url = new URL(value)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password
+      || url.search || url.hash || url.pathname !== '/') return null
+    return url.origin
+  } catch {
+    return null
+  }
+}
+
+export function requireAuthOrigin(request, appOrigin) {
+  const origin = request.headers.get('origin')
+  if (!origin || (origin !== new URL(request.url).origin && origin !== appOrigin)) {
+    throw new HttpError('origin_forbidden', 403)
+  }
+}
+
+function readRefreshToken(request) {
+  const header = request.headers.get('cookie') ?? ''
+  if (!header) return null
+  if (header.length > MAX_COOKIE_HEADER) throw new HttpError('invalid_credentials', 400)
+  const values = []
+  for (const part of header.split(';')) {
+    const trimmed = part.trim()
+    const at = trimmed.indexOf('=')
+    if (at < 1 || trimmed.slice(0, at).trim() !== REFRESH_COOKIE) continue
+    values.push(trimmed.slice(at + 1))
+  }
+  if (values.length === 0) return null
+  if (values.length > 1 || !/^[A-Za-z0-9_-]{43}$/.test(values[0])) {
+    throw new HttpError('invalid_credentials', 400)
+  }
+  return values[0]
+}
+
+function secureCookie(request, appOrigin) {
+  return new URL(request.url).protocol === 'https:' || appOrigin?.startsWith('https:')
+}
+
+export function refreshCookie(token, request, appOrigin, maxAgeSeconds = REFRESH_TTL_MS / 1000) {
+  return `${REFRESH_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secureCookie(request, appOrigin) ? '; Secure' : ''}`
+}
+
+export function clearRefreshCookie(request, appOrigin) {
+  return `${REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookie(request, appOrigin) ? '; Secure' : ''}`
+}
+
+async function issueTokenPair(repository, userId, timestamp, randomBytes, randomUUID) {
+  const accessToken = generateToken(randomBytes)
+  const accessExpiresAt = new Date(timestamp.getTime() + SESSION_TTL_MS)
+  await repository.createSession({
+    sessionId: randomUUID(),
+    userId,
+    tokenHash: await sha256Hex(accessToken),
+    expiresAt: accessExpiresAt,
+    createdAt: timestamp
+  })
+
+  const refreshToken = generateToken(randomBytes)
+  const refreshExpiresAt = new Date(timestamp.getTime() + REFRESH_TTL_MS)
+  await repository.createRefreshToken({
+    refreshTokenId: randomUUID(),
+    userId,
+    tokenHash: await sha256Hex(refreshToken),
+    expiresAt: refreshExpiresAt,
+    createdAt: timestamp
+  })
+  return { accessToken, refreshToken }
+}
+
 export async function handleAuth(action, payload, {
+  request,
+  appOrigin,
   repository,
   sendCode,
   now = Date.now,
   randomBytes = (size) => crypto.getRandomValues(new Uint8Array(size)),
   randomUUID = () => crypto.randomUUID()
 }) {
-  const input = validateAuthPayload(action, payload)
   const timestamp = currentDate(now)
 
   if (action === 'request-code') {
+    const input = validateAuthPayload(action, payload)
     if (typeof sendCode !== 'function') throw new HttpError('service_not_configured', 503)
     const code = generateCode(randomBytes)
     const issued = await repository.issueCode({
@@ -293,30 +450,68 @@ export async function handleAuth(action, payload, {
     } catch {
       throw new HttpError('code_delivery_failed', 503)
     }
-    return { result: { expiresIn: CODE_TTL_MS / 1000 } }
+    return { body: { result: { expiresIn: CODE_TTL_MS / 1000 } } }
   }
 
-  const status = await repository.consumeCode({
-    email: input.email,
-    codeHash: await sha256Hex(`${input.email}\n${input.code}`),
-    now: timestamp
-  })
-  if (status === 'locked') throw new HttpError('too_many_attempts', 429, { 'Retry-After': String(CODE_TTL_MS / 1000) })
-  if (status !== 'valid') throw new HttpError('invalid_code', 400)
+  if (action === 'verify') {
+    const input = validateAuthPayload(action, payload)
+    const status = await repository.consumeCode({
+      email: input.email,
+      codeHash: await sha256Hex(`${input.email}\n${input.code}`),
+      now: timestamp
+    })
+    if (status === 'locked') throw new HttpError('too_many_attempts', 429, { 'Retry-After': String(CODE_TTL_MS / 1000) })
+    if (status !== 'valid') throw new HttpError('invalid_code', 400)
 
-  const user = await repository.findOrCreateUser({
-    email: input.email,
-    userId: randomUUID(),
-    now: timestamp
-  })
-  const token = generateToken(randomBytes)
-  const expiresAt = new Date(timestamp.getTime() + SESSION_TTL_MS)
-  await repository.createSession({
-    sessionId: randomUUID(),
-    userId: user.id,
-    tokenHash: await sha256Hex(token),
-    expiresAt,
-    createdAt: timestamp
-  })
-  return { result: { token } }
+    const user = await repository.findOrCreateUser({
+      email: input.email,
+      userId: randomUUID(),
+      now: timestamp
+    })
+    const { accessToken, refreshToken } = await issueTokenPair(repository, user.id, timestamp, randomBytes, randomUUID)
+    return {
+      body: { result: { token: accessToken } },
+      headers: { 'Set-Cookie': refreshCookie(refreshToken, request, appOrigin) }
+    }
+  }
+
+  if (action === 'refresh') {
+    requireAuthOrigin(request, appOrigin)
+    const refreshToken = readRefreshToken(request)
+    if (!refreshToken) throw new HttpError('unauthorized', 401, { 'Set-Cookie': clearRefreshCookie(request, appOrigin) })
+    const rotated = await repository.rotateRefreshToken({ tokenHash: await sha256Hex(refreshToken), now: timestamp })
+    if (rotated.status !== 'valid') {
+      throw new HttpError('unauthorized', 401, { 'Set-Cookie': clearRefreshCookie(request, appOrigin) })
+    }
+    const tokens = await issueTokenPair(repository, rotated.userId, timestamp, randomBytes, randomUUID)
+    return {
+      body: { result: { token: tokens.accessToken } },
+      headers: { 'Set-Cookie': refreshCookie(tokens.refreshToken, request, appOrigin) }
+    }
+  }
+
+  if (action === 'logout') {
+    requireAuthOrigin(request, appOrigin)
+    let refreshToken
+    try {
+      refreshToken = readRefreshToken(request)
+    } catch (error) {
+      if (error instanceof HttpError && error.code === 'invalid_credentials') {
+        return {
+          body: { result: { ok: true } },
+          headers: { 'Set-Cookie': clearRefreshCookie(request, appOrigin) }
+        }
+      }
+      throw error
+    }
+    if (refreshToken) await repository.revokeRefreshToken({ tokenHash: await sha256Hex(refreshToken), now: timestamp })
+    const bearer = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')
+    if (bearer) await repository.revokeSession({ tokenHash: await sha256Hex(bearer[1]), now: timestamp })
+    return {
+      body: { result: { ok: true } },
+      headers: { 'Set-Cookie': clearRefreshCookie(request, appOrigin) }
+    }
+  }
+
+  throw new HttpError('not_found', 404)
 }

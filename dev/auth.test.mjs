@@ -66,6 +66,7 @@ class FakeQuery {
         users: ['email'],
         auth_codes: ['email'],
         auth_sessions: ['token_hash'],
+        auth_refresh_tokens: ['token_hash'],
         notification_subscriptions: ['owner_id', 'channel', 'device_key']
       }[this.table] ?? []
       if (this.mode === 'insert' && uniqueColumns.length > 0
@@ -94,7 +95,7 @@ class FakeQuery {
 
 class FakeDb {
   constructor() {
-    this.tables = { users: [], auth_codes: [], auth_sessions: [] }
+    this.tables = { users: [], auth_codes: [], auth_sessions: [], auth_refresh_tokens: [] }
     this.calls = []
     this.error = null
   }
@@ -104,11 +105,11 @@ class FakeDb {
   }
 }
 
-function request(path, body) {
-  return new Request(`http://localhost/functions/v1/app${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+function request(path, body, options = {}) {
+  return new Request(options.url ?? `http://localhost/functions/v1/app${path}`, {
+    method: options.method ?? 'POST',
+    headers: options.headers ?? { 'Content-Type': 'application/json' },
+    body: options.body === undefined ? JSON.stringify(body) : options.body
   })
 }
 
@@ -116,9 +117,10 @@ function setup(options = {}) {
   const db = options.db ?? new FakeDb()
   let clock = options.now ?? Date.parse('2026-11-25T08:00:00Z')
   let uuid = 0
+  let tokenSequence = 0
   const sent = []
   const repository = createAuthRepository(db)
-  const handler = createHandler({}, {
+  const handler = createHandler({ APP_ORIGIN: 'http://localhost', ...options.env }, {
     authRepository: repository,
     sendCode: options.sendCode ?? (async (message) => sent.push(message)),
     now: () => clock,
@@ -128,7 +130,7 @@ function setup(options = {}) {
         new DataView(bytes.buffer).setUint32(0, 123456)
         return bytes
       }
-      return new Uint8Array(32).fill(7)
+      return new Uint8Array(32).fill(7 + tokenSequence++)
     },
     randomUUID: () => `00000000-0000-4000-8000-${String(++uuid).padStart(12, '0')}`
   })
@@ -192,8 +194,21 @@ test('POST /auth/verify creates a user and stores only a session token hash', as
   assert.equal(db.tables.users.length, 1)
   assert.equal(db.tables.auth_sessions.length, 1)
   assert.equal(db.tables.auth_sessions[0].user_id, db.tables.users[0].id)
+  assert.equal(Date.parse(db.tables.auth_sessions[0].expires_at) - Date.parse('2026-11-25T08:00:00Z'), 24 * 60 * 60 * 1000)
   assert.match(db.tables.auth_sessions[0].token_hash, /^[0-9a-f]{64}$/)
   assert.equal(db.tables.auth_sessions[0].token_hash.includes(body.result.token), false)
+  assert.equal(db.tables.auth_refresh_tokens.length, 1)
+  assert.equal(db.tables.auth_refresh_tokens[0].user_id, db.tables.users[0].id)
+  assert.equal(Date.parse(db.tables.auth_refresh_tokens[0].expires_at) - Date.parse('2026-11-25T08:00:00Z'), 30 * 24 * 60 * 60 * 1000)
+  assert.match(db.tables.auth_refresh_tokens[0].token_hash, /^[0-9a-f]{64}$/)
+  const setCookie = response.headers.get('set-cookie')
+  assert.match(setCookie, /^studylens_refresh=/)
+  assert.match(setCookie, /HttpOnly/)
+  assert.match(setCookie, /Path=\//)
+  assert.match(setCookie, /SameSite=Lax/)
+  assert.equal(setCookie.includes('Secure'), false)
+  const refreshToken = setCookie.split(';')[0].slice('studylens_refresh='.length)
+  assert.equal(db.tables.auth_refresh_tokens[0].token_hash.includes(refreshToken), false)
   assert.notEqual(db.tables.auth_codes[0].consumed_at, null)
 
   const replay = await handler(request('/auth/verify', { email: 'user@example.com', code: '123456' }))
@@ -213,8 +228,8 @@ test('auth repository resolves only valid unexpired session hashes', async () =>
   assert.equal(authenticated.id, '00000000-0000-4000-8000-000000000002')
   assert.equal(authenticated.email, 'user@example.com')
   assert.equal(await repository.authenticate({ tokenHash: '0'.repeat(64), now: new Date('2026-11-25T08:00:00Z') }), null)
-  advance(31 * 24 * 60 * 60 * 1000)
-  assert.equal(await repository.authenticate({ tokenHash, now: new Date('2026-12-26T08:00:00Z') }), null)
+  advance(25 * 60 * 60 * 1000)
+  assert.equal(await repository.authenticate({ tokenHash, now: new Date('2026-11-26T09:00:00Z') }), null)
 })
 
 test('POST /auth/verify rejects expired codes', async () => {
@@ -300,6 +315,182 @@ test('auth routes map database configuration failures without provider details',
   const unconfiguredResponse = await unconfigured(request('/auth/request-code', { email: 'user@example.com' }))
   assert.equal(unconfiguredResponse.status, 503)
   assert.deepEqual(await unconfiguredResponse.json(), { error: 'database_not_configured' })
+})
+
+async function login(handler, { email = 'user@example.com', url = 'http://localhost/functions/v1/app' } = {}) {
+  await handler(request('/auth/request-code', { email }, { url: `${url}/auth/request-code` }))
+  const verified = await handler(request('/auth/verify', { email, code: '123456' }, { url: `${url}/auth/verify` }))
+  assert.equal(verified.status, 200)
+  const token = (await verified.json()).result.token
+  const setCookie = verified.headers.get('set-cookie')
+  return { token, cookie: setCookie.split(';')[0], setCookie }
+}
+
+function refreshRequest(cookie, { origin = 'http://localhost', url = 'http://localhost/functions/v1/app/auth/refresh' } = {}) {
+  return request('/auth/refresh', undefined, {
+    url,
+    body: '',
+    headers: { Cookie: cookie, ...(origin ? { Origin: origin } : {}) }
+  })
+}
+
+test('POST /auth/refresh rotates the refresh token and issues a 24-hour access token', async () => {
+  const { db, handler, repository } = setup()
+  const loggedIn = await login(handler)
+  const oldRefreshToken = loggedIn.cookie.slice('studylens_refresh='.length)
+  const oldRefreshHash = db.tables.auth_refresh_tokens[0].token_hash
+
+  const response = await handler(refreshRequest(loggedIn.cookie))
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.notEqual(body.result.token, loggedIn.token)
+  assert.equal(db.tables.auth_sessions.length, 2)
+  assert.equal(Date.parse(db.tables.auth_sessions[1].expires_at) - Date.parse('2026-11-25T08:00:00Z'), 24 * 60 * 60 * 1000)
+  assert.equal(db.tables.auth_refresh_tokens.length, 2)
+  assert.equal(db.tables.auth_refresh_tokens[0].token_hash, oldRefreshHash)
+  assert.notEqual(db.tables.auth_refresh_tokens[0].revoked_at, null)
+  assert.equal(db.tables.auth_refresh_tokens[1].revoked_at, null)
+  const newCookie = response.headers.get('set-cookie')
+  const newRefreshToken = newCookie.split(';')[0].slice('studylens_refresh='.length)
+  assert.notEqual(newRefreshToken, oldRefreshToken)
+  assert.equal(db.tables.auth_refresh_tokens[1].token_hash.includes(newRefreshToken), false)
+
+  const oldAccessHash = db.tables.auth_sessions[0].token_hash
+  assert.notEqual(await repository.authenticate({ tokenHash: oldAccessHash, now: new Date('2026-11-25T08:00:00Z') }), null)
+})
+
+test('concurrent refresh requests allow only one rotation', async () => {
+  const { db, handler } = setup()
+  const loggedIn = await login(handler)
+  const responses = await Promise.all([
+    handler(refreshRequest(loggedIn.cookie)),
+    handler(refreshRequest(loggedIn.cookie))
+  ])
+  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 401])
+  assert.notEqual(db.tables.auth_refresh_tokens[0].revoked_at, null)
+})
+
+test('POST /auth/refresh rejects expired refresh tokens', async () => {
+  const { db, handler } = setup()
+  const loggedIn = await login(handler)
+  db.tables.auth_refresh_tokens[0].expires_at = '2026-11-24T08:00:00.000Z'
+  const response = await handler(refreshRequest(loggedIn.cookie))
+  assert.equal(response.status, 401)
+  assert.deepEqual(await response.json(), { error: 'unauthorized' })
+  assert.match(response.headers.get('set-cookie'), /Max-Age=0/)
+})
+
+test('reusing a revoked refresh token revokes all refresh tokens for that user', async () => {
+  const { db, handler } = setup()
+  const loggedIn = await login(handler)
+  const rotated = await handler(refreshRequest(loggedIn.cookie))
+  assert.equal(rotated.status, 200)
+  assert.equal(db.tables.auth_refresh_tokens.length, 2)
+
+  const replay = await handler(refreshRequest(loggedIn.cookie))
+  assert.equal(replay.status, 401)
+  assert.deepEqual(await replay.json(), { error: 'unauthorized' })
+  assert.equal(db.tables.auth_refresh_tokens.every((row) => row.revoked_at !== null), true)
+  assert.match(replay.headers.get('set-cookie'), /Max-Age=0/)
+})
+
+test('POST /auth/logout revokes the refresh token and current Bearer session', async () => {
+  const { db, handler, repository } = setup()
+  const loggedIn = await login(handler)
+  const response = await handler(request('/auth/logout', undefined, {
+    body: '',
+    headers: {
+      Cookie: loggedIn.cookie,
+      Origin: 'http://localhost',
+      Authorization: `Bearer ${loggedIn.token}`
+    }
+  }))
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { result: { ok: true } })
+  assert.match(response.headers.get('set-cookie'), /Max-Age=0/)
+  assert.notEqual(db.tables.auth_refresh_tokens[0].revoked_at, null)
+  assert.notEqual(db.tables.auth_sessions[0].revoked_at, null)
+  assert.equal(await repository.authenticate({ tokenHash: db.tables.auth_sessions[0].token_hash, now: new Date('2026-11-25T08:00:00Z') }), null)
+})
+
+test('refresh cookie uses Secure for HTTPS and remains HttpOnly on local HTTP', async () => {
+  const https = setup({ env: { APP_ORIGIN: 'https://site.example' } })
+  const httpsLogin = await login(https.handler, { url: 'https://site.example/functions/v1/app' })
+  assert.match(httpsLogin.setCookie, /Secure/)
+
+  const local = setup()
+  const localLogin = await login(local.handler)
+  assert.equal(localLogin.setCookie.includes('Secure'), false)
+  assert.match(localLogin.setCookie, /HttpOnly/)
+  assert.match(localLogin.setCookie, /SameSite=Lax/)
+})
+
+test('refresh and logout reject missing, cross-origin and non-same-origin Origin headers', async () => {
+  const { handler } = setup()
+  const loggedIn = await login(handler)
+  for (const origin of [null, 'https://evil.example', 'http://localhost:5173']) {
+    const response = await handler(refreshRequest(loggedIn.cookie, { origin }))
+    assert.equal(response.status, 403)
+    assert.equal(response.headers.get('access-control-allow-origin'), origin === 'http://localhost:5173' ? origin : null)
+  }
+
+  const logoutCrossOrigin = await handler(request('/auth/logout', undefined, {
+    body: '',
+    headers: { Cookie: loggedIn.cookie, Origin: 'https://evil.example' }
+  }))
+  assert.equal(logoutCrossOrigin.status, 403)
+  const logoutMissingOrigin = await handler(request('/auth/logout', undefined, {
+    body: '',
+    headers: { Cookie: loggedIn.cookie }
+  }))
+  assert.equal(logoutMissingOrigin.status, 403)
+
+  const localFrontend = setup({ env: { APP_ORIGIN: 'http://localhost:5173' } })
+  const localLogin = await login(localFrontend.handler)
+  const allowed = await localFrontend.handler(refreshRequest(localLogin.cookie, { origin: 'http://localhost:5173' }))
+  assert.equal(allowed.status, 200)
+})
+
+test('CORS echoes approved origins with credentials and never uses wildcard for credentialed requests', async () => {
+  const handler = createHandler({ APP_ORIGIN: 'https://site.example' })
+  for (const origin of ['https://site.example', 'http://localhost:5173']) {
+    const response = await handler(new Request('http://localhost/functions/v1/app/auth/refresh', {
+      method: 'OPTIONS',
+      headers: { Origin: origin }
+    }))
+    assert.equal(response.status, 204)
+    assert.equal(response.headers.get('access-control-allow-origin'), origin)
+    assert.equal(response.headers.get('access-control-allow-credentials'), 'true')
+  }
+  const rejected = await handler(new Request('http://localhost/functions/v1/app/auth/refresh', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://evil.example' }
+  }))
+  assert.equal(rejected.status, 403)
+  assert.equal(rejected.headers.get('access-control-allow-origin'), null)
+
+  const credentialed = await handler(new Request('http://localhost/functions/v1/app/health', {
+    headers: { Authorization: `Bearer ${'A'.repeat(43)}` }
+  }))
+  assert.equal(credentialed.headers.get('access-control-allow-origin'), null)
+})
+
+test('refresh rejects duplicate or malformed refresh cookies', async () => {
+  const { handler } = setup()
+  const loggedIn = await login(handler)
+  const duplicate = await handler(refreshRequest(`${loggedIn.cookie}; ${loggedIn.cookie}`))
+  assert.equal(duplicate.status, 400)
+  assert.deepEqual(await duplicate.json(), { error: 'invalid_credentials' })
+  const malformed = await handler(refreshRequest('studylens_refresh=invalid'))
+  assert.equal(malformed.status, 400)
+  assert.deepEqual(await malformed.json(), { error: 'invalid_credentials' })
+
+  const logout = await handler(request('/auth/logout', undefined, {
+    body: '',
+    headers: { Cookie: 'studylens_refresh=invalid', Origin: 'http://localhost' }
+  }))
+  assert.equal(logout.status, 200)
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/)
 })
 
 test('all protected routes reject a well-formed but invalid Bearer session', async () => {
