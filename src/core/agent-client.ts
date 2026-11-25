@@ -1,13 +1,16 @@
 import { z } from 'zod'
+import { agentStateSchema } from './agent-store'
 import type {
   AgentContext,
   AgentReply,
+  AgentState,
   ScanResponse,
   WebPushSubscriptionInput
 } from './agent-types'
 
 const API_BASE_PATH = '/functions/v1/app'
-const MAX_REQUEST_BYTES = 64 * 1024
+const DEFAULT_MAX_REQUEST_BYTES = 64 * 1024
+const MAX_REMOTE_STATE_BYTES = 512 * 1024
 const DEFAULT_TIMEOUT_MS = 30_000
 const MAX_CONTENT_LENGTH = 12_000
 
@@ -59,6 +62,7 @@ export interface AgentApiConfig {
   fetch?: typeof fetch
   getToken?: () => string | null
   timeoutMs?: number
+  maxRequestBytes?: number
 }
 
 export interface AgentChatInput {
@@ -106,7 +110,7 @@ const webPushSubscriptionSchema = z.object({
   })
 })
 const androidTokenSchema = z.string().trim().min(1).max(4_096)
-const notificationResponseSchema = z.object({
+const optionalResultResponseSchema = z.object({
   result: z.unknown().optional()
 }).optional()
 
@@ -150,6 +154,9 @@ const scanResponseSchema = z.object({
     hash: z.string().max(500)
   })).max(5)
 })
+const remoteStateResponseSchema = z.object({
+  state: agentStateSchema.nullable()
+}).optional()
 
 const knownErrorCodes = new Set<AgentApiErrorCode>([
   'invalid_input',
@@ -191,7 +198,7 @@ function errorCodeFromPayload(payload: unknown): AgentApiErrorCode | undefined {
 }
 
 async function requestApiJson<T>(
-  method: 'POST' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body: unknown,
   schema: z.ZodType<T>,
@@ -207,7 +214,10 @@ async function requestApiJson<T>(
     }
   }
 
-  if (serialized !== undefined && new TextEncoder().encode(serialized).byteLength > MAX_REQUEST_BYTES) {
+  const maxRequestBytes = config.maxRequestBytes && config.maxRequestBytes > 0
+    ? config.maxRequestBytes
+    : DEFAULT_MAX_REQUEST_BYTES
+  if (serialized !== undefined && new TextEncoder().encode(serialized).byteLength > maxRequestBytes) {
     throw new AgentApiError('payload_too_large')
   }
 
@@ -280,6 +290,23 @@ export function deleteApiJson<T>(
   return requestApiJson('DELETE', path, body, schema, config)
 }
 
+export function getApiJson<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  config: AgentApiConfig = {}
+): Promise<T> {
+  return requestApiJson('GET', path, undefined, schema, config)
+}
+
+export function putApiJson<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  config: AgentApiConfig = {}
+): Promise<T> {
+  return requestApiJson('PUT', path, body, schema, config)
+}
+
 export class AgentClient {
   private readonly config: AgentApiConfig
   private readonly authConfig: AgentApiConfig
@@ -289,7 +316,8 @@ export class AgentClient {
     this.authConfig = {
       baseUrl: config.baseUrl,
       fetch: config.fetch,
-      timeoutMs: config.timeoutMs
+      timeoutMs: config.timeoutMs,
+      maxRequestBytes: config.maxRequestBytes
     }
   }
 
@@ -305,6 +333,26 @@ export class AgentClient {
     return postApiJson('/scan/now', undefined, scanResponseSchema, this.config)
   }
 
+  async getRemoteState(): Promise<AgentState | null> {
+    const response = await getApiJson('/state', remoteStateResponseSchema, this.config)
+    return response?.state ?? null
+  }
+
+  async saveRemoteState(state: AgentState): Promise<void> {
+    const parsed = agentStateSchema.safeParse(state)
+    if (!parsed.success) throw new AgentApiError('invalid_input')
+
+    const configuredMax = this.config.maxRequestBytes && this.config.maxRequestBytes > 0
+      ? this.config.maxRequestBytes
+      : MAX_REMOTE_STATE_BYTES
+    await putApiJson(
+      '/state',
+      { state: parsed.data },
+      optionalResultResponseSchema,
+      { ...this.config, maxRequestBytes: Math.min(configuredMax, MAX_REMOTE_STATE_BYTES) }
+    )
+  }
+
   async registerWebPushSubscription(subscription: WebPushSubscriptionInput): Promise<void> {
     const parsed = webPushSubscriptionSchema.safeParse(subscription)
     if (!parsed.success) throw new AgentApiError('invalid_input')
@@ -312,7 +360,7 @@ export class AgentClient {
     await postApiJson(
       '/notifications/web-push',
       { subscription: parsed.data },
-      notificationResponseSchema,
+      optionalResultResponseSchema,
       this.config
     )
   }
@@ -324,7 +372,7 @@ export class AgentClient {
     await deleteApiJson(
       '/notifications/web-push',
       { endpoint: parsed.data },
-      notificationResponseSchema,
+      optionalResultResponseSchema,
       this.config
     )
   }
@@ -336,7 +384,7 @@ export class AgentClient {
     await postApiJson(
       '/notifications/android',
       { token: parsed.data },
-      notificationResponseSchema,
+      optionalResultResponseSchema,
       this.config
     )
   }
@@ -348,7 +396,7 @@ export class AgentClient {
     await deleteApiJson(
       '/notifications/android',
       { token: parsed.data },
-      notificationResponseSchema,
+      optionalResultResponseSchema,
       this.config
     )
   }

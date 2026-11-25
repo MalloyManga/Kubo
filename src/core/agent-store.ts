@@ -14,7 +14,7 @@ export const AGENT_STORAGE_KEY = 'studylens.agent.v1'
 
 type AgentStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-const agentStateSchema = z.object({
+export const agentStateSchema = z.object({
   messages: z.array(z.object({
     id: z.string().min(1),
     role: z.enum(['user', 'agent']),

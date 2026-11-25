@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AgentApiError, AgentClient } from './agent-client'
+import { createDefaultAgentState } from './agent-store'
+import type { AgentState } from './agent-types'
 
 const reply = {
   reply: 'Here are the next steps.',
@@ -16,6 +18,28 @@ const chatInput = {
   tasks: [{ title: 'Build the prototype', dueAt: null }]
 }
 
+const remoteState: AgentState = {
+  ...createDefaultAgentState(),
+  messages: [{
+    id: 'message-1',
+    role: 'user',
+    content: 'Remember my competition goal.',
+    createdAt: '2026-11-25T12:00:00.000Z'
+  }],
+  emailNotificationsEnabled: true
+}
+
+function stateWithMessageContent(length: number): AgentState {
+  return {
+    ...createDefaultAgentState(),
+    messages: [{
+      id: 'message-large',
+      role: 'agent',
+      content: 'x'.repeat(length),
+      createdAt: '2026-11-25T12:00:00.000Z'
+    }]
+  }
+}
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return {
@@ -86,6 +110,87 @@ describe('AgentClient', () => {
     expect(options).not.toHaveProperty('body')
     expect(options.headers).not.toHaveProperty('Content-Type')
     expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
+  })
+
+  it('reads validated remote state with GET /state', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ state: remoteState }))
+    const client = new AgentClient({
+      baseUrl: 'https://example.test',
+      fetch: fetchMock,
+      getToken: () => 'session-token'
+    })
+
+    await expect(client.getRemoteState()).resolves.toEqual(remoteState)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/functions/v1/app/state',
+      expect.objectContaining({ method: 'GET' })
+    )
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(options).not.toHaveProperty('body')
+    expect(options.headers).not.toHaveProperty('Content-Type')
+    expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
+  })
+
+  it('returns null for absent remote state and accepts an empty state object', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ state: null }))
+      .mockResolvedValueOnce(jsonResponse({ state: createDefaultAgentState() }))
+      .mockResolvedValueOnce(emptyResponse())
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.getRemoteState()).resolves.toBeNull()
+    await expect(client.getRemoteState()).resolves.toEqual(createDefaultAgentState())
+    await expect(client.getRemoteState()).resolves.toBeNull()
+  })
+
+  it('rejects malformed remote state', async () => {
+    const client = new AgentClient({
+      fetch: vi.fn().mockResolvedValue(jsonResponse({
+        state: { ...createDefaultAgentState(), tasks: null }
+      }))
+    })
+
+    await expect(client.getRemoteState()).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  it('saves validated state with PUT /state and accepts an empty response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(emptyResponse())
+    const client = new AgentClient({
+      baseUrl: 'https://example.test',
+      fetch: fetchMock,
+      getToken: () => 'session-token'
+    })
+
+    await expect(client.saveRemoteState(remoteState)).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/functions/v1/app/state',
+      expect.objectContaining({ method: 'PUT' })
+    )
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(options.body as string)).toEqual({ state: remoteState })
+    expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
+  })
+
+  it('rejects invalid local state before saving', async () => {
+    const fetchMock = vi.fn()
+    const client = new AgentClient({ fetch: fetchMock })
+    const invalid = { ...createDefaultAgentState(), goals: null } as unknown as AgentState
+
+    await expect(client.saveRemoteState(invalid)).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('allows state saves above 64 KiB but rejects bodies above 512 KiB', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(emptyResponse())
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.saveRemoteState(stateWithMessageContent(70 * 1024))).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledOnce()
+
+    await expect(client.saveRemoteState(stateWithMessageContent(512 * 1024))).rejects.toMatchObject({
+      code: 'payload_too_large'
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
   })
 
   it('registers and removes Web Push and Android subscriptions', async () => {
@@ -182,6 +287,11 @@ describe('AgentClient', () => {
     }
     await expect(client.sendMessage(oversized)).rejects.toMatchObject({ code: 'payload_too_large' })
     expect(fetchMock).not.toHaveBeenCalled()
+
+    const limitedFetch = vi.fn()
+    const limitedClient = new AgentClient({ fetch: limitedFetch, maxRequestBytes: 128 })
+    await expect(limitedClient.sendMessage(chatInput)).rejects.toMatchObject({ code: 'payload_too_large' })
+    expect(limitedFetch).not.toHaveBeenCalled()
   })
 
   it.each([
