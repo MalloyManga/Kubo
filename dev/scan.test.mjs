@@ -480,22 +480,70 @@ test('Cron POST /scan selects due sources on the server and records owner-scoped
   assert.equal(calls.some((call) => call[0] === 'updateSourceResult' && call[1].ownerId === 'owner-1'), true)
 })
 
-test('scan repository selects only sources past the Cron check interval', async () => {
+test('scan repository selects only state sources past the Cron check interval', async () => {
   const now = new Date('2026-11-25T08:00:00Z')
+  const makeState = (sources) => ({
+    messages: [], memories: [], goals: [], tasks: [], sources, notifications: [], emailNotificationsEnabled: false
+  })
+  const makeSource = (id, lastCheckedAt) => ({
+    id,
+    url: `https://example.com/${id}`,
+    title: id,
+    keywords: [],
+    enabled: true,
+    lastCheckedAt,
+    contentHash: null
+  })
   const rows = [
-    { id: 'new', owner_id: 'owner-1', enabled: true, last_checked_at: '2026-11-25T07:30:00Z' },
-    { id: 'due', owner_id: 'owner-1', enabled: true, last_checked_at: '2026-11-25T06:00:00Z' },
-    { id: 'first', owner_id: 'owner-2', enabled: true, last_checked_at: null }
+    { owner_id: 'owner-1', state: makeState([makeSource('new', '2026-11-25T07:30:00Z'), makeSource('due', '2026-11-25T06:00:00Z')]) },
+    { owner_id: 'owner-2', state: makeState([makeSource('first', null)]) }
   ]
   class Query {
     select() { return this }
-    eq() { return this }
     limit() { return this }
     then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject) }
   }
   const repository = createScanRepository({ from: () => new Query() })
   const due = await repository.listDueSourcesForCron(now, 100)
   assert.deepEqual(due.map((row) => row.id), ['due', 'first'])
+})
+
+test('scan repository reads and updates the owner agent_state document', async () => {
+  const stored = {
+    messages: [],
+    memories: [{ id: 'memory-1', content: '用户是学生', source: 'user', confirmed: true, createdAt: '2026-11-25T08:00:00Z' }],
+    goals: [{ id: 'goal-1', title: '准备比赛', status: 'active', createdAt: '2026-11-25T08:00:00Z' }],
+    tasks: [],
+    sources: [{
+      id: 'source-1', url: 'https://example.com', title: '页面', keywords: ['AI'], enabled: true,
+      lastCheckedAt: null, contentHash: null
+    }],
+    notifications: [],
+    emailNotificationsEnabled: false
+  }
+  const puts = []
+  const stateRepository = {
+    async get(ownerId) {
+      assert.equal(ownerId, 'owner-1')
+      return structuredClone(stored)
+    },
+    async put(ownerId, state, now) {
+      puts.push({ ownerId, state: structuredClone(state), now })
+      return now.toISOString()
+    }
+  }
+  const repository = createScanRepository({}, stateRepository)
+  const sources = await repository.listUserSources('owner-1')
+  assert.equal(sources[0].previousHash, null)
+  assert.deepEqual(await repository.getLearningContext('owner-1'), { goals: ['准备比赛'], memories: ['用户是学生'] })
+  await repository.updateSourceResult({ ownerId: 'owner-1', sourceId: 'source-1', title: '新页面', hash: 'a'.repeat(64), now: new Date('2026-11-25T09:00:00Z') })
+  await repository.saveAgentReply('owner-1', {
+    reply: '更新', memories: [], tasks: [{ title: '检查材料', dueAt: null }], notification: { title: '更新', body: '请查看' }
+  }, sources, new Date('2026-11-25T09:00:00Z'))
+  assert.equal(puts.length, 2)
+  assert.equal(puts[0].state.sources[0].contentHash, 'a'.repeat(64))
+  assert.equal(puts[1].state.tasks[0].title, '检查材料')
+  assert.equal(puts[1].state.notifications[0].body, '请查看')
 })
 
 test('scan repository always filters user source reads by owner_id', async () => {
@@ -513,6 +561,6 @@ test('scan repository always filters user source reads by owner_id', async () =>
   }
   const repository = createScanRepository({ from: (table) => new Query(table) })
   await repository.listUserSources('owner-1')
-  assert.equal(queries[0].table, 'agent_sources')
-  assert.deepEqual(queries[0].filters, [['owner_id', 'owner-1'], ['enabled', true]])
+  assert.equal(queries[0].table, 'agent_state')
+  assert.deepEqual(queries[0].filters, [['owner_id', 'owner-1']])
 })
