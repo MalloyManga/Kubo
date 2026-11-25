@@ -541,7 +541,7 @@ function closeResult() {
 <style scoped>
 .app-shell {
   min-height: 100vh;
-  padding: 0 24px 40px;
+  padding: 0 calc(24px * var(--site-space, 1)) calc(40px * var(--site-space, 1));
   background: var(--bg);
   color: var(--text);
 }
@@ -576,7 +576,7 @@ function closeResult() {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 17px;
+  font-size: calc(17px * var(--site-type, 1));
   font-weight: 750;
   letter-spacing: -0.02em;
   text-align: left;
@@ -641,11 +641,11 @@ function closeResult() {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  border-radius: 8px;
+  border-radius: var(--site-radius, 12px);
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  transition: border-color calc(180ms * var(--site-motion, 1)) ease, background calc(180ms * var(--site-motion, 1)) ease, color calc(180ms * var(--site-motion, 1)) ease;
 }
 
 .primary-button,
