@@ -29,8 +29,20 @@
   "database": {
     "status": "ready",
     "stale": false,
-    "tables": 0,
-    "schemaRef": "sr_HTV_ecPOuzAvO6SJL2evy4J-lP81CQvhUC7e-5fYiVA9fA-aYievTFxPLqb9bw9ecj6xZEHORwAX4TtnU1TQkgy47sefeO3iBXEDfzdV3hZcdh2dg0lLs2LzEWkLFnecbHczzxaIS33Cpkbm8LICKQ0oBNWMm7W2deE3WEpLzx6ank_tiT_6r6mPpouRv6ztGqdkVIKNesGYq3DrQTB5WvYDBQ0KxRpr7M_lYg3xJh5wpjHrU8p7vNDk3dz-6wtiMuAzCq8-NcsB509VC41WUKnJyDY1FJIJCj-H9kMKKuv_FwKRXicdnb9H4uLKsA"
+    "tables": 7,
+    "schemaRef": "sr_gc93Lz3AdaF-1RBDlLrRL_KQe5YsjubzOaykXC-_lvweL-137XtZBABuBVxdHwJiyz8Ktc9wWMFjfnZJ0qhMg3j0Zg0NuxNPaNOvlK-T2OKgcsKaT0CooVqqZfIm94svlKe0OkBR5Y14HiMWcLUM-aDH-8F7P8eATnufdiwFeWOg4UUDT_XBG65SU8gaHS6791jCWaxKv6IYY0aNfqNykbZdlnABKh_urItUlQT86qMnB_ah2bb563drFN4QqJUDrewuo9aTfCIhTIPLXGqLoUZhGf4oM4kgw5Brf_YHfJr5IA32GP-QXYABOYiQOQ",
+    "migrationId": "01a21325-d4ea-792c-abbe-351fa4995bda",
+    "migrationOperationId": "01a21326-4343-785c-8de9-f2288dab9b59",
+    "migrationState": "succeeded",
+    "tablesList": [
+      "users",
+      "auth_codes",
+      "auth_sessions",
+      "auth_refresh_tokens",
+      "agent_state",
+      "notification_subscriptions",
+      "scan_runs"
+    ]
   },
   "functions": [],
   "configuredSecrets": [],
@@ -51,6 +63,7 @@
   ],
   "notes": [
     "Static-only bootstrap draft; no product Function or frontend has been prepared or published.",
+    "Database schema applied successfully on 2026-11-25; seven private function_backend tables are ready.",
     "QODER_DATABASE is platform-injected for function_backend and must not be added to application secretNames.",
     "VAPID_PUBLIC_KEY, VAPID_SUBJECT, and EMAIL_FROM are listed here for centralized configuration; only private credentials require strict Secret handling.",
     "Keep the existing StudyLens Site and its descriptor unchanged."

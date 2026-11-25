@@ -43,6 +43,7 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 - Web/Windows 通知：Notification API + Web Push + Service Worker；配置 VAPID。
 - Android 通知：FCM 原生通知（Vivo 等有 Google Play 服务设备），华为 Push Kit 作为后续兼容分支。
 - 邮件：默认关闭，用户可主动开启；验证码邮件复用同一邮件服务商。
+- 登录：邮箱验证码；访问 Token 24 小时，HttpOnly 刷新 Cookie 30 天；支持自动续期、轮换、重放检测和注销。
 
 ## 5. 共享数据契约
 
@@ -195,6 +196,14 @@ Authorization: Bearer <SCAN_CRON_SECRET>
   ]
 }
 ```
+
+### 认证与持久登录接口
+
+- `POST /auth/request-code`：请求邮箱验证码。
+- `POST /auth/verify`：验证码登录，返回 24 小时访问 Token，并设置 30 天 HttpOnly 刷新 Cookie。
+- `POST /auth/refresh`：使用刷新 Cookie 轮换会话并返回新访问 Token。
+- `POST /auth/logout`：撤销当前刷新令牌和访问会话并清除 Cookie。
+- 刷新和注销接口要求同源 Origin；CORS 仅允许 `APP_ORIGIN` 和本地开发源。
 
 ### 跨设备状态接口
 
