@@ -130,27 +130,63 @@ test('state routes require a valid application session', async () => {
   assert.equal(calls.length, 0)
 })
 
-test('state repository filters reads and writes by owner_id', async () => {
-  const queries = []
-  class Query {
-    constructor(table, mode = 'select') {
+test('function_backend mock stores and updates agent_state by owner_id', async () => {
+  class FunctionBackendQuery {
+    constructor(db, table) {
+      this.db = db
       this.table = table
-      this.mode = mode
+      this.mode = 'select'
       this.filters = []
-      queries.push(this)
+      this.selected = false
+      this.maxRows = Infinity
     }
-    select() { return this }
+    select() { this.selected = true; return this }
     eq(column, value) { this.filters.push([column, value]); return this }
-    limit() { return this }
-    update() { this.mode = 'update'; return this }
-    then(resolve, reject) {
-      const data = this.mode === 'update' ? [{ updated_at: createdAt }] : [{ owner_id: 'owner-1' }]
-      return Promise.resolve({ data, error: null }).then(resolve, reject)
+    limit(count) { this.maxRows = count; return this }
+    update(values) { this.mode = 'update'; this.values = values; return this }
+    insertIfAbsent(values, options) {
+      this.mode = 'insertIfAbsent'
+      this.values = values
+      this.onConflict = options.onConflict.split(',')
+      return this
+    }
+    then(resolve, reject) { return this.execute().then(resolve, reject) }
+    async execute() {
+      const rows = this.db.tables[this.table]
+      const matches = rows.filter((row) => this.filters.every(([column, value]) => row[column] === value))
+      if (this.mode === 'select') return { data: matches.slice(0, this.maxRows), error: null }
+      if (this.mode === 'update') {
+        for (const row of matches) Object.assign(row, this.values)
+        return { data: this.selected ? matches : [], error: null }
+      }
+      if (this.mode === 'insertIfAbsent') {
+        this.db.calls.push({ table: this.table, onConflict: this.onConflict.join(',') })
+        if (rows.some((row) => this.onConflict.every((column) => row[column] === this.values[column]))) {
+          return { data: [], error: null }
+        }
+        rows.push({ ...this.values })
+        return { data: this.selected ? [{ ...this.values }] : [], error: null }
+      }
+      throw new Error('unsupported function_backend query')
     }
   }
-  const repository = createStateRepository({ from: (table) => new Query(table) })
-  await repository.get('owner-1')
-  await repository.put('owner-1', state, new Date(createdAt))
-  assert.equal(queries.every((query) => query.table === 'agent_state'), true)
-  assert.equal(queries.every((query) => query.filters.some(([column, value]) => column === 'owner_id' && value === 'owner-1')), true)
+  class FunctionBackendMock {
+    constructor() {
+      this.tables = { agent_state: [] }
+      this.calls = []
+    }
+    from(table) { return new FunctionBackendQuery(this, table) }
+  }
+
+  const db = new FunctionBackendMock()
+  const repository = createStateRepository(db)
+  assert.equal(await repository.get('owner-1'), null)
+  assert.equal(await repository.put('owner-1', state, new Date(createdAt)), createdAt)
+  const updatedAt = '2026-11-25T09:00:00.000Z'
+  assert.equal(await repository.put('owner-1', { ...state, emailNotificationsEnabled: true }, new Date(updatedAt)), updatedAt)
+  assert.equal(db.tables.agent_state.length, 1)
+  assert.equal(db.tables.agent_state[0].owner_id, 'owner-1')
+  assert.equal(db.tables.agent_state[0].state.emailNotificationsEnabled, true)
+  assert.equal(await repository.get('owner-2'), null)
+  assert.equal(db.calls.some((call) => call.table === 'agent_state' && call.onConflict === 'owner_id'), true)
 })

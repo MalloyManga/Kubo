@@ -139,6 +139,23 @@ test('notification dispatcher fails safely without a provider or on provider err
   )
 })
 
+test('function_backend mock saves subscriptions with insertIfAbsent', async () => {
+  const captured = []
+  class Query {
+    insertIfAbsent(values, options) {
+      captured.push({ values, onConflict: options.onConflict })
+      return this
+    }
+    select() { return this }
+    then(resolve, reject) { return Promise.resolve({ data: [{ id: 'subscription-1' }], error: null }).then(resolve, reject) }
+  }
+  const repository = createNotificationRepository({ from: () => new Query() })
+  assert.equal(await repository.saveWebPush('owner-1', storedWebPush), 'subscription-1')
+  assert.equal(captured[0].onConflict, 'owner_id,channel,device_key')
+  assert.equal(captured[0].values.owner_id, 'owner-1')
+  assert.equal(captured[0].values.channel, 'web_push')
+})
+
 test('notification repository filters deletions by owner, channel and device key', async () => {
   const filters = []
   class Query {

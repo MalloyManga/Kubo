@@ -73,8 +73,10 @@ class FakeQuery {
         return { data: null, error: { code: '23505' } }
       }
       if (this.mode === 'insertIfAbsent' && table.some((row) => this.conflictColumns.every((column) => row[column] === this.values[column]))) {
+        this.db.calls.push({ table: this.table, mode: this.mode, onConflict: this.conflictColumns.join(',') })
         return { data: [], error: null }
       }
+      if (this.mode === 'insertIfAbsent') this.db.calls.push({ table: this.table, mode: this.mode, onConflict: this.conflictColumns.join(',') })
       table.push({ ...this.values })
       return { data: this.selected ? [{ ...this.values }] : null, error: null }
     }
@@ -93,6 +95,7 @@ class FakeQuery {
 class FakeDb {
   constructor() {
     this.tables = { users: [], auth_codes: [], auth_sessions: [] }
+    this.calls = []
     this.error = null
   }
 
@@ -248,7 +251,7 @@ test('POST /auth/verify allows only one concurrent verification', async () => {
   assert.equal(db.tables.auth_sessions.length, 1)
 })
 
-test('auth repository allows only one concurrent code issuance', async () => {
+test('function_backend mock uses insertIfAbsent for concurrent code issuance', async () => {
   const db = new FakeDb()
   const repository = createAuthRepository(db)
   const now = new Date('2026-11-25T08:00:00Z')
@@ -259,6 +262,7 @@ test('auth repository allows only one concurrent code issuance', async () => {
   assert.equal(results.filter((result) => result.issued).length, 1)
   assert.equal(results.filter((result) => !result.issued && result.retryAt).length, 1)
   assert.equal(db.tables.auth_codes.length, 1)
+  assert.equal(db.calls.some((call) => call.table === 'auth_codes' && call.mode === 'insertIfAbsent' && call.onConflict === 'email'), true)
 })
 
 test('auth routes reject invalid email and code input', async () => {

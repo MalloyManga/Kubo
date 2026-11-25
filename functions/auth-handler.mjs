@@ -17,11 +17,9 @@ function rows(result) {
   return result?.data
 }
 
-async function insertUnique(db, table, values, columns) {
-  const result = await db.from(table).insert(values).select(columns)
-  if (!result?.error) return result?.data?.[0] ?? null
-  if (result.error.code === '23505') return null
-  throw databaseError(result.error)
+async function insertIfAbsent(db, table, values, columns, onConflict) {
+  const result = await db.from(table).insertIfAbsent(values, { onConflict }).select(columns)
+  return rows(result)?.[0] ?? null
 }
 
 function iso(value) {
@@ -75,7 +73,7 @@ export function createAuthRepository(db) {
           last_sent_at: iso(now)
         }
         if (!current) {
-          const inserted = await insertUnique(db, 'auth_codes', challenge, 'id')
+          const inserted = await insertIfAbsent(db, 'auth_codes', challenge, 'id', 'email')
           if (inserted) return { issued: true, retryAt: null }
           const winner = rows(await db.from('auth_codes')
             .select('id,last_sent_at')
@@ -149,11 +147,11 @@ export function createAuthRepository(db) {
           .eq('email', input.email)
           .limit(1))
         if (existing?.[0]) return existing[0]
-        const inserted = await insertUnique(db, 'users', {
+        const inserted = await insertIfAbsent(db, 'users', {
           id: input.userId,
           email: input.email,
           created_at: iso(input.now)
-        }, 'id,email')
+        }, 'id,email', 'email')
         if (inserted) return inserted
         const winner = rows(await db.from('users')
           .select('id,email')
