@@ -2,16 +2,35 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
+import AgentPanel from './components/AgentPanel.vue'
 import CaptureOverlay from './components/CaptureOverlay.vue'
 import ImageCropOverlay from './components/ImageCropOverlay.vue'
 import ResultPanel from './components/ResultPanel.vue'
 import ReviewList from './components/ReviewList.vue'
 import { AnalysisService } from './core/analysis-service'
+import { AgentClient } from './core/agent-client'
+import {
+  addAgentSource as addAgentSourceToState,
+  appendAgentMessage,
+  AGENT_STORAGE_KEY,
+  deleteAgentMemory as deleteAgentMemoryFromState,
+  getUnreadNotificationCount,
+  loadAgentState,
+  markAgentNotificationRead as markAgentNotificationReadInState,
+  mergeAgentReply,
+  removeAgentSource as removeAgentSourceFromState,
+  saveAgentState,
+  setAgentTaskDone,
+  updateAgentMemory as updateAgentMemoryInState
+} from './core/agent-store'
+import type { AgentContext, AgentState } from './core/agent-types'
 import { MemoryAnalysisCache } from './core/cache'
 import { filterAnalysis } from './core/filter'
 import { LMStudioProvider } from './core/lm-studio-provider'
 import { DeepSeekProvider } from './core/deepseek-provider'
 import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
+import { requestNotificationPermission, sendNotification } from './core/notifications'
+import { NativeNotifications } from './core/native-notifications'
 import {
   addWordToReview,
   createDefaultProfile,
@@ -41,6 +60,7 @@ const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
 const DEEPSEEK_MODEL = 'deepseek-flash'
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 const HOSTED_API_URL = import.meta.env.DEV ? 'http://127.0.0.1:8000/functions/v1/app' : '/functions/v1/app'
+const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
 type ProviderChoice = 'lm-studio' | 'deepseek'
 
 const mode = ref<ViewMode>('idle')
@@ -58,6 +78,31 @@ let brandClickStartedAt = 0
 const DEBUG_CLICK_WINDOW_MS = 1200
 const activeResultTab = ref<'concepts' | 'rules'>('concepts')
 const isElectron = computed(() => Boolean(window.studyLens))
+const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
+const isAgentOpen = ref(false)
+const standaloneAgentContext = ref<AnalysisResult | null>(null)
+const agentPanelContext = computed(() => isStandaloneAgent.value ? standaloneAgentContext.value : result.value)
+const agentState = ref<AgentState>(loadAgentState())
+const agentSending = ref(false)
+const agentScanning = ref(false)
+const agentError = ref('')
+const agentUnreadCount = computed(() => getUnreadNotificationCount(agentState.value))
+const agentClient = new AgentClient({ baseUrl: AGENT_API_ORIGIN })
+const notifiedNotificationIds = new Set(agentState.value.notifications.map((item) => item.id))
+const AGENT_STATE_EVENT = 'studylens:agent-state'
+const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
+
+type AgentBridge = NonNullable<Window['studyLens']> & {
+  showAgent: () => Promise<void>
+  hideAgent: () => Promise<void>
+  getAgentContext: () => Promise<AnalysisResult | null>
+  setAgentContext: (context: AnalysisResult | null) => Promise<void>
+  onAgentContext: (callback: (context: AnalysisResult | null) => void) => () => void
+}
+
+function electronBridge(): AgentBridge | undefined {
+  return window.studyLens as AgentBridge | undefined
+}
 
 function readPreference(key: string): string | null {
   try {
@@ -203,17 +248,245 @@ function handleBrandClick() {
   }
 }
 
-let unsubscribeCapture: (() => void) | undefined
+function currentAgentContext(): AgentContext | undefined {
+  const context = agentPanelContext.value
+  if (!context) return undefined
+  return {
+    originalText: context.originalText,
+    summary: context.summary,
+    translation: context.translation
+  }
+}
 
-onMounted(() => {
-  document.body.classList.toggle('is-electron', isElectron.value)
-  unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => void startCapture())
+function commitAgentState(next: AgentState) {
+  agentState.value = next
+  saveAgentState(next)
+  window.dispatchEvent(new CustomEvent(AGENT_STATE_EVENT, { detail: next }))
+}
+
+function agentRequestState() {
+  return {
+    goals: agentState.value.goals.filter((goal) => goal.status === 'active').map((goal) => goal.title),
+    memories: agentState.value.memories.map((memory) => memory.content),
+    tasks: agentState.value.tasks.filter((task) => task.status === 'open').map((task) => ({
+      title: task.title,
+      dueAt: task.dueAt
+    }))
+  }
+}
+
+async function requestAgentNotifications() {
+  try {
+    if (isAndroid.value) {
+      await NativeNotifications.requestPermission()
+    } else {
+      await requestNotificationPermission()
+    }
+  } catch {
+    notice.value = '通知权限未开启，主动动态仍会显示在 Agent 中。'
+  }
+}
+
+async function deliverAgentNotification(notification: AgentState['notifications'][number]) {
+  try {
+    if (isAndroid.value) {
+      if (!(await NativeNotifications.areEnabled())) await NativeNotifications.requestPermission()
+      await NativeNotifications.show(notification.title, notification.body)
+    } else {
+      await requestNotificationPermission()
+      await sendNotification(notification.title, notification.body)
+    }
+  } catch {
+    notice.value = '主动动态已保存，但系统通知暂时无法显示。'
+  }
+}
+
+watch(() => agentState.value.notifications.map((item) => item.id), (ids) => {
+  for (const id of ids) {
+    if (notifiedNotificationIds.has(id)) continue
+    notifiedNotificationIds.add(id)
+    const notification = agentState.value.notifications.find((item) => item.id === id)
+    if (notification && !notification.read) void deliverAgentNotification(notification)
+  }
 })
 
-onBeforeUnmount(() => unsubscribeCapture?.())
+function syncAgentState(event: Event) {
+  if (event instanceof StorageEvent && event.key !== AGENT_STORAGE_KEY) return
+  if (event instanceof CustomEvent && event.type !== AGENT_STATE_EVENT) return
+  agentState.value = loadAgentState()
+}
+
+async function openAgent() {
+  agentError.value = ''
+  if (isElectron.value) {
+    await electronBridge()?.showAgent()
+    return
+  }
+  isAgentOpen.value = true
+  await requestAgentNotifications()
+}
+
+function closeAgent() {
+  isAgentOpen.value = false
+  agentError.value = ''
+  if (isStandaloneAgent.value) void electronBridge()?.hideAgent()
+}
+
+async function sendAgentMessage(message: string) {
+  const content = message.trim()
+  if (!content || agentSending.value) return
+  agentSending.value = true
+  agentError.value = ''
+  try {
+    commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
+    const reply = await agentClient.sendMessage({
+      message: content,
+      context: currentAgentContext(),
+      ...agentRequestState()
+    })
+    commitAgentState(mergeAgentReply(loadAgentState(), reply))
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : 'Agent 暂时无法回复，请重试。'
+  } finally {
+    agentSending.value = false
+  }
+}
+
+function addAgentSource(payload: { url: string; keywords: string[] }) {
+  try {
+    commitAgentState(addAgentSourceToState(loadAgentState(), payload))
+    agentError.value = ''
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : '无法添加来源。'
+  }
+}
+
+function removeAgentSource(id: string) {
+  try {
+    commitAgentState(removeAgentSourceFromState(loadAgentState(), id))
+    agentError.value = ''
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : '无法删除来源。'
+  }
+}
+
+function needsAutomaticScan() {
+  const enabledSources = agentState.value.sources.filter((source) => source.enabled)
+  return enabledSources.some((source) => {
+    if (!source.lastCheckedAt) return true
+    const elapsed = Date.now() - Date.parse(source.lastCheckedAt)
+    return !Number.isFinite(elapsed) || elapsed >= AUTO_SCAN_INTERVAL_MS
+  })
+}
+
+async function scanAgentSources(automatic = false) {
+  if (agentScanning.value || (automatic && !needsAutomaticScan())) return
+  const enabledSources = agentState.value.sources.filter((source) => source.enabled)
+  if (enabledSources.length === 0) return
+  agentScanning.value = true
+  agentError.value = ''
+  try {
+    const response = await agentClient.scan({
+      sources: enabledSources.map((source) => ({
+        id: source.id,
+        url: source.url,
+        keywords: source.keywords,
+        previousHash: source.contentHash
+      })),
+      goals: agentRequestState().goals,
+      memories: agentRequestState().memories
+    })
+    const checkedAt = new Date().toISOString()
+    const current = loadAgentState()
+    const updatedSources = current.sources.map((source) => {
+      const scanned = response.sources.find((item) => item.id === source.id)
+      return scanned
+        ? { ...source, title: scanned.title || source.title, lastCheckedAt: checkedAt, contentHash: scanned.hash }
+        : source
+    })
+    commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, response.result))
+  } catch (error) {
+    if (!automatic) agentError.value = error instanceof Error ? error.message : '来源检查失败，请稍后重试。'
+  } finally {
+    agentScanning.value = false
+  }
+}
+
+function toggleAgentTask(payload: { id: string; done: boolean }) {
+  try {
+    commitAgentState(setAgentTaskDone(loadAgentState(), payload.id, payload.done))
+    agentError.value = ''
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : '无法更新任务。'
+  }
+}
+
+function updateAgentMemory(payload: { id: string; content: string }) {
+  try {
+    commitAgentState(updateAgentMemoryInState(loadAgentState(), payload.id, payload.content))
+    agentError.value = ''
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : '无法修改记忆。'
+  }
+}
+
+function deleteAgentMemory(id: string) {
+  try {
+    commitAgentState(deleteAgentMemoryFromState(loadAgentState(), id))
+    agentError.value = ''
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : '无法删除记忆。'
+  }
+}
+
+function markAgentNotificationRead(id: string) {
+  commitAgentState(markAgentNotificationReadInState(loadAgentState(), id))
+}
+
+let unsubscribeCapture: (() => void) | undefined
+let unsubscribeAgentContext: (() => void) | undefined
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') void scanAgentSources(true)
+}
+
+onMounted(() => {
+  document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
+  unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => void startCapture())
+  if (isStandaloneAgent.value) {
+    unsubscribeAgentContext = electronBridge()?.onAgentContext((context) => {
+      standaloneAgentContext.value = context
+    })
+    void electronBridge()?.getAgentContext().then((context) => {
+      standaloneAgentContext.value = context
+    }).catch(() => {
+      agentError.value = '暂时无法读取当前分析内容。'
+    })
+    void requestAgentNotifications()
+  } else {
+    void electronBridge()?.setAgentContext(result.value)
+  }
+  window.addEventListener('storage', syncAgentState)
+  window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  void scanAgentSources(true)
+})
+
+watch(result, (value) => {
+  if (!isStandaloneAgent.value) void electronBridge()?.setAgentContext(value)
+}, { deep: true })
+
+onBeforeUnmount(() => {
+  unsubscribeCapture?.()
+  unsubscribeAgentContext?.()
+  window.removeEventListener('storage', syncAgentState)
+  window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+})
 
 async function startCapture() {
   if (mode.value === 'loading') return
+  isAgentOpen.value = false
   if (isAndroid.value) {
     await pickAndroidPhoto()
     return
@@ -340,6 +613,7 @@ function handleOpenSource(item: UserProfile['reviewItems'][number]) {
 }
 
 function closeResult() {
+  isAgentOpen.value = false
   result.value = null
   selectionRect.value = null
   mode.value = 'idle'
@@ -350,6 +624,28 @@ function closeResult() {
 </script>
 
 <template>
+  <main v-if="isStandaloneAgent" class="electron-agent-window">
+    <AgentPanel
+      id="learning-agent"
+      :level="level"
+      :context="agentPanelContext"
+      :state="agentState"
+      :sending="agentSending"
+      :scanning="agentScanning"
+      :error="agentError"
+      @close="closeAgent"
+      @send="sendAgentMessage"
+      @add-source="addAgentSource"
+      @remove-source="removeAgentSource"
+      @scan="scanAgentSources()"
+      @toggle-task="toggleAgentTask"
+      @update-memory="updateAgentMemory"
+      @delete-memory="deleteAgentMemory"
+      @mark-notification-read="markAgentNotificationRead"
+    />
+  </main>
+
+  <template v-else>
   <CaptureOverlay v-if="mode === 'selecting'" @capture-complete="handleCapture" @cancel="handleCancel" />
   <ImageCropOverlay
     v-if="isCropping && androidImage"
@@ -368,6 +664,13 @@ function closeResult() {
       <span class="language-status"><i aria-hidden="true"></i>自动识别语言</span>
 
       <div class="header-actions">
+        <button class="agent-entry-button secondary-button" type="button" aria-controls="learning-agent" @click="openAgent">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v3M5 7h14v12H5zM9 12h.01M15 12h.01M9 16h6" />
+          </svg>
+          Agent
+          <span v-if="agentUnreadCount" class="agent-unread-badge">{{ agentUnreadCount }}</span>
+        </button>
         <button
           class="secondary-button"
           type="button"
@@ -561,6 +864,26 @@ function closeResult() {
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     </section>
 
+    <AgentPanel
+      v-if="isAgentOpen"
+      id="learning-agent"
+      :level="level"
+      :context="agentPanelContext"
+      :state="agentState"
+      :sending="agentSending"
+      :scanning="agentScanning"
+      :error="agentError"
+      @close="closeAgent"
+      @send="sendAgentMessage"
+      @add-source="addAgentSource"
+      @remove-source="removeAgentSource"
+      @scan="scanAgentSources()"
+      @toggle-task="toggleAgentTask"
+      @update-memory="updateAgentMemory"
+      @delete-memory="deleteAgentMemory"
+      @mark-notification-read="markAgentNotificationRead"
+    />
+
     <section class="review-card">
       <div class="result-heading">
         <div>
@@ -603,6 +926,22 @@ function closeResult() {
     <p v-if="mode === 'error'" class="error-text">{{ errorMessage }}</p>
     <p v-else class="muted">正在识别语言并提取内容结构…</p>
   </aside>
+
+  <button
+    v-if="isElectron && mode === 'result'"
+    class="electron-agent-fab"
+    type="button"
+    aria-haspopup="dialog"
+    @click="openAgent"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3v3M5 7h14v12H5zM9 12h.01M15 12h.01M9 16h6" />
+    </svg>
+    Agent
+    <span v-if="agentUnreadCount" class="agent-unread-badge">{{ agentUnreadCount }}</span>
+  </button>
+
+  </template>
 </template>
 
 <style scoped>
@@ -748,7 +1087,8 @@ function closeResult() {
   background: #1d2733;
 }
 
-.primary-button svg {
+.primary-button svg,
+.agent-entry-button svg {
   width: 17px;
   height: 17px;
   fill: none;
@@ -756,6 +1096,72 @@ function closeResult() {
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.agent-entry-button {
+  position: relative;
+}
+
+.agent-entry-button svg,
+.electron-agent-fab svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-unread-badge {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--site-on-accent);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.electron-agent-window {
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.electron-agent-window :deep(.agent-panel-backdrop) {
+  display: none;
+}
+
+.electron-agent-window :deep(.agent-panel) {
+  width: 100%;
+  border-left: 0;
+}
+
+.electron-agent-fab {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 110;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid rgb(114 167 255 / 48%);
+  border-radius: 23px;
+  background: rgb(20 26 34 / 96%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+}
+
+.electron-agent-fab:hover {
+  border-color: var(--accent);
+  background: var(--surface-raised);
 }
 
 .settings-panel {
@@ -1292,6 +1698,16 @@ function closeResult() {
     gap: 8px;
   }
 
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .electron-agent-fab {
+    bottom: 16px;
+    left: 16px;
+  }
+
   .language-status {
     order: 3;
     width: 100%;
@@ -1331,6 +1747,8 @@ function closeResult() {
 
   .primary-button,
   .secondary-button,
+  .agent-entry-button,
+  .electron-agent-fab,
   .icon-button,
   .word-actions button,
   .retry-button {
