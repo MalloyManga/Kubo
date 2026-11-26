@@ -37,6 +37,7 @@ CREATE TABLE app.auth_refresh_tokens (
 CREATE TABLE app.agent_state (
  owner_id uuid PRIMARY KEY REFERENCES app.users (id),
  state jsonb NOT NULL,
+ revision bigint NOT NULL DEFAULT 0,
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 

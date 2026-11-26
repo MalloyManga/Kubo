@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import type { AgentClient } from '../core/agent-client'
+import { AgentApiError, type AgentClient } from '../core/agent-client'
 import type { AgentState } from '../core/agent-types'
 import type { AuthTokenStorage } from '../core/auth-client'
 import { saveAgentState } from '../core/agent-store'
@@ -36,6 +36,8 @@ export function useAgentAccount(
   const accountError = ref('')
   const accountNotice = ref('')
   const accountSyncStatus = ref<'idle' | 'syncing' | 'synced' | 'error'>('idle')
+  const remoteRevision = ref(0)
+  const hasRemoteConflict = ref(false)
   const isAuthenticated = computed(() => Boolean(accountToken.value))
   const accountBusy = computed(() => accountCodeSending.value || accountSigningIn.value || accountRestoring.value || accountSyncing.value || accountSigningOut.value)
 
@@ -79,7 +81,7 @@ export function useAgentAccount(
   }
 
   function scheduleRemoteSave() {
-    if (!accountToken.value || applyingRemoteState) return
+    if (!accountToken.value || applyingRemoteState || hasRemoteConflict.value) return
     if (serializeAgentState(agentState.value) === lastRemoteSnapshot) return
     cancelRemoteSave()
     remoteSaveTimer = window.setTimeout(() => {
@@ -95,15 +97,21 @@ export function useAgentAccount(
     try {
       await enqueueRemoteSync(async () => {
         if (accountToken.value !== token) return
-        const snapshot = agentState.value
-        await agentClient.saveRemoteState(snapshot)
-        if (accountToken.value === token) rememberRemoteSnapshot(serializeAgentState(snapshot))
+        const snapshot = JSON.parse(serializeAgentState(agentState.value)) as AgentState
+        const revision = remoteRevision.value
+        const result = await agentClient.saveRemoteState(snapshot, revision)
+        if (accountToken.value === token) {
+          remoteRevision.value = result.revision
+          rememberRemoteSnapshot(serializeAgentState(snapshot))
+        }
       })
       if (accountToken.value !== token) return false
+      hasRemoteConflict.value = false
       accountSyncStatus.value = 'synced'
       return true
     } catch (error) {
       if (accountToken.value === token) {
+        hasRemoteConflict.value = error instanceof AgentApiError && error.code === 'state_conflict'
         accountSyncStatus.value = 'error'
         accountError.value = error instanceof Error ? error.message : '数据同步失败，请稍后重试。'
       }
@@ -114,17 +122,19 @@ export function useAgentAccount(
   async function refreshRemoteState(): Promise<boolean> {
     const token = accountToken.value
     if (!token) return false
+    hasRemoteConflict.value = false
     accountSyncing.value = true
     accountSyncStatus.value = 'syncing'
     accountError.value = ''
     try {
       const remote = await enqueueRemoteSync(() => agentClient.getRemoteState())
       if (accountToken.value !== token) return false
-      if (remote) {
-        if (serializeAgentState(remote) !== serializeAgentState(agentState.value)) {
-          await replaceAgentState(remote, true)
+      remoteRevision.value = remote.revision
+      if (remote.state) {
+        if (serializeAgentState(remote.state) !== serializeAgentState(agentState.value)) {
+          await replaceAgentState(remote.state, true)
         } else {
-          rememberRemoteSnapshot(serializeAgentState(remote))
+          rememberRemoteSnapshot(serializeAgentState(remote.state))
         }
       } else {
         const saved = await saveRemoteStateNow()
@@ -170,6 +180,7 @@ export function useAgentAccount(
       const session = await agentClient.refreshSession()
       tokenStorage.set(session.token)
       accountToken.value = session.token
+      remoteRevision.value = 0
       await refreshRemoteState()
     } catch {
       tokenStorage.clear()
@@ -189,6 +200,7 @@ export function useAgentAccount(
       const session = await agentClient.verifyCode(accountEmail.value.trim(), accountCode.value.trim())
       tokenStorage.set(session.token)
       accountToken.value = session.token
+      remoteRevision.value = 0
       accountCode.value = ''
       cancelRemoteSave()
       const synced = await refreshRemoteState()
@@ -219,6 +231,8 @@ export function useAgentAccount(
       accountToken.value = ''
       accountCode.value = ''
       accountSyncStatus.value = 'idle'
+      remoteRevision.value = 0
+      hasRemoteConflict.value = false
       accountSigningOut.value = false
     }
 
@@ -227,7 +241,7 @@ export function useAgentAccount(
   }
 
   function handleWindowFocus() {
-    if (accountToken.value) void refreshRemoteState()
+    if (accountToken.value && !hasRemoteConflict.value) void refreshRemoteState()
   }
 
   watch(agentState, () => scheduleRemoteSave(), { deep: true })
@@ -247,8 +261,10 @@ export function useAgentAccount(
     accountSyncing,
     accountToken,
     handleWindowFocus,
+    hasRemoteConflict,
     isAuthenticated,
     refreshRemoteState,
+    remoteRevision,
     replaceAgentState,
     restoreSession,
     sendAccountCode,

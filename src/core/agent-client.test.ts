@@ -112,15 +112,15 @@ describe('AgentClient', () => {
     expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
   })
 
-  it('reads validated remote state with GET /state', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ state: remoteState }))
+  it('reads validated remote state and its base revision with GET /state', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ state: remoteState, revision: 7 }))
     const client = new AgentClient({
       baseUrl: 'https://example.test',
       fetch: fetchMock,
       getToken: () => 'session-token'
     })
 
-    await expect(client.getRemoteState()).resolves.toEqual(remoteState)
+    await expect(client.getRemoteState()).resolves.toEqual({ state: remoteState, revision: 7 })
     expect(fetchMock).toHaveBeenCalledWith(
       'https://example.test/functions/v1/app/state',
       expect.objectContaining({ method: 'GET' })
@@ -131,16 +131,24 @@ describe('AgentClient', () => {
     expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
   })
 
-  it('returns null for absent remote state and accepts an empty state object', async () => {
+  it('parses absent remote state as revision zero and rejects malformed revisions', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ state: null }))
-      .mockResolvedValueOnce(jsonResponse({ state: createDefaultAgentState() }))
-      .mockResolvedValueOnce(emptyResponse())
+      .mockResolvedValueOnce(jsonResponse({ state: null, revision: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ state: createDefaultAgentState(), revision: 3 }))
     const client = new AgentClient({ fetch: fetchMock })
 
-    await expect(client.getRemoteState()).resolves.toBeNull()
-    await expect(client.getRemoteState()).resolves.toEqual(createDefaultAgentState())
-    await expect(client.getRemoteState()).resolves.toBeNull()
+    await expect(client.getRemoteState()).resolves.toEqual({ state: null, revision: 0 })
+    await expect(client.getRemoteState()).resolves.toEqual({ state: createDefaultAgentState(), revision: 3 })
+
+    for (const response of [
+      { state: null },
+      { state: null, revision: -1 },
+      { state: null, revision: 1.5 },
+      { state: null, revision: Number.MAX_SAFE_INTEGER + 1 }
+    ]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(response))
+      await expect(client.getRemoteState()).rejects.toMatchObject({ code: 'invalid_response' })
+    }
   })
 
   it('rejects malformed remote state', async () => {
@@ -153,21 +161,22 @@ describe('AgentClient', () => {
     await expect(client.getRemoteState()).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
-  it('saves validated state with PUT /state and accepts an empty response', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(emptyResponse())
+  it('sends the observed revision with PUT /state and returns the new revision', async () => {
+    const result = { updatedAt: '2026-11-25T12:01:00.000Z', revision: 8 }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result }))
     const client = new AgentClient({
       baseUrl: 'https://example.test',
       fetch: fetchMock,
       getToken: () => 'session-token'
     })
 
-    await expect(client.saveRemoteState(remoteState)).resolves.toBeUndefined()
+    await expect(client.saveRemoteState(remoteState, 7)).resolves.toEqual(result)
     expect(fetchMock).toHaveBeenCalledWith(
       'https://example.test/functions/v1/app/state',
       expect.objectContaining({ method: 'PUT' })
     )
     const options = fetchMock.mock.calls[0]?.[1] as RequestInit
-    expect(JSON.parse(options.body as string)).toEqual({ state: remoteState })
+    expect(JSON.parse(options.body as string)).toEqual({ state: remoteState, revision: 7 })
     expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
   })
 
@@ -176,18 +185,42 @@ describe('AgentClient', () => {
     const client = new AgentClient({ fetch: fetchMock })
     const invalid = { ...createDefaultAgentState(), goals: null } as unknown as AgentState
 
-    await expect(client.saveRemoteState(invalid)).rejects.toMatchObject({ code: 'invalid_input' })
+    await expect(client.saveRemoteState(invalid, 0)).rejects.toMatchObject({ code: 'invalid_input' })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('allows state saves above 64 KiB but rejects bodies above 512 KiB', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(emptyResponse())
+  it('rejects invalid base revisions and malformed save responses before using them', async () => {
+    const fetchMock = vi.fn()
+    const client = new AgentClient({ fetch: fetchMock })
+    for (const revision of [-1, 1.5, NaN, Number.MAX_SAFE_INTEGER]) {
+      await expect(client.saveRemoteState(remoteState, revision)).rejects.toMatchObject({ code: 'invalid_input' })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ result: { updatedAt: 'now' } }))
+    await expect(client.saveRemoteState(remoteState, 0)).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  it('maps state_conflict responses without retrying or hiding local work', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: 'state_conflict' }, 409))
     const client = new AgentClient({ fetch: fetchMock })
 
-    await expect(client.saveRemoteState(stateWithMessageContent(70 * 1024))).resolves.toBeUndefined()
+    const error: unknown = await client.saveRemoteState(remoteState, 7).catch((value: unknown) => value)
+    expect(error).toBeInstanceOf(AgentApiError)
+    expect(error).toMatchObject({ code: 'state_conflict', status: 409 })
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('allows state saves above 64 KiB but rejects bodies above 512 KiB', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      result: { updatedAt: '2026-11-25T12:01:00.000Z', revision: 1 }
+    }))
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.saveRemoteState(stateWithMessageContent(70 * 1024), 0)).resolves.toMatchObject({ revision: 1 })
     expect(fetchMock).toHaveBeenCalledOnce()
 
-    await expect(client.saveRemoteState(stateWithMessageContent(512 * 1024))).rejects.toMatchObject({
+    await expect(client.saveRemoteState(stateWithMessageContent(512 * 1024), 0)).rejects.toMatchObject({
       code: 'payload_too_large'
     })
     expect(fetchMock).toHaveBeenCalledOnce()

@@ -1,6 +1,18 @@
 import { HttpError, isIsoDate, isRecord } from './agent-handler.mjs'
 
 export const MAX_STATE_BYTES = 512 * 1024
+const MAX_SAFE_REVISION = Number.MAX_SAFE_INTEGER
+
+function isClientRevision(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value < MAX_SAFE_REVISION
+}
+
+export function normalizeRevision(value) {
+  const revision = typeof value === 'bigint' || typeof value === 'string' ? Number(value) : value
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new HttpError('database_unavailable', 503)
+  return revision
+}
+
 const ARRAY_LIMITS = {
   messages: 500,
   memories: 200,
@@ -107,11 +119,16 @@ function sanitizeState(value) {
   return state
 }
 
+export function validateState(value) {
+  return sanitizeState(value)
+}
+
 export function validateStatePayload(payload) {
-  if (!isRecord(payload) || Object.keys(payload).some((key) => key !== 'state')) {
+  if (!isRecord(payload) || Object.keys(payload).some((key) => key !== 'state' && key !== 'revision')
+    || !isClientRevision(payload.revision)) {
     throw new HttpError('invalid_payload', 400)
   }
-  return sanitizeState(payload.state)
+  return { state: sanitizeState(payload.state), revision: payload.revision }
 }
 
 function databaseRows(result) {
@@ -137,44 +154,59 @@ export function createStateRepository(db) {
     get(ownerId) {
       return run(async () => {
         const found = databaseRows(await db.from('agent_state')
-          .select('state')
+          .select('state,revision')
           .eq('owner_id', ownerId)
           .limit(1))
-        return found?.[0]?.state ?? null
+        const row = found?.[0]
+        return {
+          state: row?.state ?? null,
+          revision: row ? normalizeRevision(row.revision) : 0
+        }
       })
     },
 
-    put(ownerId, state, now) {
+    put(ownerId, state, baseRevision, now) {
       return run(async () => {
+        if (!isClientRevision(baseRevision)) throw new HttpError('invalid_payload', 400)
         const updatedAt = now.toISOString()
-        const inserted = databaseRows(await db.from('agent_state')
-          .insertIfAbsent({
-            owner_id: ownerId,
-            state,
-            updated_at: updatedAt
-          }, { onConflict: 'owner_id' })
-          .select('updated_at'))
-        if (inserted?.length) return inserted[0].updated_at
+        const nextRevision = baseRevision + 1
+        let inserted
+        if (baseRevision === 0) {
+          inserted = databaseRows(await db.from('agent_state')
+            .insertIfAbsent({
+              owner_id: ownerId,
+              state,
+              revision: nextRevision,
+              updated_at: updatedAt
+            }, { onConflict: 'owner_id' })
+            .select('updated_at,revision'))
+        }
+        if (inserted?.length) {
+          return { updatedAt: inserted[0].updated_at, revision: normalizeRevision(inserted[0].revision) }
+        }
 
+        // owner_id + revision is the compare half of CAS. Only one writer can
+        // advance a given revision; the fixed next value is the atomic increment.
         const updated = databaseRows(await db.from('agent_state')
-          .update({ state, updated_at: updatedAt })
+          .update({ state, revision: nextRevision, updated_at: updatedAt })
           .eq('owner_id', ownerId)
-          .select('updated_at'))
-        if (!updated?.length) throw new HttpError('write_conflict', 409)
-        return updated[0].updated_at
+          .eq('revision', baseRevision)
+          .select('updated_at,revision'))
+        if (!updated?.length) throw new HttpError('state_conflict', 409)
+        return { updatedAt: updated[0].updated_at, revision: normalizeRevision(updated[0].revision) }
       })
     }
   }
 }
 
 export async function handleStateGet({ user, repository }) {
-  return { state: await repository.get(user.id) }
+  return repository.get(user.id)
 }
 
 export async function handleStatePut(payload, { user, repository, now }) {
-  const state = validateStatePayload(payload)
+  const { state, revision } = validateStatePayload(payload)
   const timestamp = now instanceof Date ? now : new Date(now())
   if (!Number.isFinite(timestamp.getTime())) throw new HttpError('internal_error', 500)
-  const updatedAt = await repository.put(user.id, state, timestamp)
-  return { result: { updatedAt } }
+  const result = await repository.put(user.id, state, revision, timestamp)
+  return { result }
 }

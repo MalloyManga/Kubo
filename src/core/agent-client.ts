@@ -26,6 +26,7 @@ export type AgentApiErrorCode =
   | 'timeout'
   | 'upstream_error'
   | 'source_blocked'
+  | 'state_conflict'
   | 'auth_failed'
   | 'code_expired'
 
@@ -41,6 +42,7 @@ const errorMessages: Record<AgentApiErrorCode, string> = {
   timeout: '服务请求超时，请稍后重试。',
   upstream_error: '服务暂时不可用，请稍后重试。',
   source_blocked: '来源地址不安全，请更换后重试。',
+  state_conflict: '学习数据已在其他设备更新。本地内容已保留，请刷新后再处理。',
   auth_failed: '验证码无效，请检查后重试。',
   code_expired: '验证码已过期，请重新获取。'
 }
@@ -81,6 +83,19 @@ export interface AuthCodeRequestResult {
 export interface AuthSession {
   token: string
 }
+
+export interface RemoteAgentState {
+  state: AgentState | null
+  revision: number
+}
+
+export interface SaveAgentStateResult {
+  updatedAt: string
+  revision: number
+}
+
+const revisionSchema = z.number().int().nonnegative()
+  .refine(value => Number.isSafeInteger(value) && value < Number.MAX_SAFE_INTEGER)
 
 const contextSchema = z.object({
   originalText: z.string().max(MAX_CONTENT_LENGTH).optional(),
@@ -156,8 +171,15 @@ const scanResponseSchema = z.object({
   })).max(5)
 })
 const remoteStateResponseSchema = z.object({
-  state: agentStateSchema.nullable()
-}).optional()
+  state: agentStateSchema.nullable(),
+  revision: revisionSchema
+})
+const saveStateResponseSchema = z.object({
+  result: z.object({
+    updatedAt: z.string().min(1).max(100),
+    revision: revisionSchema
+  })
+})
 
 const knownErrorCodes = new Set<AgentApiErrorCode>([
   'invalid_input',
@@ -171,6 +193,7 @@ const knownErrorCodes = new Set<AgentApiErrorCode>([
   'timeout',
   'upstream_error',
   'source_blocked',
+  'state_conflict',
   'auth_failed',
   'code_expired'
 ])
@@ -335,24 +358,24 @@ export class AgentClient {
     return postApiJson('/scan/now', undefined, scanResponseSchema, this.config)
   }
 
-  async getRemoteState(): Promise<AgentState | null> {
-    const response = await getApiJson('/state', remoteStateResponseSchema, this.config)
-    return response?.state ?? null
+  async getRemoteState(): Promise<RemoteAgentState> {
+    return getApiJson('/state', remoteStateResponseSchema, this.config)
   }
 
-  async saveRemoteState(state: AgentState): Promise<void> {
+  async saveRemoteState(state: AgentState, revision: number): Promise<SaveAgentStateResult> {
     const parsed = agentStateSchema.safeParse(state)
-    if (!parsed.success) throw new AgentApiError('invalid_input')
+    if (!parsed.success || !revisionSchema.safeParse(revision).success) throw new AgentApiError('invalid_input')
 
     const configuredMax = this.config.maxRequestBytes && this.config.maxRequestBytes > 0
       ? this.config.maxRequestBytes
       : MAX_REMOTE_STATE_BYTES
-    await putApiJson(
+    const response = await putApiJson(
       '/state',
-      { state: parsed.data },
-      optionalResultResponseSchema,
+      { state: parsed.data, revision },
+      saveStateResponseSchema,
       { ...this.config, maxRequestBytes: Math.min(configuredMax, MAX_REMOTE_STATE_BYTES) }
     )
+    return response.result
   }
 
   async registerWebPushSubscription(subscription: WebPushSubscriptionInput): Promise<void> {

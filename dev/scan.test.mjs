@@ -522,14 +522,18 @@ test('scan repository reads and updates the owner agent_state document', async (
     emailNotificationsEnabled: false
   }
   const puts = []
+  let current = { state: structuredClone(stored), revision: 4 }
   const stateRepository = {
     async get(ownerId) {
       assert.equal(ownerId, 'owner-1')
-      return structuredClone(stored)
+      return { state: structuredClone(current.state), revision: current.revision }
     },
-    async put(ownerId, state, now) {
-      puts.push({ ownerId, state: structuredClone(state), now })
-      return now.toISOString()
+    async put(ownerId, state, revision, now) {
+      assert.equal(ownerId, 'owner-1')
+      puts.push({ ownerId, state: structuredClone(state), revision, now })
+      if (revision !== current.revision) throw new HttpError('state_conflict', 409)
+      current = { state: structuredClone(state), revision: revision + 1 }
+      return { updatedAt: now.toISOString(), revision: current.revision }
     }
   }
   const repository = createScanRepository({}, stateRepository)
@@ -541,9 +545,47 @@ test('scan repository reads and updates the owner agent_state document', async (
     reply: '更新', memories: [], tasks: [{ title: '检查材料', dueAt: null }], notification: { title: '更新', body: '请查看' }
   }, sources, new Date('2026-11-25T09:00:00Z'))
   assert.equal(puts.length, 2)
-  assert.equal(puts[0].state.sources[0].contentHash, 'a'.repeat(64))
-  assert.equal(puts[1].state.tasks[0].title, '检查材料')
-  assert.equal(puts[1].state.notifications[0].body, '请查看')
+  assert.deepEqual(puts.map((put) => put.revision), [4, 5])
+  assert.equal(current.revision, 6)
+  assert.equal(current.state.sources[0].contentHash, 'a'.repeat(64))
+  assert.equal(current.state.tasks[0].title, '检查材料')
+  assert.equal(current.state.notifications[0].body, '请查看')
+})
+
+test('scan state writes return 409 instead of erasing a concurrent client save', async () => {
+  const original = {
+    messages: [], memories: [], goals: [], tasks: [],
+    sources: [{
+      id: 'source-1', url: 'https://example.com', title: '页面', keywords: ['AI'], enabled: true,
+      lastCheckedAt: null, contentHash: null
+    }],
+    notifications: [], emailNotificationsEnabled: false
+  }
+  const clientState = {
+    ...original,
+    messages: [{
+      id: 'message-client', role: 'agent', content: 'Keep this client change', createdAt: '2026-11-25T08:00:00Z'
+    }]
+  }
+  let current = { state: structuredClone(original), revision: 4 }
+  const stateRepository = {
+    async get() { return { state: structuredClone(current.state), revision: current.revision } },
+    async put(ownerId, state, revision) {
+      assert.equal(ownerId, 'owner-1')
+      assert.equal(revision, 4)
+      // Simulate a client CAS save after the scan read but before its write.
+      current = { state: structuredClone(clientState), revision: 5 }
+      if (revision !== current.revision) throw new HttpError('state_conflict', 409)
+      current = { state: structuredClone(state), revision: revision + 1 }
+      return { updatedAt: new Date().toISOString(), revision: current.revision }
+    }
+  }
+  const repository = createScanRepository({}, stateRepository)
+  await assert.rejects(repository.updateSourceResult({
+    ownerId: 'owner-1', sourceId: 'source-1', title: '扫描页面', hash: 'b'.repeat(64),
+    now: new Date('2026-11-25T09:00:00Z')
+  }), { code: 'state_conflict', status: 409 })
+  assert.deepEqual(current, { state: clientState, revision: 5 })
 })
 
 test('scan repository always filters user source reads by owner_id', async () => {

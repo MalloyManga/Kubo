@@ -9,7 +9,7 @@ import {
   requestAgentCompletion,
   validateAgentReply
 } from './agent-handler.mjs'
-import { createStateRepository, validateStatePayload } from './state-handler.mjs'
+import { createStateRepository, validateState } from './state-handler.mjs'
 
 const MAX_SOURCES = 5
 const MAX_SOURCE_TEXT_CHARS = 12000
@@ -326,7 +326,7 @@ function databaseDate(value) {
 
 function stateForScan(value) {
   try {
-    return validateStatePayload({ state: value })
+    return validateState(value)
   } catch {
     throw new HttpError('database_unavailable', 503)
   }
@@ -360,15 +360,15 @@ export function createScanRepository(db, stateRepository = createStateRepository
   })
 
   async function readState(ownerId) {
-    const state = await stateRepository.get(ownerId)
-    return state ? stateForScan(state) : null
+    const snapshot = await stateRepository.get(ownerId)
+    return snapshot.state ? { state: stateForScan(snapshot.state), revision: snapshot.revision } : null
   }
 
   return {
     listUserSources(ownerId) {
       return run(async () => {
-        const state = await readState(ownerId)
-        return (state?.sources ?? []).filter((source) => source.enabled).slice(0, MAX_SOURCES)
+        const snapshot = await readState(ownerId)
+        return (snapshot?.state.sources ?? []).filter((source) => source.enabled).slice(0, MAX_SOURCES)
           .map((source) => sourceFromState(source, ownerId))
       })
     },
@@ -392,10 +392,10 @@ export function createScanRepository(db, stateRepository = createStateRepository
 
     getLearningContext(ownerId) {
       return run(async () => {
-        const state = await readState(ownerId)
+        const snapshot = await readState(ownerId)
         return {
-          goals: (state?.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.title),
-          memories: (state?.memories ?? []).map((memory) => memory.content)
+          goals: (snapshot?.state.goals ?? []).filter((goal) => goal.status === 'active').map((goal) => goal.title),
+          memories: (snapshot?.state.memories ?? []).map((memory) => memory.content)
         }
       })
     },
@@ -420,14 +420,15 @@ export function createScanRepository(db, stateRepository = createStateRepository
 
     updateSourceResult(input) {
       return run(async () => {
-        const state = await readState(input.ownerId)
-        if (!state || !state.sources.some((source) => source.id === input.sourceId)) {
+        const snapshot = await readState(input.ownerId)
+        if (!snapshot || !snapshot.state.sources.some((source) => source.id === input.sourceId)) {
           throw new HttpError('write_conflict', 409)
         }
+        const state = snapshot.state
         state.sources = state.sources.map((source) => source.id === input.sourceId
           ? { ...source, title: input.title, contentHash: input.hash, lastCheckedAt: input.now.toISOString() }
           : source)
-        await stateRepository.put(input.ownerId, state, input.now)
+        await stateRepository.put(input.ownerId, state, snapshot.revision, input.now)
       })
     },
 
@@ -449,7 +450,8 @@ export function createScanRepository(db, stateRepository = createStateRepository
 
     saveAgentReply(ownerId, result, changedSources, now = new Date()) {
       return run(async () => {
-        const state = await readState(ownerId) ?? {
+        const snapshot = await readState(ownerId)
+        const state = snapshot?.state ?? {
           messages: [],
           memories: [],
           goals: [],
@@ -458,6 +460,7 @@ export function createScanRepository(db, stateRepository = createStateRepository
           notifications: [],
           emailNotificationsEnabled: false
         }
+        const revision = snapshot?.revision ?? 0
         const timestamp = now.toISOString()
         for (const task of result.tasks) {
           state.tasks.push({
@@ -479,7 +482,7 @@ export function createScanRepository(db, stateRepository = createStateRepository
             read: false
           })
         }
-        await stateRepository.put(ownerId, stateForScan(state), now)
+        await stateRepository.put(ownerId, stateForScan(state), revision, now)
       })
     }
   }
