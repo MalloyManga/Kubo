@@ -633,8 +633,6 @@ onBeforeUnmount(() => {
       <!-- Dedicated Help & Support Page -->
       <KuboHelpSupportPage
         :open="isSupportOpen"
-        :user-id="identity.userId"
-        :space-id="identity.spaceId"
         @close="isSupportOpen = false"
       />
     </main>

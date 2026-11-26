@@ -458,6 +458,33 @@ Object.assign(messages.zh, {
   'activity.status.cancelled': '已取消'
 })
 
+Object.assign(messages.en, {
+  'help.title': 'Help & product guide',
+  'help.intro': 'Kubo is a personal learning canvas. Arrange timetables, goals, notes, materials, and reminders in one place, and let Kubor help you understand and organize them.',
+  'help.widgets.title': 'Build your canvas',
+  'help.widgets.body': 'Add Widgets from the + menu, drag them to snap into the grid, and resize them to reveal more detail. Every Widget keeps its current state visible at every size.',
+  'help.chat.title': 'Ask Kubor',
+  'help.chat.body': 'Open the Kubor chat to ask about your canvas, summarize material, create tasks, or review what changed. Activity details stay inside the conversation.',
+  'help.sync.title': 'Sync across devices',
+  'help.sync.body': 'Sign in with an email code to sync your canvas and learning state. Local changes remain available offline and sync when the connection returns.',
+  'help.capture.title': 'Capture and materials',
+  'help.capture.body': 'Use screen capture on desktop or the camera and photo picker on mobile. Links, images, notes, and documents can be kept as Widgets for later reference.',
+  'help.back': 'Back to canvas'
+})
+Object.assign(messages.zh, {
+  'help.title': '帮助与产品指南',
+  'help.intro': 'Kubo 是一块个人学习画布。你可以把课表、目标、笔记、材料与提醒放在同一处，并让 Kubor 帮助你理解与整理。',
+  'help.widgets.title': '搭建你的画布',
+  'help.widgets.body': '通过 + 菜单添加组件，拖动时自动吸附网格，调整尺寸即可查看更多内容。每种尺寸都会完整呈现组件的当前状态。',
+  'help.chat.title': '询问 Kubor',
+  'help.chat.body': '打开 Kubor 对话，询问画布内容、总结材料、创建任务或查看更新。活动详情会保留在对话内部。',
+  'help.sync.title': '跨设备同步',
+  'help.sync.body': '使用邮箱验证码登录，即可同步画布与学习状态。离线时仍可编辑本地内容，恢复连接后会自动同步。',
+  'help.capture.title': '截取与材料',
+  'help.capture.body': '桌面端可使用屏幕截取，移动端可使用相机与相册。链接、图片、笔记和文档都可以保存为组件，方便之后查看。',
+  'help.back': '返回画布'
+})
+
 function detectLocale(): AppLocale {
   try {
     const stored = globalThis.localStorage?.getItem(LOCALE_STORAGE_KEY)
