@@ -22,6 +22,12 @@ import {
   handleStatePut,
   MAX_STATE_BYTES
 } from './state-handler.mjs'
+import {
+  createWorkspaceRepository,
+  handleWorkspaceGet,
+  handleWorkspacePut,
+  MAX_WORKSPACE_BYTES
+} from './workspace-handler.mjs'
 
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions'
 const MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -160,6 +166,7 @@ function createRepositoryResolver(options) {
       if (kind === 'scanRepository') return createScanRepository(options.db)
       if (kind === 'notificationRepository') return createNotificationRepository(options.db)
       if (kind === 'stateRepository') return createStateRepository(options.db)
+      if (kind === 'workspaceRepository') return createWorkspaceRepository(options.db)
       throw new HttpError('database_not_configured', 503)
     }
 
@@ -184,6 +191,7 @@ function createRepositoryResolver(options) {
     if (kind === 'scanRepository') return createScanRepository(db)
     if (kind === 'notificationRepository') return createNotificationRepository(db)
     if (kind === 'stateRepository') return createStateRepository(db)
+    if (kind === 'workspaceRepository') return createWorkspaceRepository(db)
     throw new HttpError('database_not_configured', 503)
   }
 }
@@ -213,6 +221,7 @@ function routeFor(pathname) {
   if (pathname.endsWith('/notifications/web-push')) return 'web-push'
   if (pathname.endsWith('/notifications/android')) return 'android'
   if (pathname.endsWith('/state')) return 'state'
+  if (pathname.endsWith('/workspace')) return 'workspace'
   return null
 }
 
@@ -254,12 +263,12 @@ export function createHandler(env = {}, options = {}) {
     const route = routeFor(url.pathname)
     if (!route) return respond({ error: 'not_found' }, 404)
     const notificationRoute = route === 'web-push' || route === 'android'
-    const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : route === 'state' ? ['GET', 'PUT', 'POST'] : ['POST']
+    const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : ['POST']
     if (!allowedMethods.includes(request.method)) return respond({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
       return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
-    if ((route === 'agent' || route === 'scan-now' || route === 'state' || notificationRoute) && !hasBearerToken(request)) {
+    if ((route === 'agent' || route === 'scan-now' || route === 'state' || route === 'workspace' || notificationRoute) && !hasBearerToken(request)) {
       return respond({ error: 'unauthorized' }, 401)
     }
 
@@ -277,11 +286,15 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'state' && request.method !== 'GET' && bodyBytes > MAX_STATE_BYTES) {
         return respond({ error: 'payload_too_large' }, 413)
       }
+      if (route === 'workspace' && request.method !== 'GET' && bodyBytes > MAX_WORKSPACE_BYTES) {
+        return respond({ error: 'payload_too_large' }, 413)
+      }
 
       let payload
       if (!rawBody.trim()) {
         const allowEmpty = route === 'scan' || route === 'scan-now' || route === 'refresh' || route === 'logout'
           || (route === 'state' && request.method === 'GET')
+          || (route === 'workspace' && request.method === 'GET')
           || (notificationRoute && request.method === 'DELETE')
         if (!allowEmpty) return respond({ error: 'invalid_json' }, 400)
         payload = {}
@@ -395,6 +408,13 @@ export function createHandler(env = {}, options = {}) {
         const user = await requireAuth(request, { repository: authRepository, now })
         if (request.method === 'GET') return respond(await handleStateGet({ user, repository }))
         return respond(await handleStatePut(payload, { user, repository, now }))
+      }
+      if (route === 'workspace') {
+        const repository = await resolveRepository('workspaceRepository')
+        const authRepository = await resolveRepository('authRepository')
+        const user = await requireAuth(request, { repository: authRepository, now })
+        if (request.method === 'GET') return respond(await handleWorkspaceGet({ user, repository }))
+        return respond(await handleWorkspacePut(payload, { user, repository, now }))
       }
       if (notificationRoute) {
         const repository = await resolveRepository('notificationRepository')

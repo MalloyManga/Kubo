@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AgentApiError, AgentClient } from './agent-client'
 import { createDefaultAgentState } from './agent-store'
+import { createDefaultWorkspace } from './kubo-canvas'
 import type { AgentState } from './agent-types'
 
 const reply = {
@@ -209,6 +210,36 @@ describe('AgentClient', () => {
     expect(error).toBeInstanceOf(AgentApiError)
     expect(error).toMatchObject({ code: 'state_conflict', status: 409 })
     expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('reads and saves Workspace with revision/CAS', async () => {
+    const workspace = createDefaultWorkspace()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ workspace, revision: 3 }))
+      .mockResolvedValueOnce(jsonResponse({ result: { updatedAt: '2026-11-27T12:00:00.000Z', revision: 4 } }))
+    const client = new AgentClient({ baseUrl: 'https://example.test', fetch: fetchMock, getToken: () => 'session-token' })
+
+    await expect(client.getWorkspace()).resolves.toEqual({ workspace, revision: 3 })
+    await expect(client.saveWorkspace(workspace, 3)).resolves.toEqual({ updatedAt: '2026-11-27T12:00:00.000Z', revision: 4 })
+    const options = fetchMock.mock.calls[1]?.[1] as RequestInit
+    expect(JSON.parse(options.body as string)).toEqual({ workspace, revision: 3 })
+    expect(options.headers).toHaveProperty('Authorization', 'Bearer session-token')
+  })
+
+  it('maps workspace_conflict responses without retrying', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: 'workspace_conflict' }, 409))
+    const client = new AgentClient({ fetch: fetchMock })
+    const error: unknown = await client.saveWorkspace(createDefaultWorkspace(), 2).catch((value: unknown) => value)
+    expect(error).toMatchObject({ code: 'workspace_conflict', status: 409 })
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('sends the selected UI locale with Agent chat requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: reply }))
+    const client = new AgentClient({ fetch: fetchMock })
+    await client.sendMessage({ ...chatInput, locale: 'en' })
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(options.body as string).locale).toBe('en')
   })
 
   it('allows state saves above 64 KiB but rejects bodies above 512 KiB', async () => {

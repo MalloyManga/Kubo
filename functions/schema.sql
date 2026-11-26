@@ -41,6 +41,13 @@ CREATE TABLE app.agent_state (
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE app.workspaces (
+ owner_id uuid PRIMARY KEY REFERENCES app.users (id),
+ workspace jsonb NOT NULL,
+ revision bigint NOT NULL DEFAULT 0,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE app.notification_subscriptions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  owner_id uuid NOT NULL REFERENCES app.users (id),

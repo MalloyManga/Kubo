@@ -7,6 +7,7 @@ import type {
   ScanResponse,
   WebPushSubscriptionInput
 } from './agent-types'
+import type { AppLocale, WorkspaceState } from './kubo-canvas'
 
 const API_BASE_PATH = '/functions/v1/app'
 const DEFAULT_MAX_REQUEST_BYTES = 64 * 1024
@@ -27,6 +28,7 @@ export type AgentApiErrorCode =
   | 'upstream_error'
   | 'source_blocked'
   | 'state_conflict'
+  | 'workspace_conflict'
   | 'auth_failed'
   | 'code_expired'
 
@@ -43,6 +45,7 @@ const errorMessages: Record<AgentApiErrorCode, string> = {
   upstream_error: '服务暂时不可用，请稍后重试。',
   source_blocked: '来源地址不安全，请更换后重试。',
   state_conflict: '学习数据已在其他设备更新。本地内容已保留，请刷新后再处理。',
+  workspace_conflict: '画布已在其他设备更新。本地内容已保留，请刷新后再处理。',
   auth_failed: '验证码无效，请检查后重试。',
   code_expired: '验证码已过期，请重新获取。'
 }
@@ -74,6 +77,7 @@ export interface AgentChatInput {
   goals: string[]
   memories: string[]
   tasks: Array<{ title: string; dueAt: string | null }>
+  locale?: AppLocale
 }
 
 export interface AuthCodeRequestResult {
@@ -90,6 +94,16 @@ export interface RemoteAgentState {
 }
 
 export interface SaveAgentStateResult {
+  updatedAt: string
+  revision: number
+}
+
+export interface RemoteWorkspace {
+  workspace: WorkspaceState | null
+  revision: number
+}
+
+export interface SaveWorkspaceResult {
   updatedAt: string
   revision: number
 }
@@ -113,7 +127,8 @@ const agentChatSchema = z.object({
   context: contextSchema.optional(),
   goals: z.array(z.string().trim().min(1).max(200)).max(50),
   memories: z.array(z.string().trim().min(1).max(1_000)).max(100),
-  tasks: z.array(taskInputSchema).max(100)
+  tasks: z.array(taskInputSchema).max(100),
+  locale: z.enum(['en', 'zh']).optional()
 })
 
 const webPushEndpointSchema = z.string().url().max(2_048).refine(value => /^https?:\/\//i.test(value))
@@ -180,6 +195,16 @@ const saveStateResponseSchema = z.object({
     revision: revisionSchema
   })
 })
+const remoteWorkspaceResponseSchema = z.object({
+  workspace: z.unknown().nullable(),
+  revision: revisionSchema
+})
+const saveWorkspaceResponseSchema = z.object({
+  result: z.object({
+    updatedAt: z.string().min(1).max(100),
+    revision: revisionSchema
+  })
+})
 
 const knownErrorCodes = new Set<AgentApiErrorCode>([
   'invalid_input',
@@ -194,6 +219,7 @@ const knownErrorCodes = new Set<AgentApiErrorCode>([
   'upstream_error',
   'source_blocked',
   'state_conflict',
+  'workspace_conflict',
   'auth_failed',
   'code_expired'
 ])
@@ -374,6 +400,22 @@ export class AgentClient {
       { state: parsed.data, revision },
       saveStateResponseSchema,
       { ...this.config, maxRequestBytes: Math.min(configuredMax, MAX_REMOTE_STATE_BYTES) }
+    )
+    return response.result
+  }
+
+  async getWorkspace(): Promise<RemoteWorkspace> {
+    const response = await getApiJson('/workspace', remoteWorkspaceResponseSchema, this.config)
+    return { workspace: (response.workspace as WorkspaceState | null) ?? null, revision: response.revision }
+  }
+
+  async saveWorkspace(workspace: WorkspaceState, revision: number): Promise<SaveWorkspaceResult> {
+    if (!revisionSchema.safeParse(revision).success) throw new AgentApiError('invalid_input')
+    const response = await putApiJson(
+      '/workspace',
+      { workspace, revision },
+      saveWorkspaceResponseSchema,
+      { ...this.config, maxRequestBytes: 2 * 1024 * 1024 }
     )
     return response.result
   }
