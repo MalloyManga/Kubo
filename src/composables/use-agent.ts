@@ -14,7 +14,7 @@ import {
   setAgentTaskDone,
   updateAgentMemory as updateAgentMemoryInState
 } from '../core/agent-store'
-import type { AgentContext, AgentState } from '../core/agent-types'
+import type { AgentContext, AgentReply, AgentState } from '../core/agent-types'
 import { createSessionTokenStorage } from '../core/auth-client'
 import type { AnalysisResult } from '../core/types'
 import type { AppLocale } from '../core/kubo-canvas'
@@ -109,13 +109,13 @@ export function useAgent(
     if (isStandaloneAgent.value) void window.kubo?.hideAgent?.()
   }
 
-  async function sendAgentMessage(message: string) {
+  async function sendAgentMessage(message: string, appendUser = true): Promise<AgentReply | null> {
     const content = message.trim()
-    if (!content || agentSending.value) return
+    if (!content || agentSending.value) return null
     agentSending.value = true
     agentError.value = ''
     try {
-      commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
+      if (appendUser) commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
       const reply = await agentClient.sendMessage({
         message: content,
         context: currentAgentContext(),
@@ -123,8 +123,10 @@ export function useAgent(
         locale: getLocale()
       })
       commitAgentState(mergeAgentReply(loadAgentState(), reply))
+      return reply
     } catch (error) {
       agentError.value = error instanceof Error ? error.message : 'Agent 暂时无法回复，请重试。'
+      return null
     } finally {
       agentSending.value = false
     }

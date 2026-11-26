@@ -19,6 +19,13 @@ import { useAnalysisPreferences } from './composables/use-analysis-preferences'
 import { useCaptureAnalysis } from './composables/use-capture-analysis'
 import { useLearningProfile } from './composables/use-learning-profile'
 import { AgentClient, AgentApiError } from './core/agent-client'
+import {
+  createActivityFromReply,
+  createFailedActivity,
+  createRunningActivity,
+  markActivityRetry,
+  type ActivityGroup
+} from './core/activity'
 import { createSessionTokenStorage } from './core/auth-client'
 import {
   syncMemoriesFromMarkdown
@@ -64,6 +71,9 @@ const activeMatchId = computed(() => matchedCardIds.value[activeMatchIndex.value
 const feedbackStatus = ref<'idle' | 'loading' | 'saved'>('idle')
 const feedbackLabel = ref('')
 const answeredFlash = ref(false)
+const activityByMessageId = ref<Record<string, ActivityGroup>>({})
+const liveActivity = ref<ActivityGroup | null>(null)
+const failedActivity = ref<ActivityGroup | null>(null)
 const isOffline = ref(typeof navigator !== 'undefined' ? !navigator.onLine : false)
 let feedbackTimer: number | undefined
 let answeredTimer: number | undefined
@@ -112,7 +122,47 @@ function networkBlocked(): boolean {
 function refreshRemoteState() { return networkBlocked() ? Promise.resolve(false) : refreshRemoteStateBase() }
 function scanAgentSources(automatic = false) { return networkBlocked() ? Promise.resolve() : scanAgentSourcesBase(automatic) }
 function sendAccountCode() { return networkBlocked() ? Promise.resolve() : sendAccountCodeBase() }
-function sendAgentMessage(message: string) { return networkBlocked() ? Promise.resolve() : sendAgentMessageBase(message) }
+function currentActivityContext() {
+  return {
+    contextChars: buildWorkspaceContextSummary(workspace.value.widgets, identity.value.soulMd).length,
+    goals: agentState.value.goals.length,
+    memories: agentState.value.memories.length,
+    tasks: agentState.value.tasks.length
+  }
+}
+function attachActivity(group: ActivityGroup) {
+  const message = [...agentState.value.messages].reverse().find((item) => item.role === 'agent')
+  if (message) activityByMessageId.value = { ...activityByMessageId.value, [message.id]: group }
+  else failedActivity.value = group
+}
+async function sendAgentMessage(message: string) {
+  if (networkBlocked()) return
+  failedActivity.value = null
+  const group = createRunningActivity(message, workspace.value.settings.language, currentActivityContext())
+  liveActivity.value = group
+  const startedAt = performance.now()
+  const reply = await sendAgentMessageBase(message)
+  const durationMs = performance.now() - startedAt
+  if (reply) attachActivity(createActivityFromReply(group, reply, durationMs, currentActivityContext()))
+  else if (agentError.value) failedActivity.value = createFailedActivity(group, agentError.value, durationMs)
+  liveActivity.value = null
+}
+async function retryActivity(groupId: string) {
+  if (networkBlocked()) return
+  const group = failedActivity.value?.id === groupId
+    ? failedActivity.value
+    : Object.values(activityByMessageId.value).find((item) => item.id === groupId)
+  if (!group?.request) return
+  const retryGroup = markActivityRetry(group)
+  failedActivity.value = null
+  liveActivity.value = retryGroup
+  const startedAt = performance.now()
+  const reply = await sendAgentMessageBase(group.request.message, false)
+  const durationMs = performance.now() - startedAt
+  if (reply) attachActivity(createActivityFromReply(retryGroup, reply, durationMs, currentActivityContext()))
+  else if (agentError.value) failedActivity.value = createFailedActivity(retryGroup, agentError.value, durationMs)
+  liveActivity.value = null
+}
 function signInWithCode() { return networkBlocked() ? Promise.resolve() : signInWithCodeBase() }
 function togglePushNotifications() { return networkBlocked() ? Promise.resolve() : togglePushNotificationsBase() }
 
@@ -316,12 +366,16 @@ onBeforeUnmount(() => {
       :card-count="workspace.widgets.length"
       :sending="agentSending"
       :error="agentError"
+      :activities="activityByMessageId"
+      :live-activity="liveActivity"
+      :failed-activity="failedActivity"
       :orb-mood="orbMood"
       :agent-name="identity.agentName"
       :agent-avatar-url="identity.agentAvatarUrl"
       :instructions="identity.soulMd"
       @close="closeAgent"
       @send="sendAgentMessage"
+      @retry-activity="retryActivity"
       @mark-notification-read="markAgentNotificationRead"
       @update:agent-profile="updateAgentProfile"
     />
@@ -464,11 +518,15 @@ onBeforeUnmount(() => {
         :card-count="workspace.widgets.length"
         :sending="agentSending"
         :error="agentError"
+      :activities="activityByMessageId"
+      :live-activity="liveActivity"
+      :failed-activity="failedActivity"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
         @close="closeAgent"
         @update:mode="updateDesktopChatMode"
         @send="sendAgentMessage"
+      @retry-activity="retryActivity"
         @mark-notification-read="markAgentNotificationRead"
       />
 
@@ -496,12 +554,16 @@ onBeforeUnmount(() => {
         :card-count="workspace.widgets.length"
         :sending="agentSending"
         :error="agentError"
+      :activities="activityByMessageId"
+      :live-activity="liveActivity"
+      :failed-activity="failedActivity"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
         :agent-avatar-url="identity.agentAvatarUrl"
         :instructions="identity.soulMd"
         @close="closeAgent"
         @send="sendAgentMessage"
+      @retry-activity="retryActivity"
         @mark-notification-read="markAgentNotificationRead"
         @update:agent-profile="updateAgentProfile"
       />

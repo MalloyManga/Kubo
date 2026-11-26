@@ -14,10 +14,12 @@ import {
   Sparkles
 } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
+import type { ActivityGroup } from '../../core/activity'
 import { t } from '../../core/i18n'
 import type { DesktopChatMode } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import KuboOrb from './KuboOrb.vue'
+import ActivityGroupView from './ActivityGroup.vue'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -27,9 +29,15 @@ const props = withDefaults(defineProps<{
   sending: boolean
   error: string
   orbMood: KuboOrbState
+  activities?: Record<string, ActivityGroup>
+  liveActivity?: ActivityGroup | null
+  failedActivity?: ActivityGroup | null
   agentName?: string
 }>(), {
-  agentName: 'Kubor'
+  agentName: 'Kubor',
+  activities: () => ({}),
+  liveActivity: null,
+  failedActivity: null
 })
 
 const emit = defineEmits<{
@@ -37,6 +45,7 @@ const emit = defineEmits<{
   'update:mode': [mode: DesktopChatMode]
   send: [message: string]
   'mark-notification-read': [id: string]
+  'retry-activity': [groupId: string]
 }>()
 
 const draft = ref('')
@@ -298,7 +307,7 @@ function formatTime(iso: string): string {
         <!-- Message Stream -->
         <div v-else class="space-y-3 py-2">
           <article
-            v-for="msg in state.messages"
+            v-for="(msg, index) in state.messages"
             :key="msg.id"
             class="flex flex-col"
             :class="msg.role === 'user' ? 'items-end' : 'items-start'"
@@ -314,13 +323,20 @@ function formatTime(iso: string): string {
             <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
               {{ formatTime(msg.createdAt) }}
             </time>
+            <ActivityGroupView
+              v-if="msg.role === 'agent' && activities[msg.id]"
+              :group="activities[msg.id]"
+              class="self-start"
+              @retry="emit('retry-activity', $event)"
+            />
+            <ActivityGroupView
+              v-else-if="msg.role === 'user' && index === state.messages.length - 1 && (liveActivity || failedActivity)"
+              :group="liveActivity ?? failedActivity!"
+              class="self-start"
+              @retry="emit('retry-activity', $event)"
+            />
           </article>
 
-          <div v-if="sending" class="flex items-start">
-            <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
-              {{ t('chat.thinking', { name: agentName }) }}
-            </div>
-          </div>
         </div>
       </div>
     </div>

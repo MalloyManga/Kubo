@@ -2,9 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowUp, FileText, ImagePlus, Link2, Plus, X } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
+import type { ActivityGroup } from '../../core/activity'
 import { t } from '../../core/i18n'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import KuboOrb from './KuboOrb.vue'
+import ActivityGroupView from './ActivityGroup.vue'
 
 export interface ChatAttachment {
   id: string
@@ -22,6 +24,9 @@ const props = withDefaults(defineProps<{
   sending: boolean
   error: string
   orbMood: KuboOrbState
+  activities?: Record<string, ActivityGroup>
+  liveActivity?: ActivityGroup | null
+  failedActivity?: ActivityGroup | null
   agentName?: string
   agentAvatarUrl?: string
   instructions?: string
@@ -30,7 +35,10 @@ const props = withDefaults(defineProps<{
   agentName: 'Kubor',
   agentAvatarUrl: undefined,
   instructions: '',
-  standalone: false
+  standalone: false,
+  activities: () => ({}),
+  liveActivity: null,
+  failedActivity: null
 })
 
 const emit = defineEmits<{
@@ -38,6 +46,7 @@ const emit = defineEmits<{
   send: [message: string]
   'mark-notification-read': [id: string]
   'update:agentProfile': [payload: { agentName: string; instructions: string }]
+  'retry-activity': [groupId: string]
 }>()
 
 const draft = ref('')
@@ -310,7 +319,7 @@ function formatTime(iso: string): string {
           </div>
 
           <article
-            v-for="msg in state.messages"
+            v-for="(msg, index) in state.messages"
             :key="msg.id"
             class="flex flex-col"
             :class="msg.role === 'user' ? 'items-end' : 'items-start'"
@@ -326,13 +335,20 @@ function formatTime(iso: string): string {
             <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
               {{ formatTime(msg.createdAt) }}
             </time>
+            <ActivityGroupView
+              v-if="msg.role === 'agent' && activities[msg.id]"
+              :group="activities[msg.id]"
+              class="self-start"
+              @retry="emit('retry-activity', $event)"
+            />
+            <ActivityGroupView
+              v-else-if="msg.role === 'user' && index === state.messages.length - 1 && (liveActivity || failedActivity)"
+              :group="liveActivity ?? failedActivity!"
+              class="self-start"
+              @retry="emit('retry-activity', $event)"
+            />
           </article>
 
-          <div v-if="sending" class="flex items-start">
-            <div class="rounded-2xl bg-white px-3.5 py-2.5 text-xs text-zinc-500 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-400">
-              {{ t('chat.thinking', { name: agentName }) }}
-            </div>
-          </div>
         </div>
 
         <!-- Bottom Attachment Previews + Menu + Long Rounded Capsule Composer -->
