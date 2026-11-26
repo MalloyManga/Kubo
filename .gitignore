@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+.StudyLens.qoder.site
 .capacitor/
 *.log
 .DS_Store
