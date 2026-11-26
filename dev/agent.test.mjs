@@ -73,7 +73,7 @@ test('POST /agent forwards the contract and returns a validated AgentReply', asy
   assert.equal(captured.options.headers.Authorization, 'Bearer test-key')
   assert.equal(captured.body.model, 'deepseek-flash')
   assert.deepEqual(captured.body.response_format, { type: 'json_object' })
-  assert.deepEqual(JSON.parse(captured.body.messages[1].content), validPayload)
+  assert.deepEqual(JSON.parse(captured.body.messages[1].content), { ...validPayload, locale: 'zh' })
   assert.deepEqual((await response.json()).result, validReply)
 })
 

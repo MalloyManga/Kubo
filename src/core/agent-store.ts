@@ -266,3 +266,20 @@ export function markAgentNotificationRead(state: AgentState, id: string): AgentS
 export function getUnreadNotificationCount(state: AgentState): number {
   return state.notifications.filter(notification => !notification.read).length
 }
+
+export function memoriesToMarkdown(memories: AgentMemory[]): string {
+  return memories.map((memory) => `- ${memory.content}`).join('\n')
+}
+
+export function syncMemoriesFromMarkdown(state: AgentState, markdown: string): AgentState {
+  const createdAt = new Date().toISOString()
+  const lines = markdown.split(/\r?\n/).map((line) => line.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean)
+  const existing = new Set(state.memories.map((memory) => normalizeText(memory.content)))
+  const memories = [...state.memories]
+  for (const content of lines.slice(0, 200)) {
+    if (existing.has(normalizeText(content))) continue
+    existing.add(normalizeText(content))
+    memories.push({ id: createId(), content, source: 'user', confirmed: true, createdAt })
+  }
+  return { ...state, memories }
+}
