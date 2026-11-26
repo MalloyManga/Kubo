@@ -34,6 +34,8 @@ const documentNameDraft = ref('')
 const documentTextDraft = ref('')
 const documentSummaryDraft = ref('')
 const decorativeDraft = ref('ocean-wave')
+const timeModeDraft = ref<'clock' | 'countdown'>('clock')
+const timeTargetDraft = ref('')
 const imageInputRef = ref<HTMLInputElement | null>(null)
 
 function sync(widget: Widget | null) {
@@ -54,6 +56,8 @@ function sync(widget: Widget | null) {
   documentTextDraft.value = widget.type === 'document_material' ? widget.content.text ?? '' : ''
   documentSummaryDraft.value = widget.type === 'document_material' ? widget.content.summary ?? '' : ''
   decorativeDraft.value = widget.type === 'decorative' ? widget.content.preset : 'ocean-wave'
+  timeModeDraft.value = widget.type === 'time' ? widget.content.mode ?? 'clock' : 'clock'
+  timeTargetDraft.value = widget.type === 'time' ? widget.content.countdownTarget ?? '' : ''
 }
 watch(() => props.widget, sync, { immediate: true })
 
@@ -84,6 +88,7 @@ function save() {
   else if (base.type === 'image_material') widget = { ...base, content: { imageDataUrl: imageDraft.value, summary: imageSummaryDraft.value } }
   else if (base.type === 'document_material') widget = { ...base, content: { fileName: documentNameDraft.value.trim() || 'Document', text: documentTextDraft.value, summary: documentSummaryDraft.value } }
   else if (base.type === 'decorative') widget = { ...base, content: { preset: decorativeDraft.value } }
+  else if (base.type === 'time') widget = { ...base, content: { mode: timeModeDraft.value, ...(timeTargetDraft.value ? { countdownTarget: new Date(timeTargetDraft.value).toISOString() } : {}) } }
   emit('save', { ...widget, updatedAt: now.toISOString() })
 }
 function handleKeydown(event: KeyboardEvent) {
@@ -144,7 +149,11 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') window.removeEventLis
             <div v-else-if="widget.type === 'link_material'" class="space-y-2"><input v-model="linkDraft" type="url" :placeholder="t('canvas.linkPlaceholder')" class="w-full rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#27282e]" /><textarea v-model="linkSummaryDraft" rows="6" class="w-full rounded-2xl bg-white p-3 text-sm dark:bg-[#27282e]"></textarea></div>
             <div v-else-if="widget.type === 'image_material'" class="space-y-2"><img v-if="imageDraft" :src="imageDraft" alt="" class="max-h-64 w-full rounded-2xl object-cover" /><input ref="imageInputRef" type="file" accept="image/*" class="hidden" @change="handleImagePick(($event.target as HTMLInputElement).files)" /><button type="button" class="inline-flex items-center gap-1 text-xs font-medium text-[#02A3FE]" @click="imageInputRef?.click()"><ImagePlus class="h-4 w-4" />{{ t('chat.addImage') }}</button><textarea v-model="imageSummaryDraft" rows="5" class="w-full rounded-2xl bg-white p-3 text-sm dark:bg-[#27282e]"></textarea></div>
             <div v-else-if="widget.type === 'document_material'" class="space-y-2"><input v-model="documentNameDraft" type="text" class="w-full rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#27282e]" /><textarea v-model="documentTextDraft" rows="10" class="w-full rounded-2xl bg-white p-3 text-sm dark:bg-[#27282e]"></textarea><textarea v-model="documentSummaryDraft" rows="4" class="w-full rounded-2xl bg-white p-3 text-sm dark:bg-[#27282e]"></textarea></div>
-            <select v-else-if="widget.type === 'decorative'" v-model="decorativeDraft" class="w-full rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#27282e]"><option value="ocean-wave">Ocean wave</option><option value="dots">Dots</option><option value="gradient">Gradient</option></select>
+            <section v-else-if="widget.type === 'time'" class="space-y-2">
+              <label class="block space-y-1 text-xs"><span class="font-medium text-zinc-500">Mode</span><select v-model="timeModeDraft" class="w-full rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#27282e]"><option value="clock">Clock</option><option value="countdown">Countdown</option></select></label>
+              <label v-if="timeModeDraft === 'countdown'" class="block space-y-1 text-xs"><span class="font-medium text-zinc-500">Target</span><input v-model="timeTargetDraft" type="datetime-local" class="w-full rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#27282e]" /></label>
+            </section>
+            <select v-else-if="widget.type === 'decorative'" v-model="decorativeDraft" class="w-full rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#27282e]"><option value="ocean-wave">Ocean wave</option><option value="dots">Dots</option><option value="gradient">Gradient</option><option value="rolling-cubes">Rolling Cubes</option></select>
             <div v-else class="rounded-2xl bg-white p-4 text-xs text-zinc-500 dark:bg-[#27282e]">{{ t('widget.empty') }}</div>
           </div>
           <footer class="flex items-center justify-end gap-2 border-t border-zinc-900/8 px-5 py-4 dark:border-white/10"><button type="button" class="rounded-xl px-4 py-2 text-xs font-medium text-zinc-500" @click="emit('close')">{{ t('common.cancel') }}</button><button type="button" data-testid="widget-editor-save" class="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]" @click="save"><Check class="h-3.5 w-3.5" />{{ t('common.save') }}</button></footer>

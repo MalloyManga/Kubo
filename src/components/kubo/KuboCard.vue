@@ -34,6 +34,8 @@ import {
   getTimetablePresentation
 } from '../../core/widget-presentation'
 import KuboWaveBorder from './KuboWaveBorder.vue'
+import DigitalTime from './DigitalTime.vue'
+import RollingCubes from './RollingCubes.vue'
 
 const props = withDefaults(defineProps<{
   widget: Widget
@@ -107,7 +109,6 @@ watch(presetId, (next, prev) => {
   frostTimer = window.setTimeout(() => { isMorphFrosting.value = false; frostTimer = undefined }, 280)
 })
 
-const timeText = computed(() => now.value.toLocaleTimeString(locale.value === 'zh' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', hour12: false }))
 const dateText = computed(() => now.value.toLocaleDateString(locale.value === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', weekday: 'short' }))
 const scheduleEntries = computed<ScheduleEntry[]>(() => card.value.type === 'timetable' ? card.value.content.entries : [])
 const timetable = computed(() => getTimetablePresentation(scheduleEntries.value, presetId.value, now.value))
@@ -314,7 +315,7 @@ function handleResizePointerDown(event: PointerEvent | MouseEvent) {
         <template v-else-if="card.type === 'time'">
           <template v-if="isSummary">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-mono-tabular text-xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span>
+              <DigitalTime :mode="card.content.mode ?? 'clock'" :target="card.content.countdownTarget" class="text-xl" />
               <div class="min-w-0 text-right">
                 <p v-if="courseState.current || courseState.next" class="break-words text-[10px] font-semibold text-zinc-800 dark:text-zinc-200">{{ courseState.current?.title || courseState.next?.title }}</p>
                 <p v-else class="text-[10px] text-zinc-500">{{ t('widget.freeRhythm') }}</p>
@@ -323,7 +324,7 @@ function handleResizePointerDown(event: PointerEvent | MouseEvent) {
             </div>
           </template>
           <template v-else-if="isMedium">
-            <div class="flex flex-wrap items-baseline justify-between gap-1.5"><span class="font-mono-tabular text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span><span class="break-words text-[10px] text-zinc-500">{{ dateText }}</span></div>
+            <div class="flex flex-wrap items-baseline justify-between gap-1.5"><DigitalTime :mode="card.content.mode ?? 'clock'" :target="card.content.countdownTarget" class="text-2xl" /><span class="break-words text-[10px] text-zinc-500">{{ dateText }}</span></div>
             <div class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]">
               <template v-if="courseState.current"><p class="break-words text-[10px] font-medium text-[#02A3FE]">{{ t('widget.inClassNow') }} · {{ courseState.current.endTime }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ courseState.current.title }}</p></template>
               <template v-else-if="courseState.next"><p class="break-words text-[10px] font-medium text-zinc-500">{{ t('widget.nextStarts', { time: courseState.next.startTime }) }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ courseState.next.title }}</p></template>
@@ -332,7 +333,7 @@ function handleResizePointerDown(event: PointerEvent | MouseEvent) {
           </template>
           <template v-else>
             <div>
-              <div class="flex flex-wrap items-baseline justify-between gap-1.5"><span class="font-mono-tabular text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span><span class="break-words text-[10px] text-zinc-500">{{ dateText }}</span></div>
+              <div class="flex flex-wrap items-baseline justify-between gap-1.5"><DigitalTime :mode="card.content.mode ?? 'clock'" :target="card.content.countdownTarget" class="text-2xl" /><span class="break-words text-[10px] text-zinc-500">{{ dateText }}</span></div>
               <p class="mt-1 text-[11px] font-medium text-zinc-500">{{ courseState.status === 'in-class' ? t('widget.focusNow') : courseState.status === 'upcoming' ? t('widget.startingSoon') : t('widget.selfStudy') }}</p>
             </div>
             <div class="rounded-xl bg-[#f7f7f5] p-2.5 dark:bg-[#27282e]">
@@ -393,7 +394,7 @@ function handleResizePointerDown(event: PointerEvent | MouseEvent) {
           <p v-if="!showFullDocument && documentExcerpt" class="text-[10px] text-zinc-400">{{ t('widget.excerpt') }} · {{ t('widget.words', { count: documentWords }) }}</p>
         </template>
 
-        <template v-else><p class="break-words text-xs text-zinc-500">{{ genericText }}</p></template>
+        <template v-else><RollingCubes v-if="card.type === 'decorative' && card.content.preset === 'rolling-cubes'" /><p v-else class="break-words text-xs text-zinc-500">{{ genericText }}</p></template>
       </div>
     </div>
 

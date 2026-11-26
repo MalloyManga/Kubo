@@ -83,7 +83,7 @@ export interface WidgetContentMap {
   todo: { items: TodoItem[] }
   exams: { entries: ExamEntry[] }
   note: { text: string }
-  time: Record<string, never>
+  time: { mode?: 'clock' | 'countdown'; countdownTarget?: string }
   decorative: { preset: string }
   link_material: { url: string; summary?: string; monitoringRequested?: boolean }
   image_material: { imageDataUrl: string; summary?: string }
@@ -263,7 +263,7 @@ export function createWidget<T extends WidgetType>(
 ): Extract<Widget, { type: T }> {
   const timestamp = now.toISOString()
   const cols = overrides.cols ?? (type === 'timetable' ? 2 : type === 'time' ? 2 : 2)
-  const rows = overrides.rows ?? (type === 'timetable' ? 4 : type === 'learning_goals' ? 2 : 1)
+  const rows = overrides.rows ?? (type === 'timetable' ? 4 : type === 'learning_goals' || type === 'decorative' ? 2 : 1)
   const base = {
     id: createId(type),
     type,
@@ -288,7 +288,7 @@ export function appendWidgetToWorkspace(
   overrides: Partial<BaseWidget & { content: unknown }> = {}
 ): Widget[] {
   const cols = (overrides.cols ?? 2) as WidgetCols
-  const rows = (overrides.rows ?? 1) as WidgetRows
+  const rows = (overrides.rows ?? (type === 'timetable' ? 4 : type === 'learning_goals' || type === 'decorative' ? 2 : 1)) as WidgetRows
   const widget = createWidget(type, {
     ...overrides,
     cols,

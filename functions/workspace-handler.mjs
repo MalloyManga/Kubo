@@ -112,7 +112,12 @@ function sanitizeContent(type, value) {
       if (!text(value.text, 20000, false)) throw new HttpError('invalid_payload', 400)
       return { text: value.text }
     case 'time':
-      return {}
+      if (value.mode !== undefined && !['clock', 'countdown'].includes(value.mode)) throw new HttpError('invalid_payload', 400)
+      if (value.countdownTarget !== undefined && !isIsoDate(value.countdownTarget)) throw new HttpError('invalid_payload', 400)
+      return {
+        ...(value.mode === undefined ? {} : { mode: value.mode }),
+        ...(value.countdownTarget === undefined ? {} : { countdownTarget: value.countdownTarget })
+      }
     case 'decorative':
       if (!text(value.preset, 100)) throw new HttpError('invalid_payload', 400)
       return { preset: value.preset }
