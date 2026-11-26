@@ -224,6 +224,7 @@ export function createHandler(env = {}, options = {}) {
   const randomUUID = options.randomUUID ?? (() => crypto.randomUUID())
   const resolveRepository = createRepositoryResolver(options)
   const appOrigin = normalizeAppOrigin(env.APP_ORIGIN)
+  const sendCode = options.sendCode
 
   return async function handleRequest(request) {
     const url = new URL(request.url)
@@ -402,13 +403,21 @@ export function createHandler(env = {}, options = {}) {
         return respond(await handleNotification(request.method, route, payload, { user, repository }))
       }
 
-      if (route === 'request-code' || route === 'verify') validateAuthPayload(route, payload)
+      const authRoute = route === 'request-code' || route === 'verify'
+      let authPayload
+      if (authRoute) {
+        authPayload = validateAuthPayload(route, payload)
+        if (!env.APP_AUTH_SECRET?.trim() || (route === 'request-code' && !sendCode)) {
+          return respond({ error: 'service_not_configured' }, 503)
+        }
+      }
       const repository = await resolveRepository('authRepository')
-      const result = await handleAuth(route, payload, {
+      const result = await handleAuth(route, authPayload ?? payload, {
         request,
         appOrigin,
         repository,
-        sendCode: options.sendCode,
+        sendCode,
+        authSecret: env.APP_AUTH_SECRET,
         now,
         randomBytes,
         randomUUID

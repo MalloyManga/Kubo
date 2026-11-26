@@ -308,6 +308,23 @@ async function sha256Hex(value) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+function requireAuthSecret(secret) {
+  if (typeof secret !== 'string' || !secret.trim()) throw new HttpError('service_not_configured', 503)
+  return secret
+}
+
+async function codeHash(email, code, secret) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(requireAuthSecret(secret)),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  )
+  const digest = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${email}\n${code}`))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function hasBearerToken(request) {
   return /^Bearer [A-Za-z0-9_-]{43}$/.test(request.headers.get('authorization') ?? '')
 }
@@ -421,6 +438,7 @@ export async function handleAuth(action, payload, {
   appOrigin,
   repository,
   sendCode,
+  authSecret,
   now = Date.now,
   randomBytes = (size) => crypto.getRandomValues(new Uint8Array(size)),
   randomUUID = () => crypto.randomUUID()
@@ -430,11 +448,12 @@ export async function handleAuth(action, payload, {
   if (action === 'request-code') {
     const input = validateAuthPayload(action, payload)
     if (typeof sendCode !== 'function') throw new HttpError('service_not_configured', 503)
+    requireAuthSecret(authSecret)
     const code = generateCode(randomBytes)
     const issued = await repository.issueCode({
       email: input.email,
       challengeId: randomUUID(),
-      codeHash: await sha256Hex(`${input.email}\n${code}`),
+      codeHash: await codeHash(input.email, code, authSecret),
       now: timestamp
     })
     if (!issued.issued) {
@@ -455,9 +474,10 @@ export async function handleAuth(action, payload, {
 
   if (action === 'verify') {
     const input = validateAuthPayload(action, payload)
+    requireAuthSecret(authSecret)
     const status = await repository.consumeCode({
       email: input.email,
-      codeHash: await sha256Hex(`${input.email}\n${input.code}`),
+      codeHash: await codeHash(input.email, input.code, authSecret),
       now: timestamp
     })
     if (status === 'locked') throw new HttpError('too_many_attempts', 429, { 'Retry-After': String(CODE_TTL_MS / 1000) })

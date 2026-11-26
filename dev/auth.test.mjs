@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { createHash, createHmac } from 'node:crypto'
 import { test } from 'node:test'
 import { createHandler } from '../functions/handler.mjs'
 import { createAuthRepository } from '../functions/auth-handler.mjs'
+import { createEmailProvider } from '../functions/email-provider.mjs'
+
+const TEST_AUTH_SECRET = 'test-only-auth-pepper'
 
 class FakeQuery {
   constructor(db, table) {
@@ -120,7 +124,7 @@ function setup(options = {}) {
   let tokenSequence = 0
   const sent = []
   const repository = createAuthRepository(db)
-  const handler = createHandler({ APP_ORIGIN: 'http://localhost', ...options.env }, {
+  const handler = createHandler({ APP_ORIGIN: 'http://localhost', APP_AUTH_SECRET: TEST_AUTH_SECRET, ...options.env }, {
     authRepository: repository,
     sendCode: options.sendCode ?? (async (message) => sent.push(message)),
     now: () => clock,
@@ -156,9 +160,32 @@ test('POST /auth/request-code normalizes email and stores only a hash', async ()
   assert.equal(db.tables.auth_codes.length, 1)
   assert.equal(db.tables.auth_codes[0].email, 'user@example.com')
   assert.match(db.tables.auth_codes[0].code_hash, /^[0-9a-f]{64}$/)
+  const expectedHash = createHmac('sha256', TEST_AUTH_SECRET).update('user@example.com\n123456').digest('hex')
+  const plainHash = createHash('sha256').update('user@example.com\n123456').digest('hex')
+  assert.equal(db.tables.auth_codes[0].code_hash, expectedHash)
+  assert.notEqual(db.tables.auth_codes[0].code_hash, plainHash)
   assert.equal(db.tables.auth_codes[0].code_hash.includes('123456'), false)
   assert.equal(db.tables.auth_codes[0].attempts, 0)
   assert.equal(db.tables.auth_codes[0].version, 0)
+})
+
+test('POST /auth/verify uses the configured HMAC pepper', async () => {
+  const { db, handler } = setup()
+  await handler(request('/auth/request-code', { email: 'user@example.com' }))
+  const storedHash = db.tables.auth_codes[0].code_hash
+
+  const differentPepper = setup({
+    db,
+    env: { APP_AUTH_SECRET: 'different-test-pepper' }
+  })
+  const rejected = await differentPepper.handler(request('/auth/verify', { email: 'user@example.com', code: '123456' }))
+  assert.equal(rejected.status, 400)
+  assert.deepEqual(await rejected.json(), { error: 'invalid_code' })
+  assert.equal(db.tables.auth_codes[0].code_hash, storedHash)
+  assert.equal(db.tables.users.length, 0)
+
+  const accepted = await handler(request('/auth/verify', { email: 'user@example.com', code: '123456' }))
+  assert.equal(accepted.status, 200)
 })
 
 test('POST /auth/request-code enforces a resend cooldown', async () => {
@@ -291,7 +318,7 @@ test('auth routes reject invalid email and code input', async () => {
 
 test('auth request fails safely when mail delivery is unavailable', async () => {
   const db = new FakeDb()
-  const missing = createHandler({}, { authRepository: createAuthRepository(db) })
+  const missing = createHandler({ APP_AUTH_SECRET: TEST_AUTH_SECRET }, { authRepository: createAuthRepository(db) })
   const missingResponse = await missing(request('/auth/request-code', { email: 'user@example.com' }))
   assert.equal(missingResponse.status, 503)
   assert.deepEqual(await missingResponse.json(), { error: 'service_not_configured' })
@@ -303,6 +330,46 @@ test('auth request fails safely when mail delivery is unavailable', async () => 
   assert.deepEqual(await failedResponse.json(), { error: 'code_delivery_failed' })
 })
 
+test('auth code issuance and verification require APP_AUTH_SECRET', async () => {
+  for (const authSecret of [undefined, '', '   ']) {
+    const db = new FakeDb()
+    let sendCount = 0
+    const handler = createHandler({ APP_AUTH_SECRET: authSecret }, {
+      authRepository: createAuthRepository(db),
+      sendCode: async () => { sendCount += 1 }
+    })
+    const issued = await handler(request('/auth/request-code', { email: 'user@example.com' }))
+    assert.equal(issued.status, 503)
+    assert.deepEqual(await issued.json(), { error: 'service_not_configured' })
+    assert.equal(sendCount, 0)
+    assert.equal(db.tables.auth_codes.length, 0)
+
+    const verified = await handler(request('/auth/verify', { email: 'user@example.com', code: '123456' }))
+    assert.equal(verified.status, 503)
+    assert.deepEqual(await verified.json(), { error: 'service_not_configured' })
+    assert.equal(db.tables.users.length, 0)
+  }
+})
+
+test('auth request uses the injected Resend provider callback contract', async () => {
+  let captured
+  const sendCode = createEmailProvider({
+    apiKey: 'test-resend-key',
+    from: 'StudyLens <login@example.com>',
+    fetchImpl: async (url, options) => {
+      captured = { url, body: JSON.parse(options.body) }
+      return new Response(JSON.stringify({ id: 'test-message-id' }), { status: 200 })
+    }
+  })
+  const { handler } = setup({ sendCode })
+  const response = await handler(request('/auth/request-code', { email: 'user@example.com' }))
+  assert.equal(response.status, 200)
+  assert.equal(captured.url, 'https://api.resend.com/emails')
+  assert.deepEqual(captured.body.to, ['user@example.com'])
+  assert.match(captured.body.text, /123456/)
+  assert.match(captured.body.html, /123456/)
+})
+
 test('auth routes map database configuration failures without provider details', async () => {
   const db = new FakeDb()
   db.error = 'database_credential_rejected'
@@ -311,7 +378,7 @@ test('auth routes map database configuration failures without provider details',
   assert.equal(response.status, 503)
   assert.deepEqual(await response.json(), { error: 'database_credential_rejected' })
 
-  const unconfigured = createHandler({})
+  const unconfigured = createHandler({ APP_AUTH_SECRET: TEST_AUTH_SECRET }, { sendCode: async () => {} })
   const unconfiguredResponse = await unconfigured(request('/auth/request-code', { email: 'user@example.com' }))
   assert.equal(unconfiguredResponse.status, 503)
   assert.deepEqual(await unconfiguredResponse.json(), { error: 'database_not_configured' })
