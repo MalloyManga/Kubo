@@ -1,7 +1,7 @@
 const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, screen, Tray } = require('electron')
 const path = require('node:path')
 
-const SITE_URL = 'https://studylens-i68p2x8jx2u.qoder.zone'
+const DEFAULT_SITE_URL = 'https://studylens-i68p2x8jx2u.qoder.zone'
 const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+L'
 
 let captureWindow = null
@@ -9,6 +9,22 @@ let agentWindow = null
 let agentContext = null
 let tray = null
 let quitting = false
+
+function resolveSiteUrl(configuredUrl) {
+  const value = configuredUrl?.trim() || DEFAULT_SITE_URL
+
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Unsupported protocol')
+    }
+    return parsed.toString()
+  } catch {
+    throw new Error('STUDYLENS_SITE_URL must be a valid HTTP(S) URL.')
+  }
+}
+
+const SITE_URL = resolveSiteUrl(process.env.STUDYLENS_SITE_URL)
 
 function createTray() {
   try {
