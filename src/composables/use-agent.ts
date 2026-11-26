@@ -17,11 +17,12 @@ import {
 import type { AgentContext, AgentState } from '../core/agent-types'
 import { createSessionTokenStorage } from '../core/auth-client'
 import type { AnalysisResult } from '../core/types'
+import type { AppLocale } from '../core/kubo-canvas'
 import { useAgentAccount } from './use-agent-account'
 import { usePushNotifications } from './use-push-notifications'
 
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
-const AGENT_STATE_EVENT = 'studylens:agent-state'
+const AGENT_STATE_EVENT = 'kubo:agent-state'
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
 
 function readPreference(key: string): string | null {
@@ -36,7 +37,9 @@ export function useAgent(
   result: Ref<AnalysisResult | null>,
   isElectron: ComputedRef<boolean>,
   startCapture: () => Promise<void>,
-  onNotice: (message: string) => void
+  onNotice: (message: string) => void,
+  getLocale: () => AppLocale = () => 'en',
+  getCanvasContext: () => string | undefined = () => undefined
 ) {
   const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
   const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
@@ -65,11 +68,12 @@ export function useAgent(
 
   function currentAgentContext(): AgentContext | undefined {
     const context = agentPanelContext.value
-    if (!context) return undefined
+    const canvasContext = getCanvasContext()
+    if (!context && !canvasContext) return undefined
     return {
-      originalText: context.originalText,
-      summary: context.summary,
-      translation: context.translation
+      originalText: context?.originalText,
+      summary: [context?.summary, canvasContext].filter(Boolean).join('\n\n') || undefined,
+      translation: context?.translation
     }
   }
 
@@ -92,7 +96,7 @@ export function useAgent(
   async function openAgent() {
     agentError.value = ''
     if (isElectron.value) {
-      await window.studyLens?.showAgent?.()
+      await window.kubo?.showAgent?.()
       return
     }
     isAgentOpen.value = true
@@ -102,7 +106,7 @@ export function useAgent(
   function closeAgent() {
     isAgentOpen.value = false
     agentError.value = ''
-    if (isStandaloneAgent.value) void window.studyLens?.hideAgent?.()
+    if (isStandaloneAgent.value) void window.kubo?.hideAgent?.()
   }
 
   async function sendAgentMessage(message: string) {
@@ -115,7 +119,8 @@ export function useAgent(
       const reply = await agentClient.sendMessage({
         message: content,
         context: currentAgentContext(),
-        ...agentRequestState()
+        ...agentRequestState(),
+        locale: getLocale()
       })
       commitAgentState(mergeAgentReply(loadAgentState(), reply))
     } catch (error) {
@@ -230,27 +235,27 @@ export function useAgent(
   })
 
   watch(result, (value) => {
-    if (!isStandaloneAgent.value) void window.studyLens?.setAgentContext?.(value)
+    if (!isStandaloneAgent.value) void window.kubo?.setAgentContext?.(value)
   }, { deep: true })
 
   onMounted(() => {
     document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
-    unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => {
+    unsubscribeCapture = window.kubo?.onCaptureTriggered(() => {
       isAgentOpen.value = false
       void startCapture()
     })
     if (isStandaloneAgent.value) {
-      unsubscribeAgentContext = window.studyLens?.onAgentContext?.((context) => {
+      unsubscribeAgentContext = window.kubo?.onAgentContext?.((context) => {
         standaloneAgentContext.value = context
       })
-      void window.studyLens?.getAgentContext?.().then((context) => {
+      void window.kubo?.getAgentContext?.().then((context) => {
         standaloneAgentContext.value = context
       }).catch(() => {
         agentError.value = '暂时无法读取当前分析内容。'
       })
       void push.requestAgentNotifications()
     } else {
-      void window.studyLens?.setAgentContext?.(result.value)
+      void window.kubo?.setAgentContext?.(result.value)
     }
     window.addEventListener('storage', syncAgentState)
     window.addEventListener(AGENT_STATE_EVENT, syncAgentState)

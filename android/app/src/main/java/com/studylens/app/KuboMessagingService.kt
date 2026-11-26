@@ -3,7 +3,7 @@ package com.studylens.app
 import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
 
-class StudyLensMessagingService : FirebaseMessagingService() {
+class KuboMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         persistToken(this, token)

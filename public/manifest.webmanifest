@@ -1,6 +1,6 @@
 {
-  "name": "StudyLens",
-  "short_name": "StudyLens",
+  "name": "Kubo",
+  "short_name": "Kubo",
   "description": "AI-powered screen lens for language learning",
   "start_url": "/",
   "scope": "/",

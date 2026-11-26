@@ -22,14 +22,14 @@ const emit = defineEmits<{
 
 <template>
   <header class="sticky top-0 z-20 mx-auto flex min-h-[66px] w-full max-w-[1080px] flex-wrap items-center gap-2 border-b border-line bg-canvas/90 py-2.5 backdrop-blur-xl">
-    <button type="button" class="inline-flex cursor-pointer items-center gap-2.5 p-0 text-[17px] font-bold tracking-[-0.02em] text-content" aria-label="StudyLens" @click="emit('brand')">
+    <button type="button" class="inline-flex cursor-pointer items-center gap-2.5 p-0 text-[17px] font-bold tracking-[-0.02em] text-content" aria-label="Kubo" @click="emit('brand')">
       <span class="grid grid-cols-2 grid-rows-2 gap-[3px] rounded-[7px] border border-accent/25 bg-accent-soft p-[5px]" aria-hidden="true">
         <i class="size-2 rounded-[2px] bg-accent" />
         <i class="size-2 rounded-[2px] bg-accent" />
         <i class="size-2 rounded-[2px] bg-accent" />
         <i class="size-2 rounded-[2px] bg-accent opacity-35" />
       </span>
-      <span>StudyLens</span>
+      <span>Kubo</span>
     </button>
 
     <span class="order-3 inline-flex w-full items-center gap-2 text-xs text-muted min-[541px]:order-none min-[541px]:ml-5 min-[541px]:w-auto">

@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
   <aside ref="panel" class="fixed z-[90] box-border w-[380px] max-w-[calc(100vw-32px)] overflow-auto overscroll-contain rounded-[14px] border border-line-strong bg-[#141a22]/95 p-4 text-content shadow-2xl backdrop-blur-xl" :style="panelStyle" role="dialog" aria-label="内容分析结果">
     <header class="flex items-center justify-between gap-2.5">
       <div>
-        <p class="mb-1 text-[10px] font-bold tracking-[0.12em] text-accent">STUDYLENS</p>
+        <p class="mb-1 text-[10px] font-bold tracking-[0.12em] text-accent">KUBO</p>
         <h2 class="m-0 text-[17px] font-semibold tracking-[-0.01em]">{{ fromCache ? '缓存结果' : '分析完成' }}</h2>
       </div>
       <IconButton label="关闭结果" @click="emit('close')" />

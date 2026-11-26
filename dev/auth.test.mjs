@@ -355,7 +355,7 @@ test('auth request uses the injected Resend provider callback contract', async (
   let captured
   const sendCode = createEmailProvider({
     apiKey: 'test-resend-key',
-    from: 'StudyLens <login@example.com>',
+    from: 'Kubo <login@example.com>',
     fetchImpl: async (url, options) => {
       captured = { url, body: JSON.parse(options.body) }
       return new Response(JSON.stringify({ id: 'test-message-id' }), { status: 200 })

@@ -131,7 +131,7 @@ class AgentNotificationsPlugin : Plugin() {
             val token = Tasks.await(FirebaseMessaging.getInstance().token, 15, TimeUnit.SECONDS)
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-            if (token != null) StudyLensMessagingService.persistToken(context, token)
+            if (token != null) KuboMessagingService.persistToken(context, token)
             resolveFcmToken(call, token != null, token)
         } catch (_: Exception) {
             resolveFcmToken(call, false, null)

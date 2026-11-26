@@ -29,9 +29,9 @@ const SITE_URL = resolveSiteUrl(process.env.STUDYLENS_SITE_URL)
 function createTray() {
   try {
     tray = new Tray(path.join(__dirname, '../build/icon.png'))
-    tray.setToolTip('StudyLens')
+    tray.setToolTip('Kubo')
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'StudyLens', enabled: false },
+      { label: 'Kubo', enabled: false },
       { type: 'separator' },
       { label: `Start capture (${CAPTURE_SHORTCUT})`, click: showCapture },
       { label: 'Open learning agent', click: showAgent },
@@ -39,7 +39,7 @@ function createTray() {
       { label: 'Quit', click: () => app.quit() }
     ]))
   } catch (error) {
-    console.warn('StudyLens 托盘创建失败，全局快捷键仍可使用。', error)
+    console.warn('Kubo 托盘创建失败，全局快捷键仍可使用。', error)
   }
 }
 
@@ -92,7 +92,7 @@ function createCaptureWindow() {
   captureWindow.webContents.on('will-navigate', (event, target) => {
     if (isAllowedNavigation(target)) return
     event.preventDefault()
-    console.warn('StudyLens 已阻止外部页面导航。')
+    console.warn('Kubo 已阻止外部页面导航。')
   })
 
   if (!app.isPackaged) {
@@ -142,7 +142,7 @@ function createAgentWindow() {
   agentWindow.webContents.on('will-navigate', (event, target) => {
     if (isAllowedNavigation(target)) return
     event.preventDefault()
-    console.warn('StudyLens 已阻止外部页面导航。')
+    console.warn('Kubo 已阻止外部页面导航。')
   })
   agentWindow.webContents.on('did-finish-load', () => {
     agentWindow?.webContents.send('agent:context', agentContext)
@@ -213,9 +213,9 @@ app.whenReady().then(() => {
 
   const registered = globalShortcut.register(CAPTURE_SHORTCUT, showCapture)
   if (!registered) {
-    console.warn(`StudyLens 全局快捷键注册失败：${CAPTURE_SHORTCUT} 不可用，可能已被其他应用占用；请使用托盘菜单 Start capture。`)
+    console.warn(`Kubo 全局快捷键注册失败：${CAPTURE_SHORTCUT} 不可用，可能已被其他应用占用；请使用托盘菜单 Start capture。`)
   } else {
-    console.info(`StudyLens 全局快捷键已注册：${CAPTURE_SHORTCUT}`)
+    console.info(`Kubo 全局快捷键已注册：${CAPTURE_SHORTCUT}`)
   }
 
   ipcMain.handle('capture:show', (event) => {

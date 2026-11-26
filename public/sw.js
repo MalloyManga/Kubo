@@ -11,7 +11,7 @@ self.addEventListener('push', (event) => {
 
   const title = typeof payload.title === 'string' && payload.title.trim()
     ? payload.title
-    : 'StudyLens'
+    : 'Kubo'
   const body = typeof payload.body === 'string' ? payload.body : ''
   const sourceUrl = typeof payload.url === 'string'
     ? payload.url

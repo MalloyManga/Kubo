@@ -21,5 +21,5 @@ createServer(async (request, response) => {
     response.end(JSON.stringify({ error: 'internal_error' }))
   }
 }).listen(port, '127.0.0.1', () => {
-  console.log(`StudyLens function local server: http://127.0.0.1:${port}`)
+  console.log(`Kubo function local server: http://127.0.0.1:${port}`)
 })

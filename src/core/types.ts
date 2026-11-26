@@ -67,7 +67,7 @@ export interface InferenceProvider {
   analyze(input: ProviderInput): Promise<AnalysisResult>
 }
 
-export interface StudyLensBridge {
+export interface KuboBridge {
   platform: 'electron'
   showCapture(): Promise<void>
   hideCapture(): Promise<void>

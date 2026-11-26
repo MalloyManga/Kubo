@@ -32,13 +32,13 @@ export function useCaptureAnalysis(
     selectionRect.value = null
     mode.value = 'selecting'
 
-    if (window.studyLens) {
+    if (window.kubo) {
       try {
-        await window.studyLens.setInteractive(true)
-        await window.studyLens.showCapture()
+        await window.kubo.setInteractive(true)
+        await window.kubo.showCapture()
       } catch {
         mode.value = 'error'
-        errorMessage.value = '无法启动屏幕截取，请重启 StudyLens 后重试。'
+        errorMessage.value = '无法启动屏幕截取，请重启 Kubo 后重试。'
       }
     }
   }
@@ -63,7 +63,7 @@ export function useCaptureAnalysis(
   }
 
   async function handleCapture(rect: CaptureRect) {
-    if (!window.studyLens) {
+    if (!window.kubo) {
       errorMessage.value = '浏览器预览不支持真实截屏，请使用 Electron 桌面端。'
       mode.value = 'error'
       return
@@ -74,7 +74,7 @@ export function useCaptureAnalysis(
     errorMessage.value = ''
 
     try {
-      await analyzeImage(await window.studyLens.captureScreen(rect))
+      await analyzeImage(await window.kubo.captureScreen(rect))
     } catch {
       errorMessage.value = '屏幕截取失败，请检查系统屏幕录制权限后重试。'
       mode.value = 'error'
@@ -115,14 +115,14 @@ export function useCaptureAnalysis(
 
   function handleCancel() {
     mode.value = 'idle'
-    if (window.studyLens) void window.studyLens.hideCapture()
+    if (window.kubo) void window.kubo.hideCapture()
   }
 
   function closeResult() {
     result.value = null
     selectionRect.value = null
     mode.value = 'idle'
-    if (window.studyLens) void window.studyLens.hideCapture()
+    if (window.kubo) void window.kubo.hideCapture()
   }
 
   return {

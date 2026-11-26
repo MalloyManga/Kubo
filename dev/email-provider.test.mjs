@@ -9,7 +9,7 @@ const message = {
 }
 const config = {
   apiKey: 'test-resend-api-key',
-  from: 'StudyLens <login@example.com>'
+  from: 'Kubo <login@example.com>'
 }
 
 test('email provider sends a branded Chinese code email through Resend', async () => {
@@ -33,9 +33,9 @@ test('email provider sends a branded Chinese code email through Resend', async (
   assert.ok(captured.options.signal instanceof AbortSignal)
   assert.deepEqual(captured.body.to, [message.email])
   assert.equal(captured.body.from, config.from)
-  assert.equal(captured.body.subject, 'StudyLens 学习助手 | 登录验证码')
+  assert.equal(captured.body.subject, 'Kubo 学习助手 | 登录验证码')
   for (const content of [captured.body.text, captured.body.html]) {
-    assert.match(content, /StudyLens 学习助手/)
+    assert.match(content, /Kubo 学习助手/)
     assert.match(content, /123456/)
     assert.match(content, /10 分钟内有效/)
     assert.match(content, /请勿向任何人透露此验证码/)

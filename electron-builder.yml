@@ -1,5 +1,5 @@
 appId: com.studylens.app
-productName: StudyLens
+productName: Kubo
 directories:
   output: release/electron
   buildResources: build
@@ -55,16 +55,16 @@ win:
       arch:
         - x64
   icon: build/icon-256.png
-  artifactName: StudyLens-${version}-windows.${ext}
+  artifactName: Kubo-${version}-windows.${ext}
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: StudyLens
+  shortcutName: Kubo
 mac:
   target:
     - dmg
   icon: build/icon-512.png
-  artifactName: StudyLens-${version}-${arch}.${ext}
+  artifactName: Kubo-${version}-${arch}.${ext}

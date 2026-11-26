@@ -27,7 +27,7 @@ function readPreference(key: string): string | null {
 }
 
 export function useAnalysisPreferences(onNotice: (message: string) => void) {
-  const isElectron = computed(() => Boolean(window.studyLens))
+  const isElectron = computed(() => Boolean(window.kubo))
   const defaultProvider: ProviderChoice = import.meta.env.DEV ? 'lm-studio' : 'deepseek'
   const storedProvider = readPreference(PROVIDER_KEY)
   const initialProvider = storedProvider === 'deepseek' || storedProvider === 'lm-studio'

@@ -14,7 +14,7 @@ const emit = defineEmits<{ close: [] }>()
         <Icon name="sparkles" />
       </span>
       <div class="min-w-0">
-        <p class="mb-1 text-[9px] font-bold tracking-[0.13em] text-accent">STUDYLENS AGENT</p>
+        <p class="mb-1 text-[9px] font-bold tracking-[0.13em] text-accent">KUBO AGENT</p>
         <h2 id="agent-panel-title" class="m-0 truncate text-base font-semibold tracking-[-0.01em]">N{{ level.slice(1) }} · 学习助手</h2>
       </div>
     </div>

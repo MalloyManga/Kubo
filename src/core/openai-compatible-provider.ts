@@ -102,7 +102,7 @@ export class OpenAICompatibleProvider implements InferenceProvider {
           response_format: responseFormat === 'json_schema' ? {
             type: 'json_schema',
             json_schema: {
-              name: 'studylens_analysis',
+              name: 'kubo_analysis',
               strict: true,
               schema: analysisResultJsonSchema
             }
