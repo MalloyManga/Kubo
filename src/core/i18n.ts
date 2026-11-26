@@ -502,6 +502,37 @@ Object.assign(messages.zh, {
   'chat.attachmentFailed': '无法添加附件，请重试。'
 })
 
+Object.assign(messages.en, {
+  'widget.excerpt': 'Complete excerpt',
+  'widget.words': '{count} words',
+  'widget.linkSaved': 'Link saved',
+  'widget.imageMeta': 'Image material · {count} words',
+  'widget.documentMeta': '{count} words',
+  'widget.openItems': '{count} open',
+  'widget.doneItems': '{count} done',
+  'widget.noItems': 'No items yet',
+  'widget.allDone': 'All complete',
+  'widget.nextItem': 'Next: {text}',
+  'widget.weekOverview': 'Week overview',
+  'widget.follow': 'Follow link',
+  'widget.following': 'Following'
+})
+Object.assign(messages.zh, {
+  'widget.excerpt': '完整摘录',
+  'widget.words': '{count} 字',
+  'widget.linkSaved': '已保存链接',
+  'widget.imageMeta': '图片材料 · {count} 字',
+  'widget.documentMeta': '{count} 字',
+  'widget.openItems': '{count} 项待完成',
+  'widget.doneItems': '{count} 项已完成',
+  'widget.noItems': '暂无事项',
+  'widget.allDone': '全部完成',
+  'widget.nextItem': '下一步：{text}',
+  'widget.weekOverview': '本周总览',
+  'widget.follow': '持续关注',
+  'widget.following': '已关注'
+})
+
 function detectLocale(): AppLocale {
   try {
     const stored = globalThis.localStorage?.getItem(LOCALE_STORAGE_KEY)
