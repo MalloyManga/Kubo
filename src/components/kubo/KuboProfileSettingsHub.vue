@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
           aria-modal="true"
           :aria-label="t('settings.dialogLabel')"
           data-testid="kubo-settings-hub"
-          class="relative flex min-h-dvh w-full flex-col bg-[#f5f5f2] text-zinc-900 sm:min-h-0 sm:h-[88dvh] sm:max-h-[760px] sm:max-w-[540px] sm:overflow-y-auto sm:rounded-[34px] sm:bg-[#f8f8f6] sm:[--kubo-scrim-rgb:248,248,246] sm:shadow-[0_28px_72px_rgba(24,24,27,0.16)] dark:bg-[#111214] dark:text-zinc-100 dark:sm:bg-[#18191d] dark:sm:[--kubo-scrim-rgb:24,25,29] dark:sm:shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
+          class="kubo-glass-surface relative flex min-h-dvh w-full flex-col text-zinc-900 sm:min-h-0 sm:h-[88dvh] sm:max-h-[760px] sm:max-w-[540px] sm:overflow-y-auto sm:rounded-[34px] dark:text-zinc-100"
         >
           <!-- Hidden Avatar Upload Inputs -->
           <input

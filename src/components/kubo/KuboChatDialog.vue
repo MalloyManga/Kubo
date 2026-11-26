@@ -438,7 +438,7 @@ function formatTime(iso: string): string {
               id="chat-attachment-menu"
               role="menu"
               data-testid="chat-attachment-menu"
-              class="kubo-glass absolute bottom-full left-4 z-10 mb-2 flex w-44 flex-col rounded-2xl p-1.5"
+              class="kubo-glass kubo-glass-surface absolute bottom-full left-4 z-10 mb-2 flex w-44 flex-col rounded-2xl p-1.5"
             >
               <button type="button" role="menuitem" data-testid="attach-photos-btn" class="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="choosePhotos">
                 <ImagePlus class="h-4 w-4 text-[#02A3FE]" />

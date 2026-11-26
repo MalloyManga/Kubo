@@ -49,6 +49,31 @@
   --accent-soft: rgb(114 167 255 / 9%);
   --success: #72d3ac;
   --danger: #ff9494;
+  --glass-bg: rgb(255 255 255 / 74%);
+  --glass-bg-fallback: #f8f8f6;
+  --glass-control-bg: rgb(255 255 255 / 62%);
+  --glass-control-fallback: #ffffff;
+  --glass-border: rgb(255 255 255 / 66%);
+  --glass-border-strong: rgb(24 24 27 / 11%);
+  --glass-highlight: rgb(255 255 255 / 78%);
+  --glass-shadow: 0 20px 55px rgb(24 24 27 / 14%), 0 2px 10px rgb(24 24 27 / 8%);
+  --glass-control-shadow: 0 6px 18px rgb(24 24 27 / 7%);
+  --glass-inset: inset 0 1px 0 var(--glass-highlight);
+  --glass-blur: 18px;
+  --glass-saturate: 1.35;
+}
+
+.dark {
+  --glass-bg: rgb(24 25 29 / 78%);
+  --glass-bg-fallback: #18191d;
+  --glass-control-bg: rgb(255 255 255 / 8%);
+  --glass-control-fallback: #23252b;
+  --glass-border: rgb(255 255 255 / 13%);
+  --glass-border-strong: rgb(255 255 255 / 16%);
+  --glass-highlight: rgb(255 255 255 / 10%);
+  --glass-shadow: 0 24px 64px rgb(0 0 0 / 48%), 0 2px 12px rgb(0 0 0 / 32%);
+  --glass-control-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / 9%);
 }
 
 * {
@@ -112,6 +137,30 @@ select:focus-visible {
 ::selection {
   background: rgb(114 167 255 / 28%);
   color: var(--text);
+}
+
+.kubo-glass {
+  background: var(--glass-control-fallback);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-control-shadow), var(--glass-inset);
+}
+
+.kubo-glass-surface {
+  background: var(--glass-bg-fallback);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: var(--glass-shadow), var(--glass-inset);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .kubo-glass {
+    background: var(--glass-control-bg);
+  }
+
+  .kubo-glass-surface {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
 }
 
 * {

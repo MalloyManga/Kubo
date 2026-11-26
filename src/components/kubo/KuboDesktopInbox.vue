@@ -82,7 +82,7 @@ onBeforeUnmount(() => {
       <div
         v-if="open"
         data-testid="desktop-inbox-popover"
-        class="kubo-glass absolute top-full left-0 z-40 mt-2.5 w-80 overflow-hidden rounded-3xl p-4 text-zinc-900 dark:text-zinc-100"
+        class="kubo-glass kubo-glass-surface absolute top-full left-0 z-40 mt-2.5 w-80 overflow-hidden rounded-3xl p-4 text-zinc-900 dark:text-zinc-100"
       >
         <div class="flex items-center justify-between pb-3 border-b border-zinc-900/6 dark:border-white/10">
           <div>

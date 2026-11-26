@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
         <div
           v-if="profileMenuOpen"
           data-testid="mobile-profile-popover"
-          class="kubo-glass absolute top-full left-0 z-40 mt-2 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
+          class="kubo-glass kubo-glass-surface absolute top-full left-0 z-40 mt-2 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
         >
           <div class="px-3 py-2">
             <p class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ displayName }}</p>
@@ -268,7 +268,7 @@ onBeforeUnmount(() => {
       <div
         v-if="addSheetOpen"
         data-testid="mobile-add-sheet"
-        class="pointer-events-auto kubo-glass mx-auto w-full max-w-sm rounded-3xl p-2"
+        class="kubo-glass kubo-glass-surface pointer-events-auto mx-auto w-full max-w-sm rounded-3xl p-2"
       >
         <div class="grid grid-cols-2 gap-1">
           <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('timetable')">

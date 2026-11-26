@@ -102,7 +102,7 @@ onBeforeUnmount(() => { if (typeof window !== 'undefined') window.removeEventLis
   <Teleport to="body">
     <Transition enter-active-class="transition duration-200" enter-from-class="opacity-0 scale-95" leave-active-class="transition duration-150" leave-to-class="opacity-0 scale-95">
       <div v-if="widget" class="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/25 p-0 backdrop-blur-xs sm:items-center sm:p-6 dark:bg-black/55" @click.self="emit('close')">
-        <section role="dialog" aria-modal="true" :aria-label="t('common.edit')" data-testid="widget-detail-editor" class="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-[#f8f8f6] text-zinc-900 shadow-2xl sm:max-w-lg sm:rounded-[28px] dark:bg-[#1b1c20] dark:text-zinc-100">
+        <section role="dialog" aria-modal="true" :aria-label="t('common.edit')" data-testid="widget-detail-editor" class="kubo-glass-surface flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[28px] text-zinc-900 sm:max-w-lg sm:rounded-[28px] dark:text-zinc-100">
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-4 dark:border-white/10">
             <div><p class="text-[11px] font-semibold tracking-wider text-[#02A3FE]">WIDGET DETAILS</p><h2 class="text-base font-bold">{{ t('common.edit') }}</h2></div>
             <button type="button" :aria-label="t('common.close')" class="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900/5 dark:bg-white/10" @click="emit('close')"><X class="h-4 w-4" /></button>

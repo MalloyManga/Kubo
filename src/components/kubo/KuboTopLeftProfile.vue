@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
       <div
         v-if="!compact && menuOpen"
         data-testid="desktop-profile-popover"
-        class="kubo-glass absolute top-full left-0 z-40 mt-2.5 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
+        class="kubo-glass kubo-glass-surface absolute top-full left-0 z-40 mt-2.5 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
       >
         <div class="px-3 py-2">
           <p class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ displayName }}</p>

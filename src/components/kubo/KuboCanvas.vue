@@ -338,7 +338,7 @@ onBeforeUnmount(() => {
         <button v-if="isEditing" type="button" data-testid="finish-editing-button" class="pointer-events-auto rounded-full bg-[#02A3FE] px-4 py-1.5 text-xs font-semibold text-white" @click="emit('update:isEditing', false)">{{ t('canvas.done') }}</button>
       </div>
       <div v-if="isEditing && selectedWidget" class="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
-        <div data-testid="widget-size-dock" class="kubo-glass pointer-events-auto relative flex items-center rounded-[28px] p-2">
+        <div data-testid="widget-size-dock" class="kubo-glass kubo-glass-surface pointer-events-auto relative flex items-center rounded-[28px] p-2">
           <span class="pointer-events-none absolute top-2 left-2 h-11 w-11 rounded-2xl bg-[#02A3FE] transition-transform duration-300" :style="{ transform: `translateX(${selectedPresetIndex * 48}px)` }"></span>
           <button
             v-for="preset in WIDGET_SIZE_PRESETS"
@@ -353,12 +353,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div v-if="showBottomAddButton || showLinkInput" data-testid="desktop-add-area" class="fixed bottom-6 left-6 z-30 h-11 w-11">
-        <div v-if="showLinkInput" class="kubo-glass absolute bottom-full left-0 mb-3 flex w-72 items-center gap-1.5 rounded-2xl p-2">
+        <div v-if="showLinkInput" class="kubo-glass kubo-glass-surface absolute bottom-full left-0 mb-3 flex w-72 items-center gap-1.5 rounded-2xl p-2">
           <input v-model="linkUrlDraft" type="url" :placeholder="t('canvas.linkPlaceholder')" class="min-w-0 flex-1 rounded-xl bg-white/80 px-2.5 py-2 text-xs dark:bg-zinc-800/85" @keydown.enter="addLinkMaterial" />
           <button type="button" class="rounded-xl bg-zinc-900 px-3 py-2 text-xs text-white dark:bg-[#02A3FE]" @click="addLinkMaterial">{{ t('canvas.place') }}</button>
           <button type="button" :aria-label="t('common.close')" @click="showLinkInput = false"><X class="h-3.5 w-3.5" /></button>
         </div>
-        <div v-if="showBottomAddButton && showAddMenu" class="kubo-glass absolute bottom-full left-0 mb-3 flex w-60 flex-col rounded-3xl p-1.5">
+        <div v-if="showBottomAddButton && showAddMenu" class="kubo-glass kubo-glass-surface absolute bottom-full left-0 mb-3 flex w-60 flex-col rounded-3xl p-1.5">
           <button v-for="type in (['timetable', 'time', 'learning_goals', 'todo', 'exams', 'note', 'link_material', 'image_material', 'document_material', 'decorative'] as WidgetType[])" :key="type" type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium hover:bg-white/75 dark:hover:bg-white/10" @click="type === 'link_material' ? triggerLinkInput() : type === 'image_material' ? triggerImagePicker() : addWidget(type)">
             <component :is="type === 'timetable' ? Calendar : type === 'time' ? Clock : type === 'learning_goals' ? Target : type === 'note' || type === 'document_material' ? FileText : type === 'link_material' ? Link2 : type === 'image_material' ? ImagePlus : Plus" class="h-4 w-4" />
             {{ t(`widget.${type}`) }}

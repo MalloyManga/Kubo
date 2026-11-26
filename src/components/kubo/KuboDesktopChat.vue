@@ -195,12 +195,12 @@ function formatTime(iso: string): string {
       data-testid="kubo-desktop-chat"
       :data-chat-mode="mode"
       :style="sidebarStyle"
-      class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-all duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
+      class="flex flex-col overflow-hidden text-zinc-900 transition-all duration-200 dark:text-zinc-100"
       :class="[
         mode === 'sidebar'
-          ? 'relative z-30 h-dvh shrink-0 shadow-[-10px_0_30px_rgba(24,24,27,0.06)] dark:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
+          ? 'kubo-glass kubo-glass-surface relative z-30 h-dvh shrink-0'
           : mode === 'floating'
-            ? 'fixed right-6 bottom-6 z-40 h-[560px] max-h-[82dvh] w-[400px] rounded-2xl shadow-[0_24px_64px_rgba(24,24,27,0.16)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]'
+            ? 'kubo-glass kubo-glass-surface fixed right-6 bottom-6 z-40 h-[560px] max-h-[82dvh] w-[400px] rounded-2xl'
             : 'fixed inset-0 z-40 h-dvh w-full bg-[#f9f9f7] dark:bg-[#111214]'
       ]"
     >
@@ -255,7 +255,7 @@ function formatTime(iso: string): string {
             >
               <div
                 v-if="showModeMenu"
-                class="kubo-glass absolute top-full right-0 z-50 mt-1.5 w-48 rounded-2xl p-1.5"
+                class="kubo-glass kubo-glass-surface absolute top-full right-0 z-50 mt-1.5 w-48 rounded-2xl p-1.5"
               >
                 <button
                   type="button"
