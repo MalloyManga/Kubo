@@ -1,5 +1,5 @@
 ﻿id,platform,area,step,expected,priority
-WIN-01,windows,启动,双击应用图标启动 StudyLens,应用驻留且全局快捷键可用，无报错弹窗,P0
+WIN-01,windows,启动,双击应用图标启动 Kubo,应用驻留且全局快捷键可用，无报错弹窗,P0
 WIN-02,windows,全局快捷键,在任意窗口按下全局快捷键,出现框选遮罩层，应用获得焦点,P0
 WIN-03,windows,框选,按住鼠标左键自左上向右下拖出矩形,遮罩上显示选区边框，松开后进入截图流程,P0
 WIN-04,windows,Esc 取消,框选过程中按下 Esc,遮罩消失，不发起任何分析请求,P1

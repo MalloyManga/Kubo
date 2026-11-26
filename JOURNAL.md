@@ -1,4 +1,4 @@
-# StudyLens 工作日志
+# Kubo 工作日志
 
 更新时间：2026-11-25
 
@@ -101,7 +101,7 @@
 
 ## 6. Qoder Sites
 
-### 旧 StudyLens Site
+### 旧 Kubo Site
 
 - 地址：`https://studylens-i68p2x8jx2u.qoder.zone`
 - 状态：已发布、公开、`legacy`
@@ -111,7 +111,7 @@
 - 仅承载旧版公开分析 demo，不承载私人 Agent 数据
 - `DEEPSEEK_API_KEY` 已配置并同步
 
-### 新 StudyLens Agent Site
+### 新 Kubo Agent Site（平台记录名：StudyLens Agent）
 
 - 地址：`https://studylens-agent-i68p2x8jx2u.qoder.zone`
 - 状态：私有、未发布、无产品 Function
@@ -197,8 +197,8 @@
 - APK：`android/app/build/outputs/apk/debug/app-debug.apk`
 - Kotlin 2.2.20、JVM Target 21、Firebase BoM 33.7.0 已接入
 - Android 13+ 通知权限已声明
-- `StudyLensMessagingService` 已注册
-- 当前 APK 仍指向旧 StudyLens Site，部署新 Site 后需更新
+- `KuboMessagingService` 已注册
+- 当前 APK 仍指向旧 Kubo Site，部署新 Site 后需更新
 
 ### Windows
 

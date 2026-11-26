@@ -37,8 +37,8 @@ npm -v
 在终端逐行执行：
 
 ```bash
-git clone https://github.com/MalloyManga/StudyLens.git
-cd StudyLens
+git clone https://github.com/MalloyManga/StudyLens.git Kubo
+cd Kubo
 ```
 
 用 HTTPS 而不是 SSH，因为 HTTPS 只需要登录一次，SSH 要先配密钥。
@@ -106,7 +106,7 @@ npm ci --ignore-scripts
 
 ## 5. 启动 DeepSeekHarness
 
-先确保终端当前目录就是 `StudyLens`。Windows 上更简单的做法：在文件资源管理器里打开 `StudyLens` 文件夹，点地址栏，输入 `powershell` 后回车，终端会直接在该目录打开。
+先确保终端当前目录就是 `Kubo`。Windows 上更简单的做法：在文件资源管理器里打开 `Kubo` 文件夹，点地址栏，输入 `powershell` 后回车，终端会直接在该目录打开。
 
 在这个目录里启动 DeepSeekHarness，按平时方式新建会话。
 

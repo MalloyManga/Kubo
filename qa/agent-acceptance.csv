@@ -1,7 +1,7 @@
 id,platform,area,step,expected,priority
 CAP-01,windows,镜头分析,使用测试账号（演示数据）框选一张日文学习图片（演示数据）并松开鼠标,显示该图片的分析结果且保留原文上下文供继续提问,P0
 CAP-02,android,镜头分析,使用测试账号（演示数据）从相册选择日文学习图片（演示数据）并确认裁剪,显示该图片的分析结果且移动端布局可完整阅读,P0
-CAP-03,windows,划词分析,在测试页面选中一段日文（演示数据）并选择 StudyLens 分析,显示对应翻译与说明且 Agent 可以使用这段原文继续对话,P1
+CAP-03,windows,划词分析,在测试页面选中一段日文（演示数据）并选择 Kubo 分析,显示对应翻译与说明且 Agent 可以使用这段原文继续对话,P1
 CHAT-01,windows,上下文对话,完成 CAP-01 后问「这段里的『取り組む』是什么意思？」（提问为演示数据）,回答对应当前分析原文并引用相关语境而不是泛泛解释,P0
 CHAT-02,android,上下文对话,完成 CAP-02 后问「帮我概括这张图」（提问为演示数据）并连续追问一次,后续回答保持同一分析上下文且对话按顺序显示,P1
 MEM-01,shared,记忆新增,对 Agent 说「请记住我正在准备软件创新大赛」（演示数据）后打开「记忆与目标」,出现一条与比赛目标相关且可识别的记忆,P0
@@ -24,11 +24,11 @@ SCAN-06,shared,Cron Secret 异常,分别使用缺失或错误的演示 Cron Secr
 SCAN-07,shared,外部无 Origin 网关,模拟外部托管网关请求 /scan：不带 Origin 且携带有效演示 Cron Secret（不展示值）,网关验证通过并执行到期来源检查不因缺少 Origin 被误拒绝,P0
 SCAN-08,shared,外部网关鉴权边界,模拟不带 Origin 且缺失或错误 Cron Secret 的外部请求 /scan 再模拟仅带 Origin 但无有效 Cron Secret 的请求,所有请求均返回统一 401 且 Origin 不能替代 Cron Secret,P0
 FEED-01,shared,主动动态,打开存在未读演示动态（演示数据）的 App 并点击动态卡片,顶部显示动态摘要且标记已读后未读数量相应减少,P0
-NOTIF-AND-01,android,Android 原生通知 / FCM,在具备 Google Play 服务的 Android 测试设备（演示数据）完成 FCM Token 注册并允许通知后保持 App 关闭,由 Cron /scan 触发 SCAN-03 时系统通知栏出现 StudyLens 原生通知且点击可打开对应动态,P0
+NOTIF-AND-01,android,Android 原生通知 / FCM,在具备 Google Play 服务的 Android 测试设备（演示数据）完成 FCM Token 注册并允许通知后保持 App 关闭,由 Cron /scan 触发 SCAN-03 时系统通知栏出现 Kubo 原生通知且点击可打开对应动态,P0
 NOTIF-AND-02,android,FCM Token 生命周期,刷新演示账号（演示数据）的 FCM Token 后调用注销接口使旧 Token 失效,当前账号只保留最新有效 Token 且旧 Token 不再接收通知也不会影响其他账号,P1
-NOTIF-WEB-01,windows,前台 Web Notification,在 Windows 浏览器（演示环境）保持 StudyLens 页面打开并同意通知授权后触发一条演示动态（演示数据）,页面通过 Notification API 显示系统通知且点击可打开对应动态,P0
+NOTIF-WEB-01,windows,前台 Web Notification,在 Windows 浏览器（演示环境）保持 Kubo 页面打开并同意通知授权后触发一条演示动态（演示数据）,页面通过 Notification API 显示系统通知且点击可打开对应动态,P0
 NOTIF-WEB-02,windows,Web Push VAPID 订阅,在 Windows 浏览器（演示环境）验证 VAPID 配置并完成 Web Push 订阅,订阅保存到当前演示账号且为页面关闭后的推送建立有效订阅,P0
-NOTIF-WEB-03,windows,页面关闭后 Web Push,保持浏览器进程在后台运行并关闭所有 StudyLens 页面后完成 SCAN-03,Windows 通过 Service Worker 的 Web Push 收到系统通知而非页面内 Notification API 前台发送且点击后打开对应动态,P0
+NOTIF-WEB-03,windows,页面关闭后 Web Push,保持浏览器进程在后台运行并关闭所有 Kubo 页面后完成 SCAN-03,Windows 通过 Service Worker 的 Web Push 收到系统通知而非页面内 Notification API 前台发送且点击后打开对应动态,P0
 NOTIF-WEB-04,windows,Web Push 订阅注销,删除当前演示账号（演示数据）的 Web Push 订阅后再次触发来源变化,该浏览器不再收到系统推送但站内主动动态仍正常生成,P1
 NOTIF-WEB-05,windows,Web Push 异常,使用过期或无效的演示 Web Push 订阅（演示数据）触发后台推送,应用停止无效重试或清理失效订阅且不影响站内动态与其他设备通知,P1
 NOTIF-HUAWEI-01,shared,华为无 GMS 兼容,在没有 Google Play 服务的华为测试设备（演示数据）登录并尝试开启通知,应用不崩溃且不把推送不可用误报为登录失败；明确说明后台推送当前不可用并保留站内动态与手动检查兜底不宣称已支持华为 Push Kit,P1

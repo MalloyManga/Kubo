@@ -1,4 +1,4 @@
-# StudyLens 队友 Agent 交接包
+# Kubo 队友 Agent 交接包
 
 ## 你的角色
 

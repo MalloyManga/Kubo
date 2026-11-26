@@ -1,4 +1,4 @@
-# StudyLens 架构概览
+# Kubo 架构概览
 
 > 基线：`refactor/vue-component-architecture`，提交 `8058898`。
 >
@@ -6,7 +6,7 @@
 
 ## 1. 总体拓扑
 
-StudyLens 使用一套 Vue 3 + TypeScript SPA，分别运行在普通浏览器、Electron Windows 和 Capacitor Android WebView 中。三个壳层共享组件、composables、core 类型与客户端逻辑；屏幕捕获、相册选择和原生通知等能力由壳层补齐。
+Kubo 使用一套 Vue 3 + TypeScript SPA，分别运行在普通浏览器、Electron Windows 和 Capacitor Android WebView 中。三个壳层共享组件、composables、core 类型与客户端逻辑；屏幕捕获、相册选择和原生通知等能力由壳层补齐。
 
 生产环境中的页面与 API 使用同一 Site Origin，客户端调用同源 `/functions/v1/app/*`。开发环境有两个显式例外：Vite 默认运行在 `127.0.0.1:5173`，本地 Function 默认运行在 `127.0.0.1:8000`。
 
@@ -39,7 +39,7 @@ flowchart TB
     FUNCTION -.->|"外发链路尚未接线"| WEBPUSH
     FUNCTION -.->|"外发链路尚未接线"| FCM
 
-    LEGACY["当前旧公开 StudyLens Site<br/>legacy · 在线分析 demo"]
+    LEGACY["当前旧公开 Kubo Site<br/>legacy · 在线分析 demo"]
     BROWSER -.->|"当前公开 demo"| LEGACY
     ELECTRON -.->|"当前打包后固定 URL"| LEGACY
     ANDROID -.->|"当前远程 server.url"| LEGACY
@@ -72,7 +72,7 @@ flowchart TB
 
 **浏览器不具备的能力：**
 
-- 不能通过浏览器截取屏幕或桌面窗口。框选完成后若不存在 `window.studyLens`，代码会明确提示“浏览器预览不支持真实截屏，请使用 Electron 桌面端”，见 `src/composables/use-capture-analysis.ts:65-81`。
+- 不能通过浏览器截取屏幕或桌面窗口。框选完成后若不存在 `window.kubo`，代码会明确提示“浏览器预览不支持真实截屏，请使用 Electron 桌面端”，见 `src/composables/use-capture-analysis.ts:65-81`。
 - 没有 Electron 托盘、全局快捷键、透明全屏覆盖窗和 `desktopCapturer`。
 - 没有 Capacitor Camera 或 Android 原生通知插件。
 - Web Push 依赖 HTTPS、浏览器支持、用户授权、正确部署的 `/sw.js` 和 VAPID 公钥；不是所有浏览器环境都可用。
@@ -83,7 +83,7 @@ flowchart TB
 
 ### 4.1 主进程与 preload
 
-Electron 主进程位于 `electron/main.cjs`，通过 preload 向渲染进程暴露受限的 `window.studyLens` 桥接，见 `electron/preload.cjs:3-23`。两个窗口均启用 `contextIsolation: true`、`nodeIntegration: false` 和 `sandbox: true`，渲染代码不能直接使用 Node API。
+Electron 主进程位于 `electron/main.cjs`，通过 preload 向渲染进程暴露受限的 `window.kubo` 桥接，见 `electron/preload.cjs:3-23`。两个窗口均启用 `contextIsolation: true`、`nodeIntegration: false` 和 `sandbox: true`，渲染代码不能直接使用 Node API。
 
 主进程限制新窗口打开，并在 `will-navigate` 中校验目标 Origin：开发环境只允许 `http://127.0.0.1:5173`，打包环境只允许 `SITE_URL`，见 `electron/main.cjs:30-36`、`electron/main.cjs:75-86`、`electron/main.cjs:125-145`。
 
@@ -139,11 +139,11 @@ TypeScript 侧通过 `registerPlugin('AgentNotifications')` 调用 Kotlin 插件
 - 本地原生通知展示，点击后回到 `MainActivity`；
 - Google Play Services 存在性检查、Firebase 初始化和 FCM Token 获取。
 
-对应实现见 `android/app/src/main/java/com/studylens/app/AgentNotificationsPlugin.kt:25-167`。`POST_NOTIFICATIONS` 已在 Manifest 中声明，见 `android/app/src/main/AndroidManifest.xml:46-50`。
+对应实现见 `android/app/src/main/java/com/kubo/app/AgentNotificationsPlugin.kt:25-167`。`POST_NOTIFICATIONS` 已在 Manifest 中声明，见 `android/app/src/main/AndroidManifest.xml:46-50`。
 
 ### 5.4 Firebase Messaging 与 GMS 依赖
 
-`StudyLensMessagingService` 继承 `FirebaseMessagingService`，在 Manifest 中注册；当前 `onNewToken` 只把 Token 持久化到私有 SharedPreferences，没有实现自定义 `onMessageReceived` 展示逻辑，见 `android/app/src/main/java/com/studylens/app/StudyLensMessagingService.kt:6-30`。
+`KuboMessagingService` 继承 `FirebaseMessagingService`，在 Manifest 中注册；当前 `onNewToken` 只把 Token 持久化到私有 SharedPreferences，没有实现自定义 `onMessageReceived` 展示逻辑，见 `android/app/src/main/java/com/kubo/app/KuboMessagingService.kt:6-30`。
 
 FCM Token 获取依赖设备安装 `com.google.android.gms`；无 GMS 时插件返回 `supported: false`。Firebase Messaging 依赖已接入 Gradle，但 `google-services` 插件只有在 `android/app/google-services.json` 存在时才应用，见 `android/app/build.gradle:40-63`。因此，真实 FCM 需要匹配应用包名的 Firebase 项目配置、带 GMS 的设备和可用的服务端发送凭据；当前仓库不包含该配置文件，也没有完成真实外发验收。
 
@@ -218,7 +218,7 @@ Schema 定义见 `functions/schema.sql:1-74`。对已经执行过旧 schema 的�
 
 ## 10. 状态同步
 
-StudyLens 采用**本地优先、整文档覆盖、乐观并发控制**的同步方式，不是实时协同编辑。
+Kubo 采用**本地优先、整文档覆盖、乐观并发控制**的同步方式，不是实时协同编辑。
 
 1. **localStorage 优先**：启动时从 `studylens.agent.v1` 读取并校验状态；本地操作先更新内存和 localStorage，界面不等待网络，见 `src/core/agent-store.ts:13`、`src/core/agent-store.ts:94-120`。
 2. **800 ms 防抖**：深度监听 AgentState，登录后延迟 800 ms 上传，连续修改会取消旧定时器，见 `src/composables/use-agent-account.ts:7-8`、`src/composables/use-agent-account.ts:83-91`。
@@ -290,7 +290,7 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 
 以下状态来自旧 Site 记录和 `agent-site/deployment-state.json`，不能由本地构建或测试结果推断。
 
-| 项目          | 旧 StudyLens Site                                 | 新 StudyLens Agent Site                          |
+| 项目          | 旧 Kubo Site                                 | 新 Kubo Agent Site                          |
 | ------------- | ------------------------------------------------- | ------------------------------------------------ |
 | 地址          | `https://studylens-i68p2x8jx2u.qoder.zone`        | `https://studylens-agent-i68p2x8jx2u.qoder.zone` |
 | 访问/发布     | 已发布、公开                                      | 私有、未发布                                     |

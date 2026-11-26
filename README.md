@@ -1,4 +1,4 @@
-# StudyLens
+# Kubo
 
 > 一个面向真实学习材料的主动式 Personal Learning Agent（个人学习 Agent）。
 >
@@ -26,7 +26,7 @@
 
 ## 1. 产品介绍与核心闭环
 
-StudyLens 从用户正在阅读的截图、照片和上下文出发，先帮助理解材料，再通过持续对话积累长期记忆、学习目标与任务，并监测用户关注的公开来源。它不只是被动回答问题，而是围绕学习目标产生站内主动动态，为未来的后台通知与主动更新建立完整数据链路。
+Kubo 从用户正在阅读的截图、照片和上下文出发，先帮助理解材料，再通过持续对话积累长期记忆、学习目标与任务，并监测用户关注的公开来源。它不只是被动回答问题，而是围绕学习目标产生站内主动动态，为未来的后台通知与主动更新建立完整数据链路。
 
 核心闭环如下：
 
@@ -46,7 +46,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 
 当前仓库已经实现这条闭环的 Web 业务逻辑、桌面与安卓采集桥接、账号状态同步和来源扫描。需要特别区分的是：
 
-- **无限画布式 Gemini 学习界面尚未进入本仓库。** 当前前端是组件化的学习工作台，不是 Gemini canvas UI，也没有对应的画布后端数据模型。
+- **Gemini 学习界面已集成。** 当前前端使用 Kubo Widget 网格（宽屏 6 列、平板/手机 4 列），Workspace 通过本地缓存与 owner-scoped `/workspace` revision/CAS 同步。
 - **页面关闭后的定时巡检尚未上线。** Cron 扫描端点已经实现，但新 Function 未发布，托管定时器也未配置。
 - **真实后台推送尚未接通。** Web Push/FCM 的权限、订阅、Token、Service Worker 和本地通知链路已实现；服务商外发 dispatcher 仍是待接线的接口。
 
@@ -64,12 +64,12 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 | 新 Agent Site 产品 Function | 未准备、未发布 | `functions: []` |
 | 新 Agent Site 产品前端 | 仅有静态 bootstrap，共享 SPA 未发布 | `agent-site/`、部署记录 |
 | 新 Agent Site Secrets | 尚未配置发布 | `configuredSecrets: []` |
-| Gemini 无限画布 UI | 尚未进入本仓库 | 当前 `src/` 中无该产品界面 |
+| Gemini 学习界面 / Widget 网格 | 已集成 | `src/components/kubo/*`、`src/core/kubo-canvas.ts`、`functions/workspace-handler.mjs` |
 
 ### 2.2 两个 Site 的边界
 
-- **旧公开 StudyLens Site**：`https://studylens-i68p2x8jx2u.qoder.zone`，当前是在线分析 demo。Electron 打包主进程和 Android 远程 WebView 仍指向这里。
-- **新 StudyLens Agent Site**：`https://studylens-agent-i68p2x8jx2u.qoder.zone`，当前私有、未发布。数据库已就绪，但产品 Function、前端和 Secrets 尚未发布。
+- **旧公开 Kubo Site**：`https://studylens-i68p2x8jx2u.qoder.zone`，当前是在线分析 demo。Electron 打包主进程和 Android 远程 WebView 仍指向这里。
+- **新 Kubo Agent Site**（平台记录名仍为 `StudyLens Agent`）：`https://studylens-agent-i68p2x8jx2u.qoder.zone`，当前私有、未发布。数据库已就绪，但产品 Function、前端和 Secrets 尚未发布。
 
 部署状态记录见 [`agent-site/deployment-state.json`](agent-site/deployment-state.json)。构建、测试、`cap sync`、Electron 打包和 Git 推送都不会自动发布 Qoder Site。
 
@@ -394,7 +394,7 @@ Electron 主进程负责：
 - 截图结果到 Agent 窗口的上下文广播；
 - 窗口关闭默认隐藏，退出由托盘菜单或应用生命周期处理。
 
-`electron/preload.cjs` 通过 `contextBridge` 暴露受限 `window.studyLens` API。两个窗口均启用 `contextIsolation`、关闭 `nodeIntegration` 并启用 `sandbox`。敏感 IPC 会检查发送方是否为对应窗口的 `mainFrame`。
+`electron/preload.cjs` 通过 `contextBridge` 暴露受限 `window.kubo` API。两个窗口均启用 `contextIsolation`、关闭 `nodeIntegration` 并启用 `sandbox`。敏感 IPC 会检查发送方是否为对应窗口的 `mainFrame`。
 
 UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web 代码完成。Electron 不直接实现这些业务 API，也不绕过 Function 的用户认证。
 
@@ -406,7 +406,7 @@ UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web
 
 - `appId`：`com.studylens.app`；
 - `webDir`：`dist`；
-- `server.url`：旧公开 StudyLens Site。
+- `server.url`：旧公开 Kubo Site。
 
 当 `server.url` 存在时，Capacitor WebView 从远端加载页面，而不是把 `dist` 当作运行时页面源。`npm run android:sync` 会复制构建产物并同步原生工程，但不会把新前端发布到远端 URL。切换新 Site 后仍需更新此配置、同步并重新构建 APK。
 
@@ -422,7 +422,7 @@ UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web
 
 - `AgentNotificationsPlugin.kt` 实现 Android 13+ 通知权限、`studylens.updates` 渠道、原生通知展示和点击返回 `MainActivity`。
 - 同一插件检查 Google Play Services、初始化 Firebase 并获取 FCM Token。
-- `StudyLensMessagingService.kt` 在 Token 更新时保存到私有 SharedPreferences。
+- `KuboMessagingService.kt` 在 Token 更新时保存到私有 SharedPreferences。
 - Manifest 已声明 `INTERNET`、`POST_NOTIFICATIONS` 和 Firebase Messaging Service。
 
 真实 FCM 需要：
@@ -594,7 +594,7 @@ UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web
 - 当前“长期记忆”是结构化记录，不是语义向量检索。
 - Electron 打包后依赖旧远端 Site 和互联网，尚未内嵌 `dist`。
 - Android WebView 也依赖旧远端 Site；真实 FCM 还缺 `google-services.json`、GMS 设备和外发凭据。
-- Gemini 无限画布 UI 及其后端画布模型尚未实现。
+- Widget 网格与 Workspace API 已实现；真实云端 Workspace 仍需应用 `20261127_workspace_revision.sql` 并完成部署后验收。
 - 尚无覆盖真实邮件、模型、数据库、推送和双端安装包的完整生产 E2E。
 
 ### 16.2 建议下一步
@@ -605,7 +605,7 @@ UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web
 4. 验证 `/health`、真实验证码、刷新 Cookie、双账号隔离、revision 冲突、Agent 和扫描。
 5. 实现并接入真实 Web Push/FCM dispatcher，配置 Cron 调度，再做页面关闭后的外发验收。
 6. 更新 Electron 与 Android 的新 Site 地址，重建并完成 Windows/Android 真机 E2E。
-7. 单独设计和实现 Gemini 无限画布 UI、画布数据模型及相应后端契约。
+7. 应用 Workspace migration，并验收真实云端 Widget 同步、409 冲突和双端布局。
 8. 根据真实使用反馈再决定协同编辑、语义记忆、离线包或分布式限流，不提前写入已实现能力。
 
 ## 17. 贡献与协作

@@ -1,7 +1,7 @@
 # 可直接粘贴给队友 Agent 的 Prompt
 
 ```text
-你在 DeepSeekHarness 中是 StudyLens 项目的执行型编码 Agent。只完成下面这个独立组件任务，不做架构决策，不改其他文件。
+你在 DeepSeekHarness 中是 Kubo 项目的执行型编码 Agent。只完成下面这个独立组件任务，不做架构决策，不改其他文件。
 
 项目根目录就是当前仓库。
 

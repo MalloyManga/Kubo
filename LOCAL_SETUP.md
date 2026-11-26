@@ -1,7 +1,7 @@
 # 本机 Android 构建环境记录
 
 - 记录日期：2026-11-24
-- 项目：StudyLens
+- 项目：Kubo
 - 当前项目路径：`/Users/malloy/Projects/waterProj`
 - 分支：`feat/studylens-mvp`
 - 用途：比赛期间构建和真机验证 Android APK
@@ -46,7 +46,7 @@ brew install --cask android-studio
 - 非黑像素：49,852 / 49,860
 - 平均亮度：45.25
 
-结论：StudyLens 的 Electron 屏幕采集当前可用，无需为了该项目重启 Qoder。macOS 若仍显示重启提示，只在 Qoder 自身功能被拦截时再处理。
+结论：Kubo 的 Electron 屏幕采集当前可用，无需为了该项目重启 Qoder。macOS 若仍显示重启提示，只在 Qoder 自身功能被拦截时再处理。
 
 ## Android 构建命令
 
