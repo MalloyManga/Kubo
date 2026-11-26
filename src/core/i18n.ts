@@ -485,6 +485,23 @@ Object.assign(messages.zh, {
   'help.back': '返回画布'
 })
 
+Object.assign(messages.en, {
+  'chat.photos': 'Photos',
+  'chat.camera': 'Camera',
+  'chat.file': 'File',
+  'chat.cameraCancelled': 'Camera cancelled.',
+  'chat.cameraPermission': 'Camera permission is required to take a photo.',
+  'chat.attachmentFailed': 'Could not add the attachment. Please try again.'
+})
+Object.assign(messages.zh, {
+  'chat.photos': '相册',
+  'chat.camera': '相机',
+  'chat.file': '文件',
+  'chat.cameraCancelled': '已取消相机。',
+  'chat.cameraPermission': '需要相机权限才能拍照。',
+  'chat.attachmentFailed': '无法添加附件，请重试。'
+})
+
 function detectLocale(): AppLocale {
   try {
     const stored = globalThis.localStorage?.getItem(LOCALE_STORAGE_KEY)
