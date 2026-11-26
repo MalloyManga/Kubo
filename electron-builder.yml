@@ -1,17 +1,68 @@
 appId: com.studylens.app
 productName: StudyLens
 directories:
-  output: release
+  output: release/electron
+  buildResources: build
+asar: true
+npmRebuild: false
+# Unified NSIS 3.12 tooling runs natively on Apple Silicon and Windows.
+toolsets:
+  nsis: "1.2.1"
 files:
   - dist/**/*
   - electron/**/*
-  - build/icon.png
   - package.json
+  - build/icon.png
+  - build/icon-256.png
+  - build/icon-512.png
+  # Defense in depth: only runtime files are allowlisted above.
+  - "!**/src/**/*"
+  - "!**/functions/**/*"
+  - "!**/dev/**/*"
+  - "!**/docs/**/*"
+  - "!**/agent-site/**/*"
+  - "!**/android/**/*"
+  - "!**/ios/**/*"
+  - "!**/.qoder/**/*"
+  - "!**/worktrees/**/*"
+  - "!**/tests/**/*"
+  - "!**/test/**/*"
+  - "!**/__tests__/**/*"
+  - "!**/qa/**/*"
+  - "!**/*.test.*"
+  - "!**/*.spec.*"
+  - "!**/*.map"
+  - "!**/README*"
+  - "!**/CHANGELOG*"
+  - "!**/.[Ee][Nn][Vv]"
+  - "!**/.[Ee][Nn][Vv].*"
+  - "!**/*.[Ll][Oo][Cc][Aa][Ll]"
+  - "!**/*.[Ll][Oo][Cc][Aa][Ll].*"
+  - "!**/[Gg][Oo][Oo][Gg][Ll][Ee][-_][Ss][Ee][Rr][Vv][Ii][Cc][Ee][Ss].[Jj][Ss][Oo][Nn]"
+  - "!**/*[Ss][Ee][Rr][Vv][Ii][Cc][Ee][-_][Aa][Cc][Cc][Oo][Uu][Nn][Tt]*"
+  - "!**/*[Ss][Ee][Cc][Rr][Ee][Tt]*"
+  - "!**/*[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll]*"
+  - "!**/*.[Pp][Ee][Mm]"
+  - "!**/*.[Kk][Ee][Yy]"
+  - "!**/*.[Pp]12"
+  - "!**/*.[Pp][Ff][Xx]"
 win:
   target:
-    - portable
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
   icon: build/icon-256.png
-  artifactName: StudyLens-${version}-portable.${ext}
+  artifactName: StudyLens-${version}-windows.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: StudyLens
 mac:
   target:
     - dmg
