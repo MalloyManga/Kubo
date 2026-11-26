@@ -51,12 +51,12 @@ flowchart TB
 
 技术栈为 Vue 3、TypeScript、Vite 和 Tailwind CSS 4；依赖与脚本见 `package.json:9-42`，构建插件见 `vite.config.ts:1-15`。应用没有引入前端路由库，Electron 的独立 Agent 窗口通过 `#agent` 哈希切换为独立视图。
 
-| 层级 | 位置 | 职责 |
-|---|---|---|
-| 入口与页面装配 | `src/main.ts`、`src/App.vue` | 创建 Vue 应用；装配截图、结果、账号、Agent、偏好和复习界面；连接 composables 与组件事件。 |
-| 展示组件 | `src/components/` | `AgentPanel`、`AccountPanel`、`CaptureOverlay`、`ImageCropOverlay`、`ResultPanel` 等负责渲染和交互；Agent 面板通过 props/emits 暴露状态与操作，不直接持有 API 客户端。 |
-| 组合式逻辑 | `src/composables/` | `use-capture-analysis.ts` 处理捕获链路，`use-analysis-preferences.ts` 选择模型提供方，`use-agent.ts` 组织 Agent 状态与生命周期，`use-agent-account.ts` 处理登录和同步，`use-push-notifications.ts` 处理通知。 |
-| 核心领域与基础设施 | `src/core/` | `types.ts`/`agent-types.ts` 定义契约，`schema.ts` 与 `agent-store.ts` 做校验和本地状态操作，`agent-client.ts`/`auth-client.ts` 封装 HTTP 与令牌，provider/cache/notifications/image-crop 等模块处理可复用基础能力。 |
+| 层级               | 位置                         | 职责                                                                                                                                                                                                                |
+| ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 入口与页面装配     | `src/main.ts`、`src/App.vue` | 创建 Vue 应用；装配截图、结果、账号、Agent、偏好和复习界面；连接 composables 与组件事件。                                                                                                                           |
+| 展示组件           | `src/components/`            | `AgentPanel`、`AccountPanel`、`CaptureOverlay`、`ImageCropOverlay`、`ResultPanel` 等负责渲染和交互；Agent 面板通过 props/emits 暴露状态与操作，不直接持有 API 客户端。                                              |
+| 组合式逻辑         | `src/composables/`           | `use-capture-analysis.ts` 处理捕获链路，`use-analysis-preferences.ts` 选择模型提供方，`use-agent.ts` 组织 Agent 状态与生命周期，`use-agent-account.ts` 处理登录和同步，`use-push-notifications.ts` 处理通知。       |
+| 核心领域与基础设施 | `src/core/`                  | `types.ts`/`agent-types.ts` 定义契约，`schema.ts` 与 `agent-store.ts` 做校验和本地状态操作，`agent-client.ts`/`auth-client.ts` 封装 HTTP 与令牌，provider/cache/notifications/image-crop 等模块处理可复用基础能力。 |
 
 `App.vue` 创建并串联各个 composables，见 `src/App.vue:16-28`；核心模块不依赖 Vue 组件，组件也不直接访问数据库。共享 SPA 在 Electron 独立窗口中只改变入口模式，不复制业务实现，见 `src/composables/use-agent.ts:41-45`。
 
@@ -151,15 +151,15 @@ FCM Token 获取依赖设备安装 `com.google.android.gms`；无 GMS 时插件�
 
 Function 入口非常薄：`functions/index.ts:1-3` 调用 `createHandler(Deno.env.toObject())`，再由 `Deno.serve` 提供 HTTP 服务。统一路由和安全控制位于 `functions/handler.mjs`。
 
-| 控制点 | 当前实现 |
-|---|---|
-| Origin/CORS | `APP_ORIGIN` 规范化为根 Origin；另外允许 `localhost:5173` 和 `127.0.0.1:5173`。带 Origin 但不在 allowlist 的请求直接返回 403；允许的 Origin 才返回对应 CORS 头和 credentials 支持。 |
-| 限流 | 按 `X-Forwarded-For` 首项、`X-Real-IP` 或 anonymous 分组，在 Function 实例内存中记录窗口；每客户端每 60 秒最多 20 次，超限返回 429 和 `Retry-After`。`/health` 在限流前返回。 |
-| 请求体 | 同时检查 `Content-Length` 和实际读取后的字节数，通用上限 8 MiB；`/analyze` 解码后的图片上限 7 MiB；`/state` 保存上限 512 KiB。 |
-| 普通认证 | `/agent`、`/scan/now`、`/state` 和通知订阅路由先要求 Bearer 头，再由 repository 验证会话哈希、过期和撤销状态。 |
-| Cron 认证 | `/scan` 要求 `Authorization: Bearer <SCAN_CRON_SECRET>`，使用固定时间比较；缺失配置返回 503，错误令牌统一返回 401。 |
-| 刷新/注销 Origin | `/auth/refresh` 和 `/auth/logout` 额外要求 Origin 存在，且等于请求 Origin 或配置的 `APP_ORIGIN`。 |
-| 错误映射 | JSON 路由错误、参数错误、上游超时/限流、数据库未配置和内部错误分别映射为约定的状态码，不直接暴露 provider 详情。 |
+| 控制点           | 当前实现                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origin/CORS      | `APP_ORIGIN` 规范化为根 Origin；另外允许 `localhost:5173` 和 `127.0.0.1:5173`。带 Origin 但不在 allowlist 的请求直接返回 403；允许的 Origin 才返回对应 CORS 头和 credentials 支持。 |
+| 限流             | 按 `X-Forwarded-For` 首项、`X-Real-IP` 或 anonymous 分组，在 Function 实例内存中记录窗口；每客户端每 60 秒最多 20 次，超限返回 429 和 `Retry-After`。`/health` 在限流前返回。       |
+| 请求体           | 同时检查 `Content-Length` 和实际读取后的字节数，通用上限 8 MiB；`/analyze` 解码后的图片上限 7 MiB；`/state` 保存上限 512 KiB。                                                      |
+| 普通认证         | `/agent`、`/scan/now`、`/state` 和通知订阅路由先要求 Bearer 头，再由 repository 验证会话哈希、过期和撤销状态。                                                                      |
+| Cron 认证        | `/scan` 要求 `Authorization: Bearer <SCAN_CRON_SECRET>`，使用固定时间比较；缺失配置返回 503，错误令牌统一返回 401。                                                                 |
+| 刷新/注销 Origin | `/auth/refresh` 和 `/auth/logout` 额外要求 Origin 存在，且等于请求 Origin 或配置的 `APP_ORIGIN`。                                                                                   |
+| 错误映射         | JSON 路由错误、参数错误、上游超时/限流、数据库未配置和内部错误分别映射为约定的状态码，不直接暴露 provider 详情。                                                                    |
 
 关键代码见 `functions/handler.mjs:26-37`、`functions/handler.mjs:88-122`、`functions/handler.mjs:198-202`、`functions/handler.mjs:228-293`。限流桶是实例内状态，不是跨实例共享的分布式限流。
 
@@ -167,21 +167,21 @@ Function 入口非常薄：`functions/index.ts:1-3` 调用 `createHandler(Deno.e
 
 客户端基础路径为 `/functions/v1/app`，见 `src/core/agent-client.ts:11`。统一路由按路径后缀分派，见 `functions/handler.mjs:204-217`。
 
-| 方法与路径 | 认证 | 作用 |
-|---|---|---|
-| `POST /analyze` | 公开 | 接收 base64 data URL 图片和 N5/N4/N3 深度，调用 DeepSeek 并校验分析 JSON。 |
-| `POST /agent` | Bearer | 根据消息、当前分析上下文、目标、记忆和任务生成 AgentReply；返回结果由前端合并到本地状态。 |
-| `POST /scan/now` | Bearer | 手动检查。只接受空对象或空请求体，来源由服务端按会话 owner 读取。 |
-| `POST /scan` | Cron Secret | 服务端选择到期来源；请求体只接受可选 `limit`（1–100），不接受客户端 URL 或用户 ID。 |
-| `POST /auth/request-code` | 公开 | 请求邮箱验证码，受发送冷却和投递适配器约束。 |
-| `POST /auth/verify` | 公开 | 校验六位验证码，返回访问令牌并设置刷新 Cookie。 |
-| `POST /auth/refresh` | 刷新 Cookie + 同源 Origin | 轮换刷新令牌并返回新的访问令牌。 |
-| `POST /auth/logout` | 刷新 Cookie，可选 Bearer + 同源 Origin | 撤销当前刷新令牌和访问会话，清除 Cookie。 |
-| `GET /state` | Bearer | 读取当前 owner 的完整 AgentState 和单调递增 revision；没有文档时返回 `{ state: null, revision: 0 }`。 |
-| `PUT /state` | Bearer + base revision | 携带最近观察到的 `revision` 保存完整 AgentState；成功返回新的 revision，过期 revision 返回 409 `state_conflict`。路由也接受 `POST /state` 作为兼容别名。 |
-| `POST/DELETE /notifications/web-push` | Bearer | 保存或删除当前 owner 的 Web Push 订阅。 |
-| `POST/DELETE /notifications/android` | Bearer | 保存或删除当前 owner 的 FCM Token。 |
-| `GET /health` | 公开 | 返回 `{ "ok": true }`，不访问数据库或模型。 |
+| 方法与路径                            | 认证                                   | 作用                                                                                                                                                     |
+| ------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /analyze`                       | 公开                                   | 接收 base64 data URL 图片和 N5/N4/N3 深度，调用 DeepSeek 并校验分析 JSON。                                                                               |
+| `POST /agent`                         | Bearer                                 | 根据消息、当前分析上下文、目标、记忆和任务生成 AgentReply；返回结果由前端合并到本地状态。                                                                |
+| `POST /scan/now`                      | Bearer                                 | 手动检查。只接受空对象或空请求体，来源由服务端按会话 owner 读取。                                                                                        |
+| `POST /scan`                          | Cron Secret                            | 服务端选择到期来源；请求体只接受可选 `limit`（1–100），不接受客户端 URL 或用户 ID。                                                                      |
+| `POST /auth/request-code`             | 公开                                   | 请求邮箱验证码，受发送冷却和投递适配器约束。                                                                                                             |
+| `POST /auth/verify`                   | 公开                                   | 校验六位验证码，返回访问令牌并设置刷新 Cookie。                                                                                                          |
+| `POST /auth/refresh`                  | 刷新 Cookie + 同源 Origin              | 轮换刷新令牌并返回新的访问令牌。                                                                                                                         |
+| `POST /auth/logout`                   | 刷新 Cookie，可选 Bearer + 同源 Origin | 撤销当前刷新令牌和访问会话，清除 Cookie。                                                                                                                |
+| `GET /state`                          | Bearer                                 | 读取当前 owner 的完整 AgentState 和单调递增 revision；没有文档时返回 `{ state: null, revision: 0 }`。                                                    |
+| `PUT /state`                          | Bearer + base revision                 | 携带最近观察到的 `revision` 保存完整 AgentState；成功返回新的 revision，过期 revision 返回 409 `state_conflict`。路由也接受 `POST /state` 作为兼容别名。 |
+| `POST/DELETE /notifications/web-push` | Bearer                                 | 保存或删除当前 owner 的 Web Push 订阅。                                                                                                                  |
+| `POST/DELETE /notifications/android`  | Bearer                                 | 保存或删除当前 owner 的 FCM Token。                                                                                                                      |
+| `GET /health`                         | 公开                                   | 返回 `{ "ok": true }`，不访问数据库或模型。                                                                                                              |
 
 不允许的方法返回 405，未知路径返回 404。`/analyze` 的公开展示分析 demo；私人 Agent、状态、扫描和通知数据均需要登录会话。
 
@@ -202,15 +202,15 @@ Function 入口非常薄：`functions/index.ts:1-3` 调用 `createHandler(Deno.e
 
 新 Agent Site 使用 `function_backend`，已迁移 `functions/schema.sql` 中的七张 `app.*` 表：
 
-| 表 | 用途 |
-|---|---|
-| `app.users` | 邮箱唯一身份。 |
-| `app.auth_codes` | 验证码哈希、过期、尝试次数、版本和发送时间。 |
-| `app.auth_sessions` | 访问令牌哈希、用户、过期和撤销时间。 |
-| `app.auth_refresh_tokens` | 刷新令牌哈希、用户、过期和撤销时间。 |
-| `app.agent_state` | 以 `owner_id` 为主键的完整 JSONB 状态文档，以及用于乐观并发控制的 `revision`。 |
-| `app.notification_subscriptions` | Web Push/FCM 订阅，按 `(owner_id, channel, device_key)` 唯一。 |
-| `app.scan_runs` | 每个来源扫描的触发方式、状态、哈希、时间和错误码。 |
+| 表                               | 用途                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------ |
+| `app.users`                      | 邮箱唯一身份。                                                                 |
+| `app.auth_codes`                 | 验证码哈希、过期、尝试次数、版本和发送时间。                                   |
+| `app.auth_sessions`              | 访问令牌哈希、用户、过期和撤销时间。                                           |
+| `app.auth_refresh_tokens`        | 刷新令牌哈希、用户、过期和撤销时间。                                           |
+| `app.agent_state`                | 以 `owner_id` 为主键的完整 JSONB 状态文档，以及用于乐观并发控制的 `revision`。 |
+| `app.notification_subscriptions` | Web Push/FCM 订阅，按 `(owner_id, channel, device_key)` 唯一。                 |
+| `app.scan_runs`                  | 每个来源扫描的触发方式、状态、哈希、时间和错误码。                             |
 
 Schema 定义见 `functions/schema.sql:1-74`。对已经执行过旧 schema 的数据库，部署 revision 版 `/state` 前必须额外执行 `functions/migrations/20261126_agent_state_revision.sql`；该迁移使用 `ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 0`，不要重跑 `schema.sql`。私人数据隔离由 Function 实现：用户 ID 来自已验证的 Bearer 会话，查询和写入使用该 `user.id`/`owner_id`；`/state` 和 `/scan/now` 不接受客户端指定 owner，见 `functions/state-handler.mjs:202-212`、`functions/scan-handler.mjs:631-649`。这不是依赖浏览器传入用户 ID，也不是 schema 中已声明的 Postgres RLS 策略；核心边界是数据库不向客户端开放，所有访问经由 Function。
 
@@ -275,12 +275,12 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 
 ## 13. 模型提供方
 
-| 提供方 | 当前角色 | 实现位置 |
-|---|---|---|
-| LM Studio | 开发调试通路，默认地址 `http://127.0.0.1:1234/v1`；不是安装包内的产品模型。 | `src/core/lm-studio-provider.ts`、`src/composables/use-analysis-preferences.ts:14-18` |
-| DeepSeek 客户端 provider | 生产默认选择；当前标签页显式配置 Key 时直连，否则使用 hosted `/analyze`。 | `src/core/deepseek-provider.ts`、`src/core/openai-compatible-provider.ts` |
-| Hosted `/analyze` | 无客户端 Key 时的分析兜底，把图片发送到同源 Function，由服务端调用 DeepSeek。 | `src/core/hosted-analysis-provider.ts:17-65` |
-| Function DeepSeek | `/analyze`、`/agent` 和变化来源扫描统一调用 `deepseek-flash`；Agent/扫描没有 LM Studio 或 hosted 二级回退。 | `functions/handler.mjs:302-356`、`functions/agent-handler.mjs:132-183` |
+| 提供方                   | 当前角色                                                                                                    | 实现位置                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| LM Studio                | 开发调试通路，默认地址 `http://127.0.0.1:1234/v1`；不是安装包内的产品模型。                                 | `src/core/lm-studio-provider.ts`、`src/composables/use-analysis-preferences.ts:14-18` |
+| DeepSeek 客户端 provider | 生产默认选择；当前标签页显式配置 Key 时直连，否则使用 hosted `/analyze`。                                   | `src/core/deepseek-provider.ts`、`src/core/openai-compatible-provider.ts`             |
+| Hosted `/analyze`        | 无客户端 Key 时的分析兜底，把图片发送到同源 Function，由服务端调用 DeepSeek。                               | `src/core/hosted-analysis-provider.ts:17-65`                                          |
+| Function DeepSeek        | `/analyze`、`/agent` 和变化来源扫描统一调用 `deepseek-flash`；Agent/扫描没有 LM Studio 或 hosted 二级回退。 | `functions/handler.mjs:302-356`、`functions/agent-handler.mjs:132-183`                |
 
 开发模式默认选择 LM Studio，生产构建默认选择 DeepSeek；Electron 默认固定 DeepSeek 模型和 API 地址，见 `src/composables/use-analysis-preferences.ts:29-77`。分析结果先经 Zod schema 校验，再由共享过滤逻辑按用户水平处理，见 `src/core/analysis-service.ts:16-28`。
 
@@ -290,16 +290,16 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 
 以下状态来自旧 Site 记录和 `agent-site/deployment-state.json`，不能由本地构建或测试结果推断。
 
-| 项目 | 旧 StudyLens Site | 新 StudyLens Agent Site |
-|---|---|---|
-| 地址 | `https://studylens-i68p2x8jx2u.qoder.zone` | `https://studylens-agent-i68p2x8jx2u.qoder.zone` |
-| 访问/发布 | 已发布、公开 | 私有、未发布 |
-| 后端模型 | `legacy` | `function_backend`，backend ready |
-| 数据库 | 保留旧 demo 数据模型 | 七张 `app.*` 表已成功迁移 |
-| 产品 Function | 旧公开分析链路 | `functions: []`，尚未准备或发布产品 Function |
-| 产品前端 | 旧版公开分析 demo | 只有静态 bootstrap，尚未发布共享 SPA |
-| Secrets | 旧分析链路已有模型配置 | `configuredSecrets: []` |
-| 壳层指向 | 浏览器 demo、Electron 和 Android 当前都指向此地址 | 尚未切换 |
+| 项目          | 旧 StudyLens Site                                 | 新 StudyLens Agent Site                          |
+| ------------- | ------------------------------------------------- | ------------------------------------------------ |
+| 地址          | `https://studylens-i68p2x8jx2u.qoder.zone`        | `https://studylens-agent-i68p2x8jx2u.qoder.zone` |
+| 访问/发布     | 已发布、公开                                      | 私有、未发布                                     |
+| 后端模型      | `legacy`                                          | `function_backend`，backend ready                |
+| 数据库        | 保留旧 demo 数据模型                              | 七张 `app.*` 表已成功迁移                        |
+| 产品 Function | 旧公开分析链路                                    | `functions: []`，尚未准备或发布产品 Function     |
+| 产品前端      | 旧版公开分析 demo                                 | 只有静态 bootstrap，尚未发布共享 SPA             |
+| Secrets       | 旧分析链路已有模型配置                            | `configuredSecrets: []`                          |
+| 壳层指向      | 浏览器 demo、Electron 和 Android 当前都指向此地址 | 尚未切换                                         |
 
 关键证据见 `JOURNAL.md:102-158` 和 `agent-site/deployment-state.json:7-69`。需要特别区分：
 
@@ -310,13 +310,13 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 
 ## 15. 构建与测试命令
 
-| 命令 | 实际行为 |
-|---|---|
-| `npm run dev` | 启动 Vite，监听 `127.0.0.1:5173`。不会自动启动 Function；开发环境 Agent API 另需运行 `node dev/function-local.mjs`（默认 `127.0.0.1:8000`）。 |
-| `npm run build` | 先执行 `vue-tsc --noEmit`，再执行 `vite build`，输出到 `dist/`。不发布 Site。 |
-| `npm test` | 执行 Vitest，范围为 `src/**/*.test.ts`，测试环境为 Node。 |
-| `npm run test:function` | 执行 `node --test dev/handler.test.mjs`，只覆盖统一路由/`/analyze` 这一组测试。 |
-| `npm run desktop:dev` | 并发启动 Vite，等待 `127.0.0.1:5173` 可访问后启动 Electron；不会自动启动本地 Function。 |
-| `npm run android:sync` | 先执行完整 Web 构建，再执行 `cap sync android`；受远程 `server.url` 影响，这不等同于更新 WebView 加载的远端页面。 |
+| 命令                    | 实际行为                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`           | 启动 Vite，监听 `127.0.0.1:5173`。不会自动启动 Function；开发环境 Agent API 另需运行 `node dev/function-local.mjs`（默认 `127.0.0.1:8000`）。 |
+| `npm run build`         | 先执行 `vue-tsc --noEmit`，再执行 `vite build`，输出到 `dist/`。不发布 Site。                                                                 |
+| `npm test`              | 执行 Vitest，范围为 `src/**/*.test.ts`，测试环境为 Node。                                                                                     |
+| `npm run test:function` | 执行 `node --test dev/handler.test.mjs`，只覆盖统一路由/`/analyze` 这一组测试。                                                               |
+| `npm run desktop:dev`   | 并发启动 Vite，等待 `127.0.0.1:5173` 可访问后启动 Electron；不会自动启动本地 Function。                                                       |
+| `npm run android:sync`  | 先执行完整 Web 构建，再执行 `cap sync android`；受远程 `server.url` 影响，这不等同于更新 WebView 加载的远端页面。                             |
 
 若要运行全部后端测试（包括 auth、email provider、agent、scan、state、notification），使用 `node --test dev/*.test.mjs`。本文基线已通过 `npm run typecheck`、`npm test`（98 项）、`npm run test:function`（11 项）和全部后端 Node 测试（100 项）；这些结果证明代码路径与 mock 契约可用，不代表新 Site 已完成部署或真实邮件/推送验收。
