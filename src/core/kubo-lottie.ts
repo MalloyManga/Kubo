@@ -68,6 +68,32 @@ export interface LottieAnimationLike {
 }
 
 export const KUBO_EXPRESSION_BLOCK_LENGTH = 96
+export const KUBO_BRIDGE_LENGTH = 14
+export const KUBO_BRIDGE_STRIDE = KUBO_BRIDGE_LENGTH + 1
+export const KUBO_BRIDGE_BASE_FRAME = 768
+
+const KUBO_BRIDGE_MOODS: KuboMood[] = [
+  'unimpressed',
+  'suspicious',
+  'angry',
+  'skeptical',
+  'surprised',
+  'confused',
+  'sad',
+  'scheming'
+]
+
+let bridgePairIndex = 0
+export const KUBO_BRIDGE_SEGMENTS: Record<string, [number, number]> = {}
+for (const from of KUBO_BRIDGE_MOODS) {
+  for (const to of KUBO_BRIDGE_MOODS) {
+    if (from === to) continue
+    const start = KUBO_BRIDGE_BASE_FRAME + bridgePairIndex * KUBO_BRIDGE_STRIDE
+    KUBO_BRIDGE_SEGMENTS[`${from}:${to}`] = [start, start + KUBO_BRIDGE_LENGTH]
+    bridgePairIndex += 1
+  }
+}
+export const KUBO_BRIDGE_END_FRAME = KUBO_BRIDGE_BASE_FRAME + bridgePairIndex * KUBO_BRIDGE_STRIDE
 
 export const KUBO_EXPRESSION_SEGMENTS: Record<KuboMood, [number, number]> = {
   unimpressed: [0, 95],
@@ -189,6 +215,108 @@ function patchShapeTreeForSeamlessLoops(items: LottieShapeItemLike[] | undefined
   }
 }
 
+function interpolateBridgeValue(from: unknown, to: unknown, progress: number): unknown {
+  if (progress === 0) return cloneValue(from)
+  if (progress === 1) return cloneValue(to)
+  if (typeof from === 'number' && typeof to === 'number') return from + (to - from) * progress
+  if (Array.isArray(from) && Array.isArray(to)) {
+    return from.map((value, index) => interpolateBridgeValue(value, to[index], progress))
+  }
+  if (from && to && typeof from === 'object' && typeof to === 'object') {
+    const output: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(from as Record<string, unknown>)) {
+      output[key] = interpolateBridgeValue(value, (to as Record<string, unknown>)[key], progress)
+    }
+    return output
+  }
+  return progress < 0.5 ? from : to
+}
+
+function collectAnimatedFaceProperties(faceComp: LottieAssetLike): LottieAnimatedPropLike[] {
+  const properties: LottieAnimatedPropLike[] = []
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+    const record = node as Record<string, unknown>
+    if (record.a === 1 && Array.isArray(record.k)) properties.push(record as LottieAnimatedPropLike)
+    for (const [key, value] of Object.entries(record)) {
+      if (key !== 'k') visit(value)
+    }
+  }
+  for (const layer of faceComp.layers ?? []) {
+    visit(layer.ks)
+    visit(layer.masksProperties)
+    visit(layer.shapes)
+  }
+  return properties
+}
+
+function getSettledValueAtBlock(prop: LottieAnimatedPropLike, blockIndex: number): unknown {
+  const target = blockIndex * KUBO_EXPRESSION_BLOCK_LENGTH
+  const keyframes = prop.k as LottieKeyframeLike[]
+  const exact = keyframes.find((keyframe) => keyframe.t === target)
+  if (exact) return exact.s
+  return keyframes.find((keyframe) => keyframe.t >= target)?.s ?? keyframes[0]?.s
+}
+
+function appendBridgeKeyframes(
+  prop: LottieAnimatedPropLike,
+  from: unknown,
+  to: unknown,
+  start: number,
+  end: number
+): void {
+  const keyframes = prop.k as LottieKeyframeLike[]
+  const steps = 4
+  for (let step = 0; step <= steps; step += 1) {
+    const progress = step / steps
+    keyframes.push({
+      t: start + (end - start) * progress,
+      s: cloneValue(interpolateBridgeValue(from, to, progress)),
+      i: cloneValue(makeDefaultEase().i),
+      o: cloneValue(makeDefaultEase().o)
+    })
+  }
+  keyframes.sort((a, b) => a.t - b.t)
+}
+
+function extendLayerTimeline(node: unknown, endFrame: number): void {
+  if (!node || typeof node !== 'object') return
+  if (Array.isArray(node)) {
+    node.forEach((item) => extendLayerTimeline(item, endFrame))
+    return
+  }
+  const record = node as Record<string, unknown>
+  if (typeof record.out === 'number') record.out = endFrame
+  if (record.layers) extendLayerTimeline(record.layers, endFrame)
+  if (record.assets) extendLayerTimeline(record.assets, endFrame)
+}
+
+function appendExpressionBridges(cloned: LottieAnimationLike, faceComp: LottieAssetLike): void {
+  const properties = collectAnimatedFaceProperties(faceComp)
+  for (const [fromIndex, from] of KUBO_BRIDGE_MOODS.entries()) {
+    for (const [toIndex, to] of KUBO_BRIDGE_MOODS.entries()) {
+      if (fromIndex === toIndex) continue
+      const segment = KUBO_BRIDGE_SEGMENTS[`${from}:${to}`]
+      if (!segment) continue
+      for (const prop of properties) {
+        appendBridgeKeyframes(
+          prop,
+          getSettledValueAtBlock(prop, fromIndex),
+          getSettledValueAtBlock(prop, toIndex),
+          segment[0],
+          segment[1]
+        )
+      }
+    }
+  }
+  cloned.op = KUBO_BRIDGE_END_FRAME
+  extendLayerTimeline(cloned, KUBO_BRIDGE_END_FRAME)
+}
+
 /**
  * Clones Expressions.json in memory, strips the outer background solid and text banner,
  * and directly normalizes entry/exit transition keyframes in Pre-comp 2 (`Face Bounce`,
@@ -220,6 +348,8 @@ export function prepareOrbLottieData<T extends LottieAnimationLike>(raw: T): T {
       }
     }
   }
+  const bridgeFaceComp = cloned.assets?.find((asset) => asset.nm === 'Pre-comp 2' || String(asset.id) === '2')
+  if (bridgeFaceComp) appendExpressionBridges(cloned, bridgeFaceComp)
   return cloned
 }
 
@@ -271,6 +401,15 @@ export function resolveKuboOrbState(flags: {
 
 export function getSegmentForState(state: KuboOrbState): [number, number] {
   return KUBO_EXPRESSION_SEGMENTS[mapOrbStateToMood(state)]
+}
+
+export function getBridgeSegmentForMoods(from: KuboMood, to: KuboMood): [number, number] | null {
+  if (from === to) return null
+  return KUBO_BRIDGE_SEGMENTS[`${from}:${to}`] ?? null
+}
+
+export function getBridgeSegmentForStates(from: KuboOrbState, to: KuboOrbState): [number, number] | null {
+  return getBridgeSegmentForMoods(mapOrbStateToMood(from), mapOrbStateToMood(to))
 }
 
 export function getSettledFrameForState(state: KuboOrbState): number {
