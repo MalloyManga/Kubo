@@ -4,6 +4,8 @@ export const WIDE_COLUMNS = 6
 export const COMPACT_COLUMNS = 4
 export const KUBO_GRID_GAP = 12
 export const KUBO_GRID_ROW_HEIGHT = 92
+export const MIN_SIDEBAR_WIDTH = 320
+export const MAX_SIDEBAR_WIDTH = 560
 
 export type WidgetType =
   | 'timetable'
@@ -98,6 +100,7 @@ export interface WorkspaceSettings {
   onboardingDismissed: boolean
   swapMobileActions: boolean
   language: AppLocale
+  sidebarWidth: number
 }
 
 export interface WorkspaceState {
@@ -133,8 +136,14 @@ export function createDefaultWorkspaceSettings(): WorkspaceSettings {
     desktopChatMode: 'floating',
     onboardingDismissed: false,
     swapMobileActions: false,
-    language: 'en'
+    language: 'en',
+    sidebarWidth: 390
   }
+}
+
+export function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return 390
+  return Math.round(Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, width)))
 }
 
 export function createDefaultWorkspace(): WorkspaceState {

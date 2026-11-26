@@ -177,7 +177,8 @@ function sanitizeSettings(value) {
   if (!['light', 'dark', 'system'].includes(value.themeMode)
     || !['sidebar', 'floating', 'fullscreen'].includes(value.desktopChatMode)
     || typeof value.onboardingDismissed !== 'boolean' || typeof value.swapMobileActions !== 'boolean'
-    || !['en', 'zh'].includes(value.language)) {
+    || !['en', 'zh'].includes(value.language)
+    || !integer(value.sidebarWidth, 320, 560)) {
     throw new HttpError('invalid_payload', 400)
   }
   return {
@@ -185,7 +186,8 @@ function sanitizeSettings(value) {
     desktopChatMode: value.desktopChatMode,
     onboardingDismissed: value.onboardingDismissed,
     swapMobileActions: value.swapMobileActions,
-    language: value.language
+    language: value.language,
+    sidebarWidth: value.sidebarWidth
   }
 }
 

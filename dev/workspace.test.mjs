@@ -43,7 +43,8 @@ const workspace = {
     desktopChatMode: 'floating',
     onboardingDismissed: true,
     swapMobileActions: false,
-    language: 'en'
+    language: 'en',
+    sidebarWidth: 390
   }
 }
 

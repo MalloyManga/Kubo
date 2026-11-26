@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   appendWidgetToWorkspace,
   applyWidgetPreset,
+  clampSidebarWidth,
   createDefaultWorkspace,
   createWidget,
   findNextWidgetPosition,
@@ -83,6 +84,12 @@ describe('Kubo Widget workspace model', () => {
       gap,
       columns: 4
     })).toEqual({ cols: 4, rows: 4 })
+  })
+
+  it('clamps persisted sidebar width to the supported range', () => {
+    expect(clampSidebarWidth(200)).toBe(320)
+    expect(clampSidebarWidth(420)).toBe(420)
+    expect(clampSidebarWidth(900)).toBe(560)
   })
 
   it('round-trips the local-first workspace cache', () => {
