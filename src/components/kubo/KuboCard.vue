@@ -13,7 +13,7 @@ import {
   type WidgetLayout
 } from '../../core/kubo-canvas'
 import { locale, t } from '../../core/i18n'
-import type { WaveBorderMode } from '../../core/kubo-wave'
+import { resolveWaveBorderMode, type WaveBorderMode } from '../../core/kubo-wave'
 import KuboWaveBorder from './KuboWaveBorder.vue'
 
 const props = withDefaults(defineProps<{
@@ -24,6 +24,8 @@ const props = withDefaults(defineProps<{
   dragDeltaY?: number
   isDragging?: boolean
   isResizing?: boolean
+  previewCols?: 2 | 4
+  previewRows?: 1 | 2 | 4
   isEditing?: boolean
   isSelected?: boolean
   isSearchMatch?: boolean
@@ -33,6 +35,8 @@ const props = withDefaults(defineProps<{
   dragDeltaY: 0,
   isDragging: false,
   isResizing: false,
+  previewCols: undefined,
+  previewRows: undefined,
   isEditing: false,
   isSelected: false,
   isSearchMatch: false,
@@ -41,6 +45,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'drag-start': [payload: { widgetId: string; event: PointerEvent }]
+  'resize-start': [payload: { widgetId: string; event: PointerEvent | MouseEvent }]
   'select-widget': [widgetId: string]
   'edit-details': [widgetId: string]
   'update-widget': [widget: Widget]
@@ -63,15 +68,17 @@ onBeforeUnmount(() => {
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
 })
 
-const presetId = computed(() => resolveWidgetPreset(card.value).id)
+const effectiveCols = computed<2 | 4>(() => props.previewCols ?? card.value.cols)
+const effectiveRows = computed<1 | 2 | 4>(() => props.previewRows ?? card.value.rows)
+const presetId = computed(() => resolveWidgetPreset({ cols: effectiveCols.value, rows: effectiveRows.value }).id)
 const isCompactRow = computed(() => presetId.value === 'xs' || presetId.value === 'strip')
 const isTallOrLarge = computed(() => presetId.value === 'tall' || presetId.value === 'lg')
-const showFrostCurtain = computed(() => props.isResizing || isMorphFrosting.value)
-const waveMode = computed<WaveBorderMode>(() => {
-  if (props.isActiveSearchMatch) return 'searching'
-  if (props.isSearchMatch || props.isEditing) return 'editing'
-  return 'idle'
-})
+const showFrostCurtain = computed(() => !props.isResizing && isMorphFrosting.value)
+const waveMode = computed<WaveBorderMode>(() => resolveWaveBorderMode({
+  isEditing: props.isEditing,
+  isSearchMatch: props.isSearchMatch,
+  isActiveSearchMatch: props.isActiveSearchMatch
+}))
 watch(presetId, (next, prev) => {
   if (next === prev) return
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
@@ -200,8 +207,8 @@ const genericText = computed(() => {
 const cardInlineStyle = computed(() => {
   const position = card.value[props.layout]
   return {
-    gridColumn: `${position.colStart} / span ${card.value.cols}`,
-    gridRow: `${position.rowStart} / span ${card.value.rows}`,
+    gridColumn: `${position.colStart} / span ${effectiveCols.value}`,
+    gridRow: `${position.rowStart} / span ${effectiveRows.value}`,
     transform: props.isDragging ? `translate3d(${props.dragDeltaX}px, ${props.dragDeltaY}px, 0) scale(1.02)` : undefined
   }
 })
@@ -222,6 +229,11 @@ function handleCardClick(event: MouseEvent) {
     emit('select-widget', card.value.id)
     emit('edit-details', card.value.id)
   }
+}
+function handleResizePointerDown(event: PointerEvent | MouseEvent) {
+  event.stopPropagation()
+  emit('select-widget', card.value.id)
+  emit('resize-start', { widgetId: card.value.id, event })
 }
 </script>
 
@@ -263,8 +275,8 @@ function handleCardClick(event: MouseEvent) {
           ? 'shadow-[0_24px_52px_rgba(24,24,27,0.22)] dark:shadow-[0_24px_52px_rgba(0,0,0,0.65)]'
           : isResizing
             ? 'shadow-[0_22px_48px_rgba(24,24,27,0.18)] dark:shadow-[0_22px_48px_rgba(0,0,0,0.6)]'
-            : isEditing && isSelected && waveMode !== 'searching'
-              ? 'ring-2 ring-[#02A3FE]/75 shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
+            : isEditing && isSelected
+              ? 'ring-2 ring-[#02A3FE] shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
               : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]'
       ]"
     >
@@ -810,6 +822,8 @@ function handleCardClick(event: MouseEvent) {
       class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize items-end justify-end p-0.5 transition-transform hover:scale-110"
       :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'"
       @click.stop
+      @pointerdown="handleResizePointerDown"
+      @mousedown="handleResizePointerDown"
     >
       <svg viewBox="0 0 36 36" class="h-7 w-7 fill-none stroke-current drop-shadow-[0_1px_3px_rgba(255,255,255,0.85)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" stroke-width="4.2" stroke-linecap="round">
         <path d="M 31 14 A 17 17 0 0 1 14 31" />

@@ -2,6 +2,8 @@ export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
 export const KUBO_WORKSPACE_REVISION_KEY = 'kubo.workspace.revision.v1'
 export const WIDE_COLUMNS = 6
 export const COMPACT_COLUMNS = 4
+export const KUBO_GRID_GAP = 12
+export const KUBO_GRID_ROW_HEIGHT = 92
 
 export type WidgetType =
   | 'timetable'
@@ -318,6 +320,38 @@ export function resizeWidget(widget: Widget, cols: WidgetCols, rows: WidgetRows)
     compact: clampWidgetPosition(widget.compact, cols, rows, 'compact'),
     updatedAt: new Date().toISOString()
   } as Widget
+}
+
+export function snapWidgetSpan(input: {
+  startCols: WidgetCols
+  startRows: WidgetRows
+  deltaX: number
+  deltaY: number
+  cellWidth: number
+  cellHeight: number
+  gap: number
+  columns: number
+}): { cols: WidgetCols; rows: WidgetRows } {
+  const safeCellWidth = Math.max(1, input.cellWidth)
+  const safeCellHeight = Math.max(1, input.cellHeight)
+  const safeGap = Math.max(0, input.gap)
+  const targetWidth = input.startCols * safeCellWidth + (input.startCols - 1) * safeGap + input.deltaX
+  const targetHeight = input.startRows * safeCellHeight + (input.startRows - 1) * safeGap + input.deltaY
+  const allowedCols = ([2, 4] as WidgetCols[]).filter((cols) => cols <= input.columns)
+  const allowedRows: WidgetRows[] = [1, 2, 4]
+  const nearest = (values: number[], target: number, dimension: 'width' | 'height') => values.reduce((best, value) => {
+    const size = dimension === 'width'
+      ? value * safeCellWidth + (value - 1) * safeGap
+      : value * safeCellHeight + (value - 1) * safeGap
+    const bestSize = dimension === 'width'
+      ? best * safeCellWidth + (best - 1) * safeGap
+      : best * safeCellHeight + (best - 1) * safeGap
+    return Math.abs(size - target) < Math.abs(bestSize - target) ? value : best
+  }, values[0])
+  return {
+    cols: nearest(allowedCols, targetWidth, 'width') as WidgetCols,
+    rows: nearest(allowedRows, targetHeight, 'height') as WidgetRows
+  }
 }
 
 export function resolveWidgetPreset(widget: Pick<Widget, 'cols' | 'rows'>): WidgetSizePreset {

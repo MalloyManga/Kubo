@@ -7,8 +7,12 @@ import {
   extractHostname,
   getLayoutColumns,
   getMatchingWidgetIds,
+  KUBO_GRID_GAP,
+  KUBO_GRID_ROW_HEIGHT,
   moveWidget,
   removeWidget,
+  resizeWidget,
+  snapWidgetSpan,
   updateWidget as updateWidgetInList,
   WIDGET_SIZE_PRESETS,
   type Widget,
@@ -56,20 +60,46 @@ const linkUrlDraft = ref('')
 const selectedWidgetId = ref<string | null>(null)
 const editingWidgetId = ref<string | null>(null)
 const dragging = ref<{ id: string; startX: number; startY: number; dx: number; dy: number; colStart: number; rowStart: number; cellWidth: number; cellHeight: number } | null>(null)
+const resizing = ref<{
+  id: string
+  startX: number
+  startY: number
+  startCols: 2 | 4
+  startRows: 1 | 2 | 4
+  cols: 2 | 4
+  rows: 1 | 2 | 4
+  cellWidth: number
+  cellHeight: number
+} | null>(null)
 
 const columns = computed(() => getLayoutColumns(props.layout))
 const matchedIds = computed(() => new Set(getMatchingWidgetIds(props.widgets, props.searchQuery)))
 const selectedWidget = computed(() => props.widgets.find((widget) => widget.id === selectedWidgetId.value) ?? null)
 const editingWidget = computed(() => props.widgets.find((widget) => widget.id === editingWidgetId.value) ?? null)
-const selectedPresetId = computed(() => selectedWidget.value ? WIDGET_SIZE_PRESETS.find((preset) => preset.cols === selectedWidget.value?.cols && preset.rows === selectedWidget.value?.rows)?.id ?? 'sm' : 'sm')
+const selectedPresetId = computed(() => {
+  const preview = resizing.value?.id === selectedWidgetId.value ? resizing.value : null
+  const cols = preview?.cols ?? selectedWidget.value?.cols
+  const rows = preview?.rows ?? selectedWidget.value?.rows
+  return cols && rows ? WIDGET_SIZE_PRESETS.find((preset) => preset.cols === cols && preset.rows === rows)?.id ?? 'sm' : 'sm'
+})
 const selectedPresetIndex = computed(() => Math.max(0, WIDGET_SIZE_PRESETS.findIndex((preset) => preset.id === selectedPresetId.value)))
 const isBlank = computed(() => props.widgets.length === 0)
 const gridRows = computed(() => Math.max(1, ...props.widgets.map((widget) => widget[props.layout].rowStart + widget.rows)))
 const gridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
-  gridAutoRows: '92px',
-  minHeight: `${Math.max(320, gridRows.value * 104)}px`
+  gridAutoRows: `${KUBO_GRID_ROW_HEIGHT}px`,
+  minHeight: `${Math.max(320, gridRows.value * (KUBO_GRID_ROW_HEIGHT + KUBO_GRID_GAP))}px`
 }))
+const resizeGhostStyle = computed(() => {
+  if (!resizing.value) return {}
+  const widget = props.widgets.find((item) => item.id === resizing.value?.id)
+  if (!widget) return {}
+  const position = widget[props.layout]
+  return {
+    gridColumn: `${position.colStart} / span ${resizing.value.cols}`,
+    gridRow: `${position.rowStart} / span ${resizing.value.rows}`
+  }
+})
 
 watch(() => props.isEditing, (editing) => {
   if (editing && !selectedWidgetId.value) selectedWidgetId.value = props.widgets[0]?.id ?? null
@@ -131,7 +161,7 @@ function startDrag(payload: { widgetId: string; event: PointerEvent }) {
   const rect = viewportRef.value?.getBoundingClientRect()
   if (!widget || !rect) return
   selectedWidgetId.value = widget.id
-  const gap = 12
+  const cellWidth = (rect.width - KUBO_GRID_GAP * (columns.value - 1)) / columns.value
   dragging.value = {
     id: widget.id,
     startX: payload.event.clientX,
@@ -140,23 +170,62 @@ function startDrag(payload: { widgetId: string; event: PointerEvent }) {
     dy: 0,
     colStart: widget[props.layout].colStart,
     rowStart: widget[props.layout].rowStart,
-    cellWidth: (rect.width - gap * (columns.value - 1)) / columns.value,
-    cellHeight: 92
+    cellWidth,
+    cellHeight: KUBO_GRID_ROW_HEIGHT
+  }
+}
+function startResize(payload: { widgetId: string; event: PointerEvent | MouseEvent }) {
+  if (resizing.value) return
+  const widget = props.widgets.find((item) => item.id === payload.widgetId)
+  const rect = viewportRef.value?.getBoundingClientRect()
+  if (!widget || !rect) return
+  selectedWidgetId.value = widget.id
+  resizing.value = {
+    id: widget.id,
+    startX: payload.event.clientX,
+    startY: payload.event.clientY,
+    startCols: widget.cols,
+    startRows: widget.rows,
+    cols: widget.cols,
+    rows: widget.rows,
+    cellWidth: (rect.width - KUBO_GRID_GAP * (columns.value - 1)) / columns.value,
+    cellHeight: KUBO_GRID_ROW_HEIGHT
   }
 }
 function handlePointerMove(event: PointerEvent) {
+  if (resizing.value) {
+    const snapped = snapWidgetSpan({
+      startCols: resizing.value.startCols,
+      startRows: resizing.value.startRows,
+      deltaX: event.clientX - resizing.value.startX,
+      deltaY: event.clientY - resizing.value.startY,
+      cellWidth: resizing.value.cellWidth,
+      cellHeight: resizing.value.cellHeight,
+      gap: KUBO_GRID_GAP,
+      columns: columns.value
+    })
+    resizing.value.cols = snapped.cols
+    resizing.value.rows = snapped.rows
+    return
+  }
   if (!dragging.value) return
   dragging.value.dx = event.clientX - dragging.value.startX
   dragging.value.dy = event.clientY - dragging.value.startY
 }
 function handlePointerUp() {
+  if (resizing.value) {
+    const snapshot = resizing.value
+    resizing.value = null
+    emit('update:widgets', props.widgets.map((item) => item.id === snapshot.id ? resizeWidget(item, snapshot.cols, snapshot.rows) : item))
+    return
+  }
   const drag = dragging.value
   dragging.value = null
   if (!drag) return
   const widget = props.widgets.find((item) => item.id === drag.id)
   if (!widget) return
-  const colDelta = Math.round(drag.dx / (drag.cellWidth + 12))
-  const rowDelta = Math.round(drag.dy / (drag.cellHeight + 12))
+  const colDelta = Math.round(drag.dx / (drag.cellWidth + KUBO_GRID_GAP))
+  const rowDelta = Math.round(drag.dy / (drag.cellHeight + KUBO_GRID_GAP))
   if (!colDelta && !rowDelta) return
   emit('update:widgets', props.widgets.map((item) => item.id === drag.id ? moveWidget(item, props.layout, drag.colStart + colDelta, drag.rowStart + rowDelta) : item))
 }
@@ -204,6 +273,10 @@ onBeforeUnmount(() => {
   <section
     ref="viewportRef"
     data-testid="kubo-canvas-viewport"
+    :data-resizing="resizing ? 'true' : 'false'"
+    :data-resize-cols="resizing?.cols"
+    :data-resize-rows="resizing?.rows"
+    :data-resize-cell-width="resizing?.cellWidth"
     :aria-label="t('canvas.label')"
     class="kubo-dot-grid relative min-h-dvh w-full overflow-x-hidden overflow-y-auto px-4 pt-24 pb-36 select-none sm:px-6"
     @dragover.prevent
@@ -220,11 +293,15 @@ onBeforeUnmount(() => {
           :drag-delta-x="dragging?.id === widget.id ? dragging.dx : 0"
           :drag-delta-y="dragging?.id === widget.id ? dragging.dy : 0"
           :is-dragging="dragging?.id === widget.id"
+          :is-resizing="resizing?.id === widget.id"
+          :preview-cols="resizing?.id === widget.id ? resizing.cols : undefined"
+          :preview-rows="resizing?.id === widget.id ? resizing.rows : undefined"
           :is-editing="isEditing"
           :is-selected="isEditing && selectedWidgetId === widget.id"
           :is-search-match="matchedIds.has(widget.id)"
           :is-active-search-match="activeMatchId === widget.id"
           @drag-start="startDrag"
+          @resize-start="startResize"
           @select-widget="selectedWidgetId = $event"
           @edit-details="editingWidgetId = $event"
           @update-widget="updateWidget"
@@ -232,6 +309,13 @@ onBeforeUnmount(() => {
           @ask-kubo="emit('ask-kubo', $event)"
           @follow-link="emit('follow-link', $event)"
         />
+        <div
+          v-if="resizing"
+          data-testid="widget-resize-ghost"
+          aria-hidden="true"
+          class="pointer-events-none z-30 rounded-[20px] border-2 border-dashed border-[#02A3FE] bg-[#02A3FE]/10"
+          :style="resizeGhostStyle"
+        ></div>
       </div>
     </div>
 

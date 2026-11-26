@@ -9,6 +9,7 @@ import {
   moveWidget,
   resizeWidget,
   saveWorkspace,
+  snapWidgetSpan,
   type Widget
 } from './kubo-canvas'
 
@@ -56,6 +57,32 @@ describe('Kubo Widget workspace model', () => {
     expect(resized.cols).toBe(4)
     expect(resized.rows).toBe(4)
     expect(applyWidgetPreset(resized, 'strip')).toMatchObject({ cols: 4, rows: 1 })
+  })
+
+  it('snaps pointer resize to the nearest allowed shared span', () => {
+    const cellWidth = 180
+    const cellHeight = 92
+    const gap = 12
+    expect(snapWidgetSpan({
+      startCols: 2,
+      startRows: 1,
+      deltaX: 2 * cellWidth + 2 * gap,
+      deltaY: cellHeight + gap,
+      cellWidth,
+      cellHeight,
+      gap,
+      columns: 6
+    })).toEqual({ cols: 4, rows: 2 })
+    expect(snapWidgetSpan({
+      startCols: 2,
+      startRows: 2,
+      deltaX: 10_000,
+      deltaY: 10_000,
+      cellWidth,
+      cellHeight,
+      gap,
+      columns: 4
+    })).toEqual({ cols: 4, rows: 4 })
   })
 
   it('round-trips the local-first workspace cache', () => {
