@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   Calendar,
   Camera,
@@ -20,6 +20,11 @@ import {
   X
 } from 'lucide-vue-next'
 import type { WidgetType } from '../../core/kubo-canvas'
+import {
+  getMobileSearchCapsuleClipPath,
+  MOBILE_BAR_BUTTON_SIZE,
+  MOBILE_BAR_GAP
+} from '../../core/mobile-bar-layout'
 import { t } from '../../core/i18n'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import KuboOrb from './KuboOrb.vue'
@@ -74,6 +79,10 @@ const displayMatchPosition = computed(() => {
   if (props.matchCount <= 1) return ''
   return `${props.activeMatchIndex + 1}/${props.matchCount}`
 })
+const searchCapsuleStyle = computed(() => ({
+  width: `calc(100% - ${MOBILE_BAR_BUTTON_SIZE + MOBILE_BAR_GAP}px)`,
+  clipPath: getMobileSearchCapsuleClipPath({ swapActions: props.swapActions, open: searchOpen.value })
+}))
 
 async function openSearchMode() {
   addSheetOpen.value = false
@@ -86,10 +95,18 @@ async function openSearchMode() {
   searchInputRef.value?.focus()
 }
 
-function closeSearch() {
+async function closeSearch(restoreFocus = true) {
   searchOpen.value = false
   emit('update:searchQuery', '')
+  if (!restoreFocus) return
+  await nextTick()
+  bottomBarWrapRef.value?.querySelector<HTMLButtonElement>('[data-testid="mobile-search-button"]')?.focus()
 }
+
+watch(() => props.swapActions, () => {
+  searchOpen.value = false
+  emit('update:searchQuery', '')
+})
 
 function toggleAddSheet() {
   searchOpen.value = false
@@ -113,7 +130,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
   }
   if (bottomBarWrapRef.value && !bottomBarWrapRef.value.contains(target)) {
     if (addSheetOpen.value) addSheetOpen.value = false
-    if (searchOpen.value) closeSearch()
+    if (searchOpen.value) closeSearch(false)
   }
 }
 
@@ -299,7 +316,7 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <!-- Main 3-Slot Liquid Glass Bar (Mirrors Home ↔ Inbox state machine: Search + Kubor squeeze left; right pill expands to Search Capsule) -->
+    <!-- Stable 3-Slot Liquid Glass Bar: fixed anchors + clip-path search expansion -->
     <Transition
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0 translate-y-2"
@@ -311,137 +328,114 @@ onBeforeUnmount(() => {
       <div
         v-if="!isEditing"
         data-testid="mobile-bottom-bar"
-        class="pointer-events-auto mx-auto flex w-full max-w-md items-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        class="pointer-events-auto relative mx-auto flex h-11 w-full max-w-md items-center gap-2"
       >
-        <!-- Slot A (Left): Search (if !swapActions) OR Add (if swapActions) -->
-        <div
-          class="kubo-glass flex h-11 items-center overflow-hidden rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          :class="[
-            'order-1 origin-left',
-            !swapActions && searchOpen
-              ? 'min-w-0 flex-1 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
-              : 'w-11 shrink-0 justify-center text-zinc-800 dark:text-zinc-100',
-            swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''
-          ]"
-        >
-          <template v-if="swapActions">
-            <button
-              type="button"
-              data-testid="mobile-add-button"
-              :aria-label="t('mobile.addAdjust')"
-              :aria-expanded="addSheetOpen"
-              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
-              @click="toggleAddSheet"
-            >
-              <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
-            </button>
-          </template>
-          <template v-else>
-            <button
-              v-if="!searchOpen"
-              type="button"
-              data-testid="mobile-search-button"
-              :aria-label="t('mobile.searchCanvas')"
-              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
-              @click="openSearchMode"
-            >
-              <Search class="h-4.5 w-4.5" />
-            </button>
-            <template v-else>
-              <input
-                ref="searchInputRef"
-                :value="searchQuery"
-                type="text"
-                data-testid="mobile-search-input"
-                :placeholder="t('mobile.searchPlaceholder')"
-                class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
-              />
-              <template v-if="matchCount > 1">
-                <span data-testid="search-match-counter" class="shrink-0 font-mono-tabular text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  {{ displayMatchPosition }}
-                </span>
-                <button type="button" :aria-label="t('mobile.previous')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', -1)"><ChevronUp class="h-3.5 w-3.5" /></button>
-                <button type="button" :aria-label="t('mobile.next')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', 1)"><ChevronDown class="h-3.5 w-3.5" /></button>
-              </template>
-              <button type="button" :aria-label="t('common.close')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="closeSearch"><X class="h-3.5 w-3.5" /></button>
-            </template>
-          </template>
+        <!-- Left anchor: Search or Add -->
+        <div class="relative z-10 h-11 w-11 shrink-0">
+          <button
+            v-if="swapActions"
+            type="button"
+            data-testid="mobile-add-button"
+            :aria-label="t('mobile.addAdjust')"
+            :aria-expanded="addSheetOpen"
+            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition active:scale-95 dark:text-zinc-100"
+            :class="addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''"
+            @click="toggleAddSheet"
+          >
+            <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
+          </button>
+          <button
+            v-else
+            type="button"
+            data-testid="mobile-search-button"
+            :aria-label="t('mobile.searchCanvas')"
+            :aria-hidden="searchOpen"
+            :tabindex="searchOpen ? -1 : 0"
+            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition-[opacity,transform] duration-200 active:scale-95 dark:text-zinc-100"
+            :class="searchOpen ? 'pointer-events-none opacity-0 scale-90' : 'opacity-100 scale-100'"
+            @click="openSearchMode"
+          >
+            <Search class="h-4.5 w-4.5" />
+          </button>
         </div>
 
-        <!-- Slot B (Middle): Ask Kubor Pill -->
+        <!-- Middle companion pill compresses without changing flex width -->
         <button
           type="button"
           data-testid="mobile-ask-kubor"
-          class="kubo-glass order-2 flex h-11 items-center overflow-hidden rounded-full text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
-          :class="searchOpen
-            ? 'w-11 shrink-0 justify-center px-0'
-            : 'min-w-0 flex-1 gap-2.5 pr-4 pl-1.5'"
+          class="kubo-glass flex h-11 min-w-0 flex-1 items-center overflow-hidden rounded-full text-left transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 motion-reduce:transition-none"
+          :class="searchOpen ? 'pointer-events-none opacity-0 scale-[0.96]' : 'gap-2.5 pr-4 pl-1.5 opacity-100 scale-100'"
           @click="addSheetOpen = false; profileMenuOpen = false; emit('open-chat')"
         >
           <KuboOrb size="sm" :interactive="false" :mood="orbMood" class="shrink-0" />
           <span
-            class="overflow-hidden whitespace-nowrap text-ellipsis text-sm font-medium text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-left dark:text-zinc-300"
-            :class="searchOpen ? 'max-w-0 opacity-0 scale-75' : 'max-w-[160px] opacity-100 scale-100'"
+            class="overflow-hidden whitespace-nowrap text-ellipsis text-sm font-medium text-zinc-600 origin-left dark:text-zinc-300"
+            :class="searchOpen ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'"
           >
             Ask {{ agentName }}...
           </span>
         </button>
 
-        <!-- Slot C (Right): Add (if !swapActions) OR Search (if swapActions) -->
+        <!-- Right anchor: Add or Search -->
+        <div class="relative z-10 h-11 w-11 shrink-0">
+          <button
+            v-if="!swapActions"
+            type="button"
+            data-testid="mobile-add-button"
+            :aria-label="t('mobile.addAdjust')"
+            :aria-expanded="addSheetOpen"
+            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition active:scale-95 dark:text-zinc-100"
+            :class="addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''"
+            @click="toggleAddSheet"
+          >
+            <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
+          </button>
+          <button
+            v-else
+            type="button"
+            data-testid="mobile-search-button"
+            :aria-label="t('mobile.searchCanvas')"
+            :aria-hidden="searchOpen"
+            :tabindex="searchOpen ? -1 : 0"
+            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition-[opacity,transform] duration-200 active:scale-95 dark:text-zinc-100"
+            :class="searchOpen ? 'pointer-events-none opacity-0 scale-90' : 'opacity-100 scale-100'"
+            @click="openSearchMode"
+          >
+            <Search class="h-4.5 w-4.5" />
+          </button>
+        </div>
+
+        <!-- Search capsule is absolute: clip-path changes never reflow or reorder siblings -->
         <div
-          class="kubo-glass flex h-11 items-center overflow-hidden rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          :class="[
-            'order-3 origin-right',
-            swapActions && searchOpen
-              ? 'min-w-0 flex-1 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
-              : 'w-11 shrink-0 justify-center text-zinc-800 dark:text-zinc-100',
-            !swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''
-          ]"
+          :key="swapActions ? 'search-capsule-right' : 'search-capsule-left'"
+          data-testid="mobile-search-capsule"
+          class="kubo-glass absolute inset-y-0 z-20 flex h-11 items-center gap-1.5 overflow-hidden rounded-full pr-1.5 pl-3.5 text-zinc-900 transition-[clip-path] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:text-zinc-100"
+          :class="[swapActions ? 'right-0' : 'left-0', searchOpen ? 'pointer-events-auto' : 'pointer-events-none']"
+          :style="searchCapsuleStyle"
+          :aria-hidden="!searchOpen"
         >
-          <template v-if="!swapActions">
-            <button
-              type="button"
-              data-testid="mobile-add-button"
-              :aria-label="t('mobile.addAdjust')"
-              :aria-expanded="addSheetOpen"
-              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
-              @click="toggleAddSheet"
-            >
-              <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
-            </button>
+          <Search v-if="!searchOpen" class="absolute h-4.5 w-4.5" :class="swapActions ? 'right-3.5' : 'left-3.5'" />
+          <Search v-else class="h-4.5 w-4.5 shrink-0" />
+          <input
+            v-show="searchOpen"
+            ref="searchInputRef"
+            :value="searchQuery"
+            type="text"
+            data-testid="mobile-search-input"
+            :placeholder="t('mobile.searchPlaceholder')"
+            :tabindex="searchOpen ? 0 : -1"
+            :aria-hidden="!searchOpen"
+            class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+            @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
+          />
+          <template v-if="searchOpen && matchCount > 1">
+            <span data-testid="search-match-counter" class="shrink-0 font-mono-tabular text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {{ displayMatchPosition }}
+            </span>
+            <button type="button" :aria-label="t('mobile.previous')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', -1)"><ChevronUp class="h-3.5 w-3.5" /></button>
+            <button type="button" :aria-label="t('mobile.next')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', 1)"><ChevronDown class="h-3.5 w-3.5" /></button>
           </template>
-          <template v-else>
-            <button
-              v-if="!searchOpen"
-              type="button"
-              data-testid="mobile-search-button"
-              :aria-label="t('mobile.searchCanvas')"
-              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
-              @click="openSearchMode"
-            >
-              <Search class="h-4.5 w-4.5" />
-            </button>
-            <template v-else>
-              <input
-                ref="searchInputRef"
-                :value="searchQuery"
-                type="text"
-                data-testid="mobile-search-input"
-                :placeholder="t('mobile.searchPlaceholder')"
-                class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
-              />
-              <template v-if="matchCount > 1">
-                <span data-testid="search-match-counter" class="shrink-0 font-mono-tabular text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  {{ displayMatchPosition }}
-                </span>
-                <button type="button" :aria-label="t('mobile.previous')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', -1)"><ChevronUp class="h-3.5 w-3.5" /></button>
-                <button type="button" :aria-label="t('mobile.next')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', 1)"><ChevronDown class="h-3.5 w-3.5" /></button>
-              </template>
-              <button type="button" :aria-label="t('common.close')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="closeSearch"><X class="h-3.5 w-3.5" /></button>
-            </template>
-          </template>
+          <button v-if="searchOpen" type="button" :aria-label="t('common.close')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="closeSearch()"><X class="h-3.5 w-3.5" /></button>
         </div>
       </div>
     </Transition>
