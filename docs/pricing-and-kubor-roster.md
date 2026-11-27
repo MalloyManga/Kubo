@@ -117,17 +117,17 @@
 
 | ID | 名称 | 价格 | 目标用户 | Kubor 配置 |
 | --- | --- | --- | --- | --- |
-| `seed` | Seed | Free | 个人入门者 | 1 个 Kubor：oval |
+| `seed` | Seed | $0/month | 个人入门者 | 1 个 Kubor：oval |
 | `block` | Block | $5/month | 个人活跃学习者 | 2 个 Kubor：oval、triangle |
-| `chunk` | Chunk | $20/month | 高强度进阶学习者，或早期学者用户 | 3 个 Kubor：oval、triangle、circle |
-| `world` | World | Contact/Custom | 学习小组与团队 | 完整 Roster、多席位，数量按定制方案确定 |
+| `chunk` | Chunk | $12/month | 高强度进阶学习者，或早期学者用户 | 3 个 Kubor：oval、triangle、circle |
+| `world` | World | $25/month | 学习小组与团队 | 完整 Roster、多席位，数量按定制方案确定 |
 
 **【建议】** 展示约束：
 
-- 价格使用月度口径；`$5/month` 与 `$20/month` 保留美元符号。
-- World 显示“Contact / Custom”，不展示虚构的固定价格或“免费试用”。
+- 价格使用月度口径；`$0/month`、`$5/month`、`$12/month` 与 `$25/month` 保留美元符号。
+- World 显示 `$25/month`，不展示虚构的固定价格或“免费试用”。
 - Chunk 卡片明显标记 **Demo plan / 演示套餐**，说明它由演示环境授予，无需付款。
-- Seed 的 Free 与演示环境的 Chunk 不冲突：前者是套餐定义，后者是竞赛演示账号的当前权益元数据。
+- Seed 的 $0 与演示环境的 Chunk 不冲突：前者是套餐定义，后者是竞赛演示账号的当前权益元数据。
 - 文案应强调“选择适合当前学习阶段的起点”，避免把高档套餐描述成学业成功的必要条件。
 - World 的“full roster”表示可展示完整成员阵容，不表示每个成员都拥有独立运行时。
 
@@ -199,7 +199,7 @@
 - 默认状态无需付款，不触发订阅或开通流程。
 - `planId = "chunk"` 只作为展示/权益元数据存在。
 - 页面上的 Upgrade、CTA 和套餐切换不得写入真实账单系统，也不得创建真实订单。
-- 即使演示账号显示 Chunk，也不得暗示用户已经支付 $20/month。
+- 即使演示账号显示 Chunk，也不得暗示用户已经支付 $12/month。
 
 ### 6.2 CTA shells
 
@@ -491,7 +491,7 @@
 | 前后滚动 | Previous / Next Kubor | 上一个 / 下一个 Kubor |
 | 分享预览 | Share preview | 分享预览 |
 
-**【建议】** 所有可见文本均进入 i18n 资源，包括 aria-label、空状态、错误提示、矩阵脚注、徽标、Share/Locked/Preview 状态和 CTA 反馈；不得在组件中硬编码双语以外的第三种展示语言。emoji 本身不翻译，但其可访问名称应本地化。货币格式可以显示 `$5`、`$20`，但月度语义必须通过 `/month` 或 `/月` 表达。
+**【建议】** 所有可见文本均进入 i18n 资源，包括 aria-label、空状态、错误提示、矩阵脚注、徽标、Share/Locked/Preview 状态和 CTA 反馈；不得在组件中硬编码双语以外的第三种展示语言。emoji 本身不翻译，但其可访问名称应本地化。货币格式可以显示 `$0`、`$5`、`$12`、`$25`，但月度语义必须通过 `/month` 或 `/月` 表达。
 
 ---
 
@@ -571,7 +571,7 @@ type Plan = {
 };
 ```
 
-**【建议】** `name` 保留 Seed、Block、Chunk、World 品牌名；`price.label` 用于显示 `Free`、`$5/month`、`$20/month` 或 `Contact/Custom`。`demo` 表示套餐是否参与演示推荐，不表示已购买。`featured` 可用于突出 Chunk，但视觉强调不得暗示真实促销。
+**【建议】** `name` 保留 Seed、Block、Chunk、World 品牌名；`price.label` 用于显示 `$0/month`、`$5/month`、`$12/month`、`$25/month`。`demo` 表示套餐是否参与演示推荐，不表示已购买。`featured` 可用于突出 Chunk，但视觉强调不得暗示真实促销。
 
 ### 12.3 Demo account
 
@@ -687,7 +687,7 @@ const roster: KuborRosterMember[] = [
 - [ ] 将 Pricing 实现为产品内页面或模态，不创建 checkout/subscription/payment 流程。
 - [ ] 使用主标题、支持句和 Kubo 现有视觉语言。
 - [ ] 渲染 Seed、Block、Chunk、World 四张套餐卡。
-- [ ] 正确展示 Free、$5/month、$20/month、Contact/Custom。
+- [ ] 正确展示 $0/month、$5/month、$12/month、$25/month。
 - [ ] 默认突出 Chunk，并显示 Demo plan 徽标和无需付款说明。
 - [ ] 展示九项权益矩阵；移动端提供可读的纵向替代方案。
 - [ ] 添加 Kubor Roster 预览与成员详情，展示 shape、role、personality、color、plans 和 expression 说明。

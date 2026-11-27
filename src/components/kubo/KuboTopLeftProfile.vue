@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { HelpCircle, Settings } from 'lucide-vue-next'
+import { HelpCircle, Settings, Sparkles } from 'lucide-vue-next'
 import { getAvatarInitials } from '../../core/kubo-username'
 
 const props = defineProps<{
@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   openHub: []
   openSettings: []
+  openPricing: []
   openSupport: []
 }>()
 
@@ -110,6 +111,15 @@ onBeforeUnmount(() => {
         >
           <Settings class="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
           <span>Settings</span>
+        </button>
+        <button
+          type="button"
+          data-testid="desktop-popover-open-pricing"
+          class="flex min-h-[40px] w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+          @click="menuOpen = false; emit('openPricing')"
+        >
+          <Sparkles class="h-4 w-4 text-[#02A3FE]" />
+          <span>Pricing</span>
         </button>
         <button
           type="button"

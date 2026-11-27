@@ -14,6 +14,7 @@ import KuboHelpSupportPage from './components/kubo/KuboHelpSupportPage.vue'
 import KuboMobileBars from './components/kubo/KuboMobileBars.vue'
 import KuboMobileInboxPage from './components/kubo/KuboMobileInboxPage.vue'
 import KuboOrb from './components/kubo/KuboOrb.vue'
+import KuboPricingPage from './components/kubo/KuboPricingPage.vue'
 import KuboProfileSettingsHub, { type SettingsSection } from './components/kubo/KuboProfileSettingsHub.vue'
 import KuboTopLeftProfile from './components/kubo/KuboTopLeftProfile.vue'
 import { AnalysisService } from './core/analysis-service'
@@ -132,6 +133,7 @@ const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
 const identity = ref<KuboIdentity>(loadKuboIdentity())
 const isHubOpen = ref(false)
 const isSupportOpen = ref(false)
+const isPricingOpen = ref(false)
 const hubInitialSection = ref<SettingsSection>('persona')
 const mobilePage = ref<'home' | 'inbox'>('home')
 const isEditingCards = ref(false)
@@ -661,6 +663,10 @@ watch(agentState, () => scheduleRemoteSave(), { deep: true })
 function openHubAtSection(section: SettingsSection = 'persona') {
   hubInitialSection.value = section
   isHubOpen.value = true
+}
+
+function openPricing() {
+  isPricingOpen.value = true
 }
 
 function handleMobileOpenHub(section?: 'persona' | 'support') {
@@ -1242,6 +1248,7 @@ onBeforeUnmount(() => {
           :user-avatar-url="identity.userAvatarUrl"
           :is-authenticated="isAuthenticated"
           @open-settings="openHubAtSection('persona')"
+          @open-pricing="openPricing"
           @open-support="isSupportOpen = true"
         />
         <KuboDesktopInbox
@@ -1271,6 +1278,7 @@ onBeforeUnmount(() => {
         :active-page="mobilePage"
         :can-screen-capture="isAndroid"
         @open-hub="handleMobileOpenHub"
+        @open-pricing="openPricing"
         @open-chat="openAgent"
         @update:search-query="canvasSearchQuery = $event"
         @step-match="stepSearchMatch"
@@ -1466,6 +1474,11 @@ onBeforeUnmount(() => {
         @update:api-key="apiKey = $event"
         @save-memory-md="saveMemoryMarkdown"
         @saved-feedback="showSavedFeedback"
+      />
+
+      <KuboPricingPage
+        :open="isPricingOpen"
+        @close="isPricingOpen = false"
       />
 
       <!-- Dedicated Help & Support Page -->

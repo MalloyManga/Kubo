@@ -16,6 +16,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  Sparkles,
   Target,
   X
 } from 'lucide-vue-next'
@@ -51,6 +52,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   'open-hub': [section?: SettingsJumpSection]
+  'open-pricing': []
   'open-chat': []
   'update:searchQuery': [value: string]
   'step-match': [delta: -1 | 1]
@@ -178,6 +180,15 @@ onBeforeUnmount(() => {
           >
             <Settings class="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
             <span>Settings</span>
+          </button>
+          <button
+            type="button"
+            data-testid="popover-open-pricing"
+            class="flex min-h-[42px] w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+            @click="profileMenuOpen = false; emit('open-pricing')"
+          >
+            <Sparkles class="h-4 w-4 text-[#02A3FE]" />
+            <span>Pricing</span>
           </button>
           <button
             type="button"
@@ -374,7 +385,7 @@ onBeforeUnmount(() => {
           data-testid="mobile-ask-kubor"
           class="kubo-capsule-glass order-2 flex h-11 min-w-0 items-center overflow-hidden rounded-full text-left transition-[flex-grow,flex-basis,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           :class="searchOpen
-            ? 'grow-0 basis-11 shrink-0 justify-center px-0'
+            ? 'grow-0 basis-11 shrink-0 justify-start pl-1.5 pr-0'
             : 'grow basis-0 gap-2.5 pr-4 pl-1.5'"
           @click="addSheetOpen = false; profileMenuOpen = false; emit('open-chat')"
         >
