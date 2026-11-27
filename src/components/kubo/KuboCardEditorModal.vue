@@ -2,12 +2,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, ImagePlus, Plus, Trash2, X } from 'lucide-vue-next'
 import {
-  applyCardSizePreset,
-  CARD_SIZE_PRESETS,
   createCardId,
-  resolveCardSizePresetId,
   type CanvasCard,
-  type CardSizePresetId,
   type GoalChecklistItem,
   type ScheduleEntry
 } from '../../core/kubo-canvas'
@@ -21,7 +17,6 @@ const emit = defineEmits<{
   save: [card: CanvasCard]
 }>()
 
-const sizePresetDraft = ref<CardSizePresetId>('sm')
 const titleDraft = ref('')
 const scheduleDraft = ref<ScheduleEntry[]>([])
 const goalTargetDraft = ref('')
@@ -36,7 +31,6 @@ const imageInputRef = ref<HTMLInputElement | null>(null)
 
 function syncFromCard(card: CanvasCard | null) {
   if (!card) return
-  sizePresetDraft.value = resolveCardSizePresetId(card)
   titleDraft.value = card.title
   scheduleDraft.value = (card.scheduleEntries ?? []).map((e) => ({ ...e }))
   goalTargetDraft.value = card.goalTarget ?? ''
@@ -98,9 +92,8 @@ function handleImagePick(files: FileList | null) {
 function handleSave() {
   if (!props.card) return
   const now = new Date()
-  const sized = applyCardSizePreset(props.card, sizePresetDraft.value, now)
   const updated: CanvasCard = {
-    ...sized,
+    ...props.card,
     title: titleDraft.value.trim() || props.card.title,
     updatedAt: now.toISOString()
   }
@@ -174,7 +167,7 @@ onBeforeUnmount(() => {
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-4 dark:border-white/10">
             <div>
               <p class="text-[11px] font-semibold tracking-wider text-[#02A3FE]">CARD DETAILS</p>
-              <h2 class="text-base font-bold text-zinc-950 dark:text-white">编辑卡片内容</h2>
+              <h2 class="text-base font-bold text-zinc-950 dark:text-white">{{ card.title }}</h2>
             </div>
             <button
               type="button"
@@ -188,25 +181,6 @@ onBeforeUnmount(() => {
           </header>
 
           <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-            <div class="space-y-1.5 text-xs">
-              <span class="font-medium text-zinc-500 dark:text-zinc-400">卡片尺寸</span>
-              <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                <button
-                  v-for="preset in CARD_SIZE_PRESETS"
-                  :key="preset.id"
-                  type="button"
-                  :data-testid="`editor-size-${preset.id}`"
-                  class="rounded-xl px-2 py-1.5 text-[11px] font-medium transition"
-                  :class="sizePresetDraft === preset.id
-                    ? 'bg-[#02A3FE] text-white shadow-2xs'
-                    : 'bg-white text-zinc-600 hover:text-zinc-950 dark:bg-[#27282e] dark:text-zinc-300 dark:hover:text-white'"
-                  @click="sizePresetDraft = preset.id"
-                >
-                  {{ preset.label.split(' ')[0] }}
-                </button>
-              </div>
-            </div>
-
             <label class="block space-y-1 text-xs">
               <span class="font-medium text-zinc-500 dark:text-zinc-400">卡片标题</span>
               <input

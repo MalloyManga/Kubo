@@ -9,16 +9,24 @@ import {
   createCanvasCard,
   createDefaultCanvasSettings,
   filterCanvasCards,
+  findFreeCardPosition,
+  findGridDropTarget,
   findNearestCardSizePreset,
   getMatchingCardIds,
   getScheduleWidgetView,
   interpretLocalCanvasCommand,
+  moveCardToIndex,
+  normalizeFreeformCards,
+  packMobileGridCards,
+  reflowFreeformCardsAfterMove,
+  reflowFreeformCardsAfterResizePreview,
   reorderCards,
   resolveCardSizePresetId,
   resolveCurrentAndNextCourse,
   resolveEffectiveLayout,
   resolveIsDarkTheme,
-  snapCardPosition
+  snapCardPosition,
+  wrapCanvasPanX
 } from './kubo-canvas'
 import {
   getBundledOrbLottieData,
@@ -221,6 +229,103 @@ describe('kubo-canvas', () => {
     expect(resolution.status).toBe('in-class')
     expect(resolution.current?.title).toBe('人机交互设计')
     expect(resolution.next?.title).toBe('认知心理学')
+  })
+
+  it('packs tablet landscape cards into twelve columns without overlap', () => {
+    const cards = [
+      createCanvasCard('material', { sizePreset: 'sm' }),
+      createCanvasCard('goal', { sizePreset: 'sm' }),
+      createCanvasCard('schedule', { sizePreset: 'md' }),
+      createCanvasCard('material', { sizePreset: 'xs' })
+    ]
+
+    const packed = packMobileGridCards(cards, 1200, 10, 12)
+    expect(packed.unitSize).toBeGreaterThan(50)
+    for (const card of cards) {
+      const slot = packed.slotsById[card.id]
+      expect(slot.colStart + slot.cols).toBeLessThanOrEqual(12)
+    }
+
+    const slots = Object.values(packed.slotsById)
+    for (let aIndex = 0; aIndex < slots.length; aIndex += 1) {
+      for (let bIndex = aIndex + 1; bIndex < slots.length; bIndex += 1) {
+        const a = slots[aIndex]
+        const b = slots[bIndex]
+        const overlapX = a.x < b.x + b.width && a.x + a.width > b.x
+        const overlapY = a.y < b.y + b.height && a.y + a.height > b.y
+        expect(overlapX && overlapY).toBe(false)
+      }
+    }
+  })
+
+  it('selects a grid drop target before the dragged card fully covers it', () => {
+    const target = {
+      cardId: 'target',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 100,
+      colStart: 0,
+      rowStart: 0,
+      cols: 2 as const,
+      rows: 1 as const
+    }
+    const far = { ...target, cardId: 'far', x: 600 }
+
+    expect(findGridDropTarget({ x: 0, y: 70, width: 200, height: 100 }, [far, target])?.cardId).toBe('target')
+    expect(findGridDropTarget({ x: 0, y: 180, width: 200, height: 100 }, [far, target])).toBeNull()
+  })
+
+  it('finds free positions and normalizes overlapping freeform cards', () => {
+    const first = createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })
+    const second = createCanvasCard('goal', { x: 0, y: 0, width: 240, height: 168 })
+    const position = findFreeCardPosition([first], 240, 168, 0, 0)
+    expect(position).not.toEqual({ x: 0, y: 0 })
+
+    const normalized = normalizeFreeformCards([first, second])
+    expect(normalized[1].x !== 0 || normalized[1].y !== 0).toBe(true)
+  })
+
+  it('wraps the desktop camera around dynamic card content bounds', () => {
+    const cards = [createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })]
+    const wrapped = wrapCanvasPanX(5000, cards, 200, 1, 40)
+    expect(wrapped).toBeLessThan(5000)
+    expect(wrapped).toBeGreaterThanOrEqual(-80)
+  })
+
+  it('reflows overlapping freeform cards during move and resize previews', () => {
+    const moved = createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })
+    const other = createCanvasCard('goal', { x: 240, y: 0, width: 240, height: 168 })
+    const cards = [moved, other]
+
+    const movePreview = reflowFreeformCardsAfterMove(cards, moved.id, 240, 0, 24, true, false)
+    expect(movePreview[0].x).toBe(0)
+    expect(movePreview[1].x !== 240 || movePreview[1].y !== 0).toBe(true)
+
+    const resizePreview = reflowFreeformCardsAfterResizePreview(cards, moved.id, 432, 168)
+    expect(resizePreview[0].width).toBe(240)
+    expect(resizePreview[1].x !== 240 || resizePreview[1].y !== 0).toBe(true)
+
+    const committed = reflowFreeformCardsAfterMove(cards, moved.id, 240, 0)
+    expect(committed[0]).toMatchObject({ x: 240, y: 0 })
+    for (let aIndex = 0; aIndex < committed.length; aIndex += 1) {
+      for (let bIndex = aIndex + 1; bIndex < committed.length; bIndex += 1) {
+        const a = committed[aIndex]
+        const b = committed[bIndex]
+        const overlapX = a.x < b.x + b.width + 24 && a.x + a.width + 24 > b.x
+        const overlapY = a.y < b.y + (b.height ?? 264) + 24 && a.y + (a.height ?? 264) + 24 > b.y
+        expect(overlapX && overlapY).toBe(false)
+      }
+    }
+  })
+
+  it('restores a dragged card to its original grid index', () => {
+    const first = createCanvasCard('material')
+    const second = createCanvasCard('goal')
+    const third = createCanvasCard('schedule')
+    const reordered = reorderCards([first, second, third], third.id, first.id)
+    const restored = moveCardToIndex(reordered, third.id, 2)
+    expect(restored.map((card) => card.id)).toEqual([first.id, second.id, third.id])
   })
 
   it('supports natural language goal/arrange/link canvas commands and context summary', () => {

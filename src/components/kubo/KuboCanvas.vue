@@ -7,19 +7,26 @@ import {
   clampCardDimensions,
   createCanvasCard,
   extractHostname,
+  findFreeCardPosition,
+  findGridDropTarget,
   findNearestCardSizePreset,
   getCardSizePreset,
   getMatchingCardIds,
+  moveCardToIndex,
   packMobileGridCards,
+  reflowFreeformCardsAfterMove,
   reflowFreeformCardsAfterResize,
+  reflowFreeformCardsAfterResizePreview,
   reorderCards,
   resolveCardSizePresetId,
   snapCardPosition,
+  wrapCanvasPanX,
   type CanvasCard,
   type CanvasCardType,
   type CanvasSettings,
   type CardSizePresetId,
-  type EffectiveCanvasLayout
+  type EffectiveCanvasLayout,
+  type MobileGridSlot
 } from '../../core/kubo-canvas'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
@@ -33,12 +40,14 @@ const props = withDefaults(defineProps<{
   searchQuery?: string
   activeMatchId?: string | null
   showBottomAddButton?: boolean
+  gridColumns?: 2 | 4 | 6 | 12
 }>(), {
   canScreenCapture: false,
   isEditing: false,
   searchQuery: '',
   activeMatchId: null,
-  showBottomAddButton: true
+  showBottomAddButton: true,
+  gridColumns: 4
 })
 
 const emit = defineEmits<{
@@ -74,7 +83,11 @@ const gridDraggingCardId = ref<string | null>(null)
 const gridDragPointerStart = ref({ x: 0, y: 0 })
 const gridDragStartSlot = ref({ x: 0, y: 0, width: 170, height: 170 })
 const gridDragVisualPos = ref({ x: 0, y: 0 })
+const gridSnapTarget = ref<MobileGridSlot | null>(null)
+const gridDragTargetId = ref<string | null>(null)
+const gridDragStartIndex = ref(0)
 let lastGridSwapTimestamp = 0
+const lastGridSwapPointer = ref({ x: 0, y: 0 })
 
 // Flicker-free Live Resize state (fluid visual width/height while dragging; snaps & reflows on pointerup)
 const resizingCardId = ref<string | null>(null)
@@ -84,6 +97,10 @@ const resizePreviewRect = ref<{
   height: number
   presetId: CardSizePresetId
 } | null>(null)
+const freeformPreviewCards = ref<CanvasCard[] | null>(null)
+const enteringCardId = ref<string | null>(null)
+const deletingCardId = ref<string | null>(null)
+let cardMotionTimer: number | undefined
 const resizeOrigin = ref({
   startPointerX: 0,
   startPointerY: 0,
@@ -98,7 +115,7 @@ const isBlankState = computed(() => props.cards.length === 0)
 const matchedCardIdSet = computed(() => new Set(getMatchingCardIds(props.cards, props.searchQuery)))
 
 const packedMobileGrid = computed(() => (
-  packMobileGridCards(props.cards, gridContainerWidth.value, 10)
+  packMobileGridCards(props.cards, gridContainerWidth.value, 10, props.gridColumns)
 ))
 
 const selectedEditCard = computed(() => (
@@ -173,14 +190,30 @@ watch(() => props.activeMatchId, (matchId) => {
 })
 
 function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
-  const offset = (props.cards.length % 4) * 24
-  const snapped = snapCardPosition(96 + offset, 120 + offset, props.settings.gridSnap)
-  const card = createCanvasCard(type, {
-    x: snapped.x,
-    y: snapped.y,
-    ...overrides
+  const preferredX = overrides.x ?? 96
+  const preferredY = overrides.y ?? 120
+  const draft = createCanvasCard(type, {
+    ...overrides,
+    x: preferredX,
+    y: preferredY
   })
+  const position = findFreeCardPosition(
+    props.cards,
+    draft.width,
+    draft.height ?? 264,
+    preferredX,
+    preferredY,
+    24,
+    props.settings.gridSnap
+  )
+  const card = { ...draft, ...position }
   emit('update:cards', [...props.cards, card])
+  enteringCardId.value = card.id
+  if (cardMotionTimer !== undefined) window.clearTimeout(cardMotionTimer)
+  cardMotionTimer = window.setTimeout(() => {
+    enteringCardId.value = null
+    cardMotionTimer = undefined
+  }, 360)
   emit('saved-feedback', `已添加${card.title}`)
   showAddMenu.value = false
 }
@@ -224,8 +257,15 @@ function saveDetailEditorCard(updated: CanvasCard) {
 }
 
 function deleteCard(cardId: string) {
-  emit('update:cards', props.cards.filter((c) => c.id !== cardId))
-  emit('saved-feedback', '已移除卡片')
+  if (deletingCardId.value) return
+  deletingCardId.value = cardId
+  if (cardMotionTimer !== undefined) window.clearTimeout(cardMotionTimer)
+  cardMotionTimer = window.setTimeout(() => {
+    emit('update:cards', props.cards.filter((card) => card.id !== cardId))
+    deletingCardId.value = null
+    cardMotionTimer = undefined
+    emit('saved-feedback', '已移除卡片')
+  }, 150)
 }
 
 function applyPresetToSelected(presetId: CardSizePresetId) {
@@ -278,6 +318,7 @@ function startCardDrag(payload: { cardId: string; event: PointerEvent }) {
   if (!card) return
   selectedEditCardId.value = card.id
   draggingCardId.value = card.id
+  freeformPreviewCards.value = null
   dragVisualDelta.value = { x: 0, y: 0 }
   dragSnapTarget.value = { x: card.x, y: card.y }
   dragOffset.value = {
@@ -301,6 +342,10 @@ function startGridCardDrag(payload: { cardId: string; event: PointerEvent }) {
     height: slot?.height ?? 170
   }
   gridDragVisualPos.value = { x: slot?.x ?? 0, y: slot?.y ?? 0 }
+  gridSnapTarget.value = slot ?? null
+  gridDragTargetId.value = null
+  gridDragStartIndex.value = props.cards.findIndex((card) => card.id === payload.cardId)
+  lastGridSwapPointer.value = { x: payload.event.clientX, y: payload.event.clientY }
 }
 
 function startCardResize(payload: { cardId: string; event: PointerEvent }) {
@@ -313,6 +358,7 @@ function startCardResize(payload: { cardId: string; event: PointerEvent }) {
   const startHeight = props.layout === 'grid' && gridSlot ? gridSlot.height : (card.height ?? currentPreset.height)
 
   resizingCardId.value = card.id
+  freeformPreviewCards.value = null
   resizeOrigin.value = {
     startPointerX: payload.event.clientX,
     startPointerY: payload.event.clientY,
@@ -379,13 +425,22 @@ function handlePointerMove(event: PointerEvent) {
       height: clamped.height ?? 264,
       presetId: nearest.id
     }
+    freeformPreviewCards.value = reflowFreeformCardsAfterResizePreview(
+      props.cards,
+      resizingCardId.value,
+      clamped.width,
+      clamped.height ?? 264,
+      24,
+      props.settings.gridSnap
+    )
     return
   }
 
   if (gridDraggingCardId.value) {
     const dx = event.clientX - gridDragPointerStart.value.x
     const dy = event.clientY - gridDragPointerStart.value.y
-    const nextX = gridDragStartSlot.value.x + dx
+    const maxDragX = Math.max(0, gridContainerWidth.value - gridDragStartSlot.value.width)
+    const nextX = Math.max(0, Math.min(maxDragX, gridDragStartSlot.value.x + dx))
     const nextY = gridDragStartSlot.value.y + dy
     gridDragVisualPos.value = { x: nextX, y: nextY }
 
@@ -394,53 +449,91 @@ function handlePointerMove(event: PointerEvent) {
     if (!draggedCard) return
 
     const cx = nextX + gridDragStartSlot.value.width / 2
-    const cy = nextY + gridDragStartSlot.value.height / 2
     const nowMs = Date.now()
 
-    if (nowMs - lastGridSwapTimestamp >= 140) {
-      const slots = Object.values(packedMobileGrid.value.slotsById).filter((s) => s.cardId !== draggedId)
-      const hit = slots.find((s) => (
-        cx >= s.x - 4 && cx <= s.x + s.width + 4 && cy >= s.y - 4 && cy <= s.y + s.height + 4
-      ))
-      if (hit) {
-        const draggedSlot = packedMobileGrid.value.slotsById[draggedId]
-        const draggedIdx = props.cards.findIndex((c) => c.id === draggedId)
-        let targetId = hit.cardId
-        // If moving a 4-wide card down onto a row containing multiple 2-wide cards, move past the whole visual row cleanly
-        if (draggedSlot && draggedSlot.cols === 4 && hit.rowStart > draggedSlot.rowStart) {
-          const sameRowCards = slots.filter((s) => s.rowStart === hit.rowStart)
-          const lastInRow = sameRowCards.reduce((best, s) => {
-            const idx = props.cards.findIndex((c) => c.id === s.cardId)
-            return idx > best.idx ? { idx, cardId: s.cardId } : best
-          }, { idx: -1, cardId: hit.cardId })
-          targetId = lastInRow.cardId
-        } else if (draggedSlot && draggedSlot.cols === 4 && hit.rowStart < draggedSlot.rowStart) {
-          const sameRowCards = slots.filter((s) => s.rowStart === hit.rowStart)
-          const firstInRow = sameRowCards.reduce((best, s) => {
-            const idx = props.cards.findIndex((c) => c.id === s.cardId)
-            return idx < best.idx ? { idx, cardId: s.cardId } : best
-          }, { idx: Number.POSITIVE_INFINITY, cardId: hit.cardId })
-          targetId = firstInRow.cardId
-        }
-        const targetIdx = props.cards.findIndex((c) => c.id === targetId)
-        if (draggedIdx !== targetIdx && targetIdx >= 0) {
-          lastGridSwapTimestamp = nowMs
-          emit('update:cards', reorderCards(props.cards, draggedId, targetId))
-          return
-        }
-      }
+    const slots = Object.values(packedMobileGrid.value.slotsById).filter((s) => s.cardId !== draggedId)
+    const hit = findGridDropTarget({
+      x: nextX,
+      y: nextY,
+      width: gridDragStartSlot.value.width,
+      height: gridDragStartSlot.value.height
+    }, slots, packedMobileGrid.value.gap)
+    const originalSlot = gridDragStartSlot.value
+    const originalOverlapX = Math.max(0, Math.min(nextX + originalSlot.width, originalSlot.x + originalSlot.width) - Math.max(nextX, originalSlot.x))
+    const originalOverlapY = Math.max(0, Math.min(nextY + originalSlot.height, originalSlot.y + originalSlot.height) - Math.max(nextY, originalSlot.y))
+    const originalOverlapRatio = originalOverlapX * originalOverlapY / Math.max(1, originalSlot.width * originalSlot.height)
+    const originalCenterDistance = Math.hypot(
+      nextX + originalSlot.width / 2 - (originalSlot.x + originalSlot.width / 2),
+      nextY + originalSlot.height / 2 - (originalSlot.y + originalSlot.height / 2)
+    )
+    const nearOriginal = originalOverlapRatio >= 0.25
+      || originalCenterDistance <= Math.min(originalSlot.width, originalSlot.height) * 0.35
+
+    if (nearOriginal && gridDragTargetId.value) {
+      gridDragTargetId.value = null
+      lastGridSwapTimestamp = nowMs
+      lastGridSwapPointer.value = { x: event.clientX, y: event.clientY }
+      const restored = moveCardToIndex(props.cards, draggedId, gridDragStartIndex.value)
+      const packed = packMobileGridCards(restored, gridContainerWidth.value, 10, props.gridColumns)
+      gridSnapTarget.value = packed.slotsById[draggedId] ?? null
+      emit('update:cards', restored)
+      return
     }
 
+    const pointerMoved = Math.hypot(event.clientX - lastGridSwapPointer.value.x, event.clientY - lastGridSwapPointer.value.y) >= 24
+
+    if (hit && pointerMoved && nowMs - lastGridSwapTimestamp >= 160) {
+      const draggedSlot = packedMobileGrid.value.slotsById[draggedId]
+      const draggedIdx = props.cards.findIndex((c) => c.id === draggedId)
+      let targetId = hit.cardId
+      // If moving a 4-wide card down onto a row containing multiple 2-wide cards, move past the whole visual row cleanly
+      if (draggedSlot && draggedSlot.cols === 4 && hit.rowStart > draggedSlot.rowStart) {
+        const sameRowCards = slots.filter((s) => s.rowStart === hit.rowStart)
+        const lastInRow = sameRowCards.reduce((best, s) => {
+          const idx = props.cards.findIndex((c) => c.id === s.cardId)
+          return idx > best.idx ? { idx, cardId: s.cardId } : best
+        }, { idx: -1, cardId: hit.cardId })
+        targetId = lastInRow.cardId
+      } else if (draggedSlot && draggedSlot.cols === 4 && hit.rowStart < draggedSlot.rowStart) {
+        const sameRowCards = slots.filter((s) => s.rowStart === hit.rowStart)
+        const firstInRow = sameRowCards.reduce((best, s) => {
+          const idx = props.cards.findIndex((c) => c.id === s.cardId)
+          return idx < best.idx ? { idx, cardId: s.cardId } : best
+        }, { idx: Number.POSITIVE_INFINITY, cardId: hit.cardId })
+        targetId = firstInRow.cardId
+      }
+      const targetIdx = props.cards.findIndex((c) => c.id === targetId)
+      if (draggedIdx !== targetIdx && targetIdx >= 0 && targetId !== gridDragTargetId.value) {
+        lastGridSwapTimestamp = nowMs
+        lastGridSwapPointer.value = { x: event.clientX, y: event.clientY }
+        gridDragTargetId.value = targetId
+        const reordered = reorderCards(props.cards, draggedId, targetId)
+        const packed = packMobileGridCards(reordered, gridContainerWidth.value, 10, props.gridColumns)
+        gridSnapTarget.value = packed.slotsById[draggedId] ?? hit
+        emit('update:cards', reordered)
+        return
+      }
+    }
+    gridSnapTarget.value = gridDragTargetId.value
+      ? packedMobileGrid.value.slotsById[draggedId] ?? null
+      : hit ?? packedMobileGrid.value.slotsById[draggedId] ?? null
+
     const preset = getCardSizePreset(resolveCardSizePresetId(draggedCard))
+    let nextCards = props.cards
     if (preset.mobileCols === 2 && gridContainerWidth.value > 0) {
       const ratio = Math.max(0, Math.min(1, cx / gridContainerWidth.value))
       const nextStart: 1 | 2 | 3 = ratio < 0.34 ? 1 : ratio < 0.66 ? 2 : 3
       if (draggedCard.mobileColStart !== nextStart) {
-        emit('update:cards', props.cards.map((c) => (
+        nextCards = props.cards.map((c) => (
           c.id === draggedCard.id ? { ...c, mobileColStart: nextStart } : c
-        )))
+        ))
+        emit('update:cards', nextCards)
       }
     }
+    const packed = packMobileGridCards(nextCards, gridContainerWidth.value, 10, props.gridColumns)
+    gridSnapTarget.value = gridDragTargetId.value
+      ? packed.slotsById[draggedId] ?? null
+      : hit ?? packed.slotsById[draggedId] ?? null
     return
   }
 
@@ -449,23 +542,55 @@ function handlePointerMove(event: PointerEvent) {
     const dx = (event.clientX - dragOffset.value.startPointerX) / zoom
     const dy = (event.clientY - dragOffset.value.startPointerY) / zoom
     dragVisualDelta.value = { x: dx, y: dy }
-    dragSnapTarget.value = snapCardPosition(
+    const rawTarget = snapCardPosition(
       dragOffset.value.startCardX + dx,
       dragOffset.value.startCardY + dy,
       props.settings.gridSnap
     )
+    const resolved = reflowFreeformCardsAfterMove(
+      props.cards,
+      draggingCardId.value,
+      rawTarget.x,
+      rawTarget.y,
+      24,
+      props.settings.gridSnap
+    )
+    const finalCard = resolved.find((card) => card.id === draggingCardId.value)
+    const originalCard = props.cards.find((card) => card.id === draggingCardId.value)
+    if (finalCard) dragSnapTarget.value = { x: finalCard.x, y: finalCard.y }
+    freeformPreviewCards.value = originalCard
+      ? resolved.map((card) => (
+          card.id === draggingCardId.value
+            ? { ...card, x: originalCard.x, y: originalCard.y, updatedAt: originalCard.updatedAt }
+            : card
+        ))
+      : resolved
     return
   }
 
   if (isPanning.value) {
     const dx = event.clientX - panOffset.value.startPointerX
     const dy = event.clientY - panOffset.value.startPointerY
+    const viewportWidth = viewportRef.value?.clientWidth ?? 0
     emit('update:settings', {
       ...props.settings,
-      panX: Math.round(panOffset.value.startPanX + dx),
+      panX: Math.round(wrapCanvasPanX(
+        panOffset.value.startPanX + dx,
+        props.cards,
+        viewportWidth,
+        props.settings.zoom || 1
+      )),
       panY: Math.round(panOffset.value.startPanY + dy)
     })
   }
+}
+
+function handleTouchMove(event: TouchEvent) {
+  if (!draggingCardId.value && !resizingCardId.value && !gridDraggingCardId.value && !isPanning.value) return
+  const touch = event.touches[0]
+  if (!touch) return
+  event.preventDefault()
+  handlePointerMove({ clientX: touch.clientX, clientY: touch.clientY } as PointerEvent)
 }
 
 function handlePointerUp() {
@@ -475,15 +600,20 @@ function handlePointerUp() {
     draggingCardId.value = null
     dragVisualDelta.value = { x: 0, y: 0 }
     dragSnapTarget.value = null
-    emit('update:cards', props.cards.map((card) => (
-      card.id === targetId
-        ? { ...card, x: snapped.x, y: snapped.y, updatedAt: new Date().toISOString() }
-        : card
-    )))
+    freeformPreviewCards.value = null
+    emit('update:cards', reflowFreeformCardsAfterMove(
+      props.cards,
+      targetId,
+      snapped.x,
+      snapped.y,
+      24,
+      props.settings.gridSnap
+    ))
   } else {
     draggingCardId.value = null
     dragVisualDelta.value = { x: 0, y: 0 }
     dragSnapTarget.value = null
+    freeformPreviewCards.value = null
   }
 
   if (resizingCardId.value && resizePreviewRect.value) {
@@ -496,13 +626,17 @@ function handlePointerUp() {
       : resizedCards
     resizingCardId.value = null
     resizePreviewRect.value = null
+    freeformPreviewCards.value = null
     emit('update:cards', finalCards)
   } else {
     resizingCardId.value = null
     resizePreviewRect.value = null
+    freeformPreviewCards.value = null
   }
 
   gridDraggingCardId.value = null
+  gridSnapTarget.value = null
+  gridDragTargetId.value = null
   isPanning.value = false
 }
 
@@ -583,6 +717,9 @@ function handleDocumentPointerDown(event: PointerEvent) {
 onMounted(() => {
   window.addEventListener('pointermove', handlePointerMove)
   window.addEventListener('pointerup', handlePointerUp)
+  window.addEventListener('touchmove', handleTouchMove, { passive: false })
+  window.addEventListener('touchend', handlePointerUp)
+  window.addEventListener('touchcancel', handlePointerUp)
   window.addEventListener('paste', handlePaste)
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   updateMobileGridWidth()
@@ -603,8 +740,12 @@ watch(gridRef, (nextEl) => {
 
 onBeforeUnmount(() => {
   gridObserver?.disconnect()
+  if (cardMotionTimer !== undefined) window.clearTimeout(cardMotionTimer)
   window.removeEventListener('pointermove', handlePointerMove)
   window.removeEventListener('pointerup', handlePointerUp)
+  window.removeEventListener('touchmove', handleTouchMove)
+  window.removeEventListener('touchend', handlePointerUp)
+  window.removeEventListener('touchcancel', handlePointerUp)
   window.removeEventListener('paste', handlePaste)
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
 })
@@ -666,7 +807,8 @@ onBeforeUnmount(() => {
       <!-- Smooth Snap Footprint Indicator while dragging or resizing -->
       <div
         v-if="draggingCard && dragSnapTarget && settings.gridSnap"
-        class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/65 bg-[#02A3FE]/[0.06] transition-[left,top] duration-150 ease-out"
+        data-testid="freeform-snap-footprint"
+        class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/65 bg-[#02A3FE]/[0.06]"
         :style="{
           left: `${dragSnapTarget.x}px`,
           top: `${dragSnapTarget.y}px`,
@@ -686,7 +828,7 @@ onBeforeUnmount(() => {
       ></div>
 
       <KuboCard
-        v-for="card in cards"
+        v-for="card in freeformPreviewCards ?? cards"
         :key="card.id"
         :card="card"
         :all-cards="cards"
@@ -697,6 +839,9 @@ onBeforeUnmount(() => {
         :drag-delta-y="draggingCardId === card.id ? dragVisualDelta.y : 0"
         :is-dragging="draggingCardId === card.id"
         :is-resizing="resizingCardId === card.id"
+        :is-new="enteringCardId === card.id"
+        :is-deleting="deletingCardId === card.id"
+        :suppress-transition="draggingCardId === card.id || resizingCardId === card.id"
         :is-editing="isEditing"
         :is-selected="isEditing && selectedEditCardId === card.id"
         :is-search-match="matchedCardIdSet.has(card.id)"
@@ -712,14 +857,26 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- Animated Mobile / Tablet 4-Column Unit Grid Layer (Absolute 2D Packer -> Smooth Glide Reflow) -->
+    <!-- Animated Mobile / Tablet Unit Grid Layer (Absolute 2D Packer -> Smooth Glide Reflow) -->
     <div
       v-else
       ref="gridRef"
       data-testid="mobile-grid-layer"
-      class="relative mx-auto w-full max-w-2xl transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      class="relative mx-auto w-full transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      :class="gridColumns === 12 ? 'max-w-[1600px]' : gridColumns === 6 ? 'max-w-6xl' : 'max-w-2xl'"
       :style="{ height: `${Math.max(240, packedMobileGrid.containerHeight)}px` }"
     >
+      <div
+        v-if="gridDraggingCardId && gridSnapTarget"
+        data-testid="grid-snap-footprint"
+        class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/70 bg-[#02A3FE]/[0.06]"
+        :style="{
+          left: `${gridSnapTarget.x}px`,
+          top: `${gridSnapTarget.y}px`,
+          width: `${gridSnapTarget.width}px`,
+          height: `${gridSnapTarget.height}px`
+        }"
+      />
       <KuboCard
         v-for="card in cards"
         :key="card.id"
@@ -733,6 +890,9 @@ onBeforeUnmount(() => {
         :drag-delta-y="gridDraggingCardId === card.id ? gridDragVisualPos.y : 0"
         :is-dragging="gridDraggingCardId === card.id"
         :is-resizing="resizingCardId === card.id"
+        :is-new="enteringCardId === card.id"
+        :is-deleting="deletingCardId === card.id"
+        :suppress-transition="gridDraggingCardId === card.id || resizingCardId === card.id"
         :is-editing="isEditing"
         :is-selected="isEditing && selectedEditCardId === card.id"
         :is-search-match="matchedCardIdSet.has(card.id)"

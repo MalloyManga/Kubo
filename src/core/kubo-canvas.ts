@@ -230,16 +230,65 @@ export function reorderCards(cards: CanvasCard[], fromId: string, toId: string):
   return next
 }
 
+export function moveCardToIndex(cards: CanvasCard[], cardId: string, targetIndex: number): CanvasCard[] {
+  const fromIndex = cards.findIndex((card) => card.id === cardId)
+  if (fromIndex < 0) return cards
+  const next = [...cards]
+  const [moved] = next.splice(fromIndex, 1)
+  if (!moved) return cards
+  next.splice(Math.max(0, Math.min(next.length, targetIndex)), 0, moved)
+  return next
+}
+
 export interface MobileGridSlot {
   cardId: string
   x: number
   y: number
   width: number
   height: number
-  colStart: number // 0-indexed (0..3)
+  colStart: number // 0-indexed (0..11)
   rowStart: number // 0-indexed
   cols: 2 | 4
   rows: 1 | 2 | 3 | 4
+}
+
+export interface GridDropRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export function findGridDropTarget(
+  dragged: GridDropRect,
+  slots: readonly MobileGridSlot[],
+  gap = 10
+): MobileGridSlot | null {
+  let best: MobileGridSlot | null = null
+  let bestScore = Number.NEGATIVE_INFINITY
+  const draggedCenterX = dragged.x + dragged.width / 2
+  const draggedCenterY = dragged.y + dragged.height / 2
+  const snapDistance = Math.max(dragged.width, dragged.height) * 0.75
+
+  for (const slot of slots) {
+    const overlapX = Math.max(0, Math.min(dragged.x + dragged.width, slot.x + slot.width) - Math.max(dragged.x, slot.x))
+    const overlapY = Math.max(0, Math.min(dragged.y + dragged.height, slot.y + slot.height) - Math.max(dragged.y, slot.y))
+    const overlapRatio = overlapX * overlapY / Math.max(1, Math.min(dragged.width * dragged.height, slot.width * slot.height))
+    const centerDistance = Math.hypot(slot.x + slot.width / 2 - draggedCenterX, slot.y + slot.height / 2 - draggedCenterY)
+    const centerInside = draggedCenterX >= slot.x - gap
+      && draggedCenterX <= slot.x + slot.width + gap
+      && draggedCenterY >= slot.y - gap
+      && draggedCenterY <= slot.y + slot.height + gap
+    const eligible = overlapRatio >= 0.2 || centerInside || centerDistance <= snapDistance
+    if (!eligible) continue
+    const score = overlapRatio * 1000 + (centerInside ? 200 : 0) - centerDistance / 1000
+    if (score > bestScore) {
+      best = slot
+      bestScore = score
+    }
+  }
+
+  return best
 }
 
 export interface MobileGridPackResult {
@@ -255,9 +304,10 @@ function isAreaFree(
   rowStart: number,
   colStart: number,
   rows: number,
-  cols: number
+  cols: number,
+  columnCount: number
 ): boolean {
-  if (colStart < 0 || colStart + cols > 4) return false
+  if (colStart < 0 || colStart + cols > columnCount) return false
   for (let r = rowStart; r < rowStart + rows; r += 1) {
     const row = occupancy[r]
     if (!row) continue
@@ -273,10 +323,11 @@ function occupyArea(
   rowStart: number,
   colStart: number,
   rows: number,
-  cols: number
+  cols: number,
+  columnCount: number
 ) {
   for (let r = rowStart; r < rowStart + rows; r += 1) {
-    if (!occupancy[r]) occupancy[r] = [false, false, false, false]
+    if (!occupancy[r]) occupancy[r] = Array.from({ length: columnCount }, () => false)
     for (let c = colStart; c < colStart + cols; c += 1) {
       occupancy[r][c] = true
     }
@@ -286,10 +337,11 @@ function occupyArea(
 export function packMobileGridCards(
   cards: CanvasCard[],
   containerWidth: number,
-  gap = 10
+  gap = 10,
+  columnCount: 2 | 4 | 6 | 12 = 4
 ): MobileGridPackResult {
   const safeWidth = Number.isFinite(containerWidth) && containerWidth > 0 ? containerWidth : 358
-  const unitSize = Math.max(64, (safeWidth - gap * 3) / 4)
+  const unitSize = Math.max(64, (safeWidth - gap * (columnCount - 1)) / columnCount)
   const occupancy: boolean[][] = []
   const slotsById: Record<string, MobileGridSlot> = {}
   const orderedIds: string[] = []
@@ -299,7 +351,11 @@ export function packMobileGridCards(
     const preset = getCardSizePreset(resolveCardSizePresetId(card))
     const cols: 2 | 4 = preset.mobileCols
     const rows: 1 | 2 | 3 | 4 = preset.mobileRows
-    const preferredCol = cols === 2 && card.mobileColStart ? card.mobileColStart - 1 : null
+    const preferredCol = cols === 2 && card.mobileColStart
+      ? columnCount === 6
+        ? (card.mobileColStart - 1) * 2
+        : card.mobileColStart - 1
+      : null
 
     let placedRow = 0
     let placedCol = 0
@@ -307,13 +363,19 @@ export function packMobileGridCards(
 
     for (let r = 0; !found && r < 200; r += 1) {
       const candidateCols = cols === 4
-        ? [0]
+        ? columnCount === 12
+          ? [0, 4, 8]
+          : [0]
         : preferredCol !== null
           ? [preferredCol]
-          : [0, 2, 1]
+          : columnCount === 12
+            ? [0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 11]
+            : columnCount === 6
+              ? [0, 2, 4, 1, 3]
+              : [0, 2, 1]
 
       for (const c of candidateCols) {
-        if (isAreaFree(occupancy, r, c, rows, cols)) {
+        if (isAreaFree(occupancy, r, c, rows, cols, columnCount)) {
           placedRow = r
           placedCol = c
           found = true
@@ -322,7 +384,7 @@ export function packMobileGridCards(
       }
     }
 
-    occupyArea(occupancy, placedRow, placedCol, rows, cols)
+    occupyArea(occupancy, placedRow, placedCol, rows, cols, columnCount)
 
     const x = Math.round(placedCol * (unitSize + gap))
     const y = Math.round(placedRow * (unitSize + gap))
@@ -353,60 +415,249 @@ export function packMobileGridCards(
   }
 }
 
+interface FreeformCardBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function getFreeformCardBox(card: CanvasCard): FreeformCardBox {
+  const preset = getCardSizePreset(resolveCardSizePresetId(card))
+  return {
+    x: card.x,
+    y: card.y,
+    width: card.width || preset.width,
+    height: card.height ?? preset.height
+  }
+}
+
+function freeformBoxesOverlap(a: FreeformCardBox, b: FreeformCardBox, gap: number): boolean {
+  return a.x < b.x + b.width + gap
+    && a.x + a.width + gap > b.x
+    && a.y < b.y + b.height + gap
+    && a.y + a.height + gap > b.y
+}
+
+function reflowFreeformCardsForBox(
+  cards: CanvasCard[],
+  movedCardId: string,
+  movedBox: FreeformCardBox,
+  gap = 24,
+  gridSnap = true,
+  commitMovedCard = true
+): CanvasCard[] {
+  const movedCard = cards.find((card) => card.id === movedCardId)
+  if (!movedCard) return cards
+
+  const next = cards.map((card) => ({ ...card }))
+  const boxes = new Map(next.map((card) => [card.id, getFreeformCardBox(card)]))
+  const queue: string[] = [movedCardId]
+  const iterations = new Map<string, number>()
+  const now = new Date().toISOString()
+
+  if (commitMovedCard) {
+    const target = next.find((card) => card.id === movedCardId)!
+    target.x = snapCoordinate(movedBox.x, gridSnap)
+    target.y = snapCoordinate(movedBox.y, gridSnap)
+    target.updatedAt = now
+  }
+
+  boxes.set(movedCardId, {
+    ...movedBox,
+    x: snapCoordinate(movedBox.x, gridSnap),
+    y: snapCoordinate(movedBox.y, gridSnap)
+  })
+
+  while (queue.length > 0) {
+    const moverId = queue.shift()!
+    const moverBox = boxes.get(moverId)
+    if (!moverBox) continue
+
+    for (const other of next) {
+      if (other.id === moverId) continue
+      const otherBox = boxes.get(other.id) ?? getFreeformCardBox(other)
+      if (!freeformBoxesOverlap(moverBox, otherBox, gap)) continue
+
+      const count = iterations.get(other.id) ?? 0
+      if (count >= 32) continue
+      iterations.set(other.id, count + 1)
+
+      const overlapX = Math.min(moverBox.x + moverBox.width, otherBox.x + otherBox.width)
+        - Math.max(moverBox.x, otherBox.x)
+      const overlapY = Math.min(moverBox.y + moverBox.height, otherBox.y + otherBox.height)
+        - Math.max(moverBox.y, otherBox.y)
+
+      if (overlapX < overlapY) {
+        const left = moverBox.x - otherBox.width - gap
+        const right = moverBox.x + moverBox.width + gap
+        other.x = snapCoordinate(
+          Math.abs(left - otherBox.x) < Math.abs(right - otherBox.x) ? left : right,
+          gridSnap
+        )
+      } else {
+        const up = moverBox.y - otherBox.height - gap
+        const down = moverBox.y + moverBox.height + gap
+        other.y = snapCoordinate(
+          Math.abs(up - otherBox.y) < Math.abs(down - otherBox.y) ? up : down,
+          gridSnap
+        )
+      }
+
+      if (commitMovedCard) other.updatedAt = now
+      boxes.set(other.id, { ...otherBox, x: other.x, y: other.y })
+      queue.push(other.id)
+    }
+  }
+
+  for (let pass = 0; pass < Math.max(64, next.length * 16); pass += 1) {
+    let resolved = false
+    outer: for (let aIndex = 0; aIndex < next.length; aIndex += 1) {
+      for (let bIndex = aIndex + 1; bIndex < next.length; bIndex += 1) {
+        const a = next[aIndex]
+        const b = next[bIndex]
+        const aBox = boxes.get(a.id) ?? getFreeformCardBox(a)
+        const bBox = boxes.get(b.id) ?? getFreeformCardBox(b)
+        if (!freeformBoxesOverlap(aBox, bBox, gap)) continue
+
+        const moving = a.id === movedCardId ? b : b.id === movedCardId ? a : b
+        const stationary = moving === a ? b : a
+        const stationaryBox = boxes.get(stationary.id) ?? getFreeformCardBox(stationary)
+        moving.y = snapCoordinate(stationaryBox.y + stationaryBox.height + gap, gridSnap)
+        if (commitMovedCard) moving.updatedAt = now
+        boxes.set(moving.id, { ...getFreeformCardBox(moving), y: moving.y })
+        resolved = true
+        break outer
+      }
+    }
+    if (!resolved) break
+  }
+
+  return next
+}
+
+export function reflowFreeformCardsAfterMove(
+  cards: CanvasCard[],
+  movedCardId: string,
+  x: number,
+  y: number,
+  gap = 24,
+  gridSnap = true,
+  commitMovedCard = true
+): CanvasCard[] {
+  const card = cards.find((item) => item.id === movedCardId)
+  if (!card) return cards
+  const box = getFreeformCardBox(card)
+  return reflowFreeformCardsForBox(
+    cards,
+    movedCardId,
+    { ...box, x, y },
+    gap,
+    gridSnap,
+    commitMovedCard
+  )
+}
+
+export function reflowFreeformCardsAfterResizePreview(
+  cards: CanvasCard[],
+  resizedCardId: string,
+  width: number,
+  height: number,
+  gap = 24,
+  gridSnap = true
+): CanvasCard[] {
+  const card = cards.find((item) => item.id === resizedCardId)
+  if (!card) return cards
+  const box = getFreeformCardBox(card)
+  return reflowFreeformCardsForBox(
+    cards,
+    resizedCardId,
+    { ...box, width, height },
+    gap,
+    gridSnap,
+    false
+  )
+}
+
 export function reflowFreeformCardsAfterResize(
   cards: CanvasCard[],
   resizedCardId: string,
   gap = 24,
   gridSnap = true
 ): CanvasCard[] {
-  const anchor = cards.find((c) => c.id === resizedCardId)
-  if (!anchor) return cards
+  const card = cards.find((item) => item.id === resizedCardId)
+  if (!card) return cards
+  return reflowFreeformCardsForBox(
+    cards,
+    resizedCardId,
+    getFreeformCardBox(card),
+    gap,
+    gridSnap,
+    true
+  )
+}
 
-  const next = cards.map((card) => ({ ...card }))
-  const getBox = (card: CanvasCard) => {
-    const preset = getCardSizePreset(resolveCardSizePresetId(card))
-    return {
-      x: card.x,
-      y: card.y,
-      w: card.width || preset.width,
-      h: card.height ?? preset.height
-    }
-  }
+export function findFreeCardPosition(
+  cards: CanvasCard[],
+  width: number,
+  height: number,
+  preferredX = 96,
+  preferredY = 120,
+  gap = 24,
+  gridSnap = true
+): { x: number; y: number } {
+  const stepX = Math.max(width + gap, KUBO_GRID_SIZE)
+  const stepY = Math.max(height + gap, KUBO_GRID_SIZE)
+  const boxes = cards.map(getFreeformCardBox)
 
-  const queue: string[] = [resizedCardId]
-  const iterations = new Map<string, number>()
-
-  while (queue.length > 0) {
-    const moverId = queue.shift()!
-    const mover = next.find((c) => c.id === moverId)
-    if (!mover) continue
-    const mBox = getBox(mover)
-
-    for (const other of next) {
-      if (other.id === mover.id) continue
-      const oBox = getBox(other)
-      const overlapX = mBox.x < oBox.x + oBox.w + gap && mBox.x + mBox.w + gap > oBox.x
-      const overlapY = mBox.y < oBox.y + oBox.h + gap && mBox.y + mBox.h + gap > oBox.y
-      if (!overlapX || !overlapY) continue
-
-      const count = iterations.get(other.id) ?? 0
-      if (count >= 12) continue
-      iterations.set(other.id, count + 1)
-
-      const mCenterX = mBox.x + mBox.w / 2
-      const oCenterX = oBox.x + oBox.w / 2
-      const horizontalBias = oCenterX >= mCenterX && Math.abs(oBox.y - mBox.y) < mBox.h * 0.65
-
-      if (horizontalBias) {
-        other.x = snapCoordinate(mBox.x + mBox.w + gap, gridSnap)
-      } else {
-        other.y = snapCoordinate(mBox.y + mBox.h + gap, gridSnap)
+  for (let row = 0; row < 100; row += 1) {
+    for (let col = 0; col < 12; col += 1) {
+      const candidate = {
+        x: snapCoordinate(preferredX + col * stepX, gridSnap),
+        y: snapCoordinate(preferredY + row * stepY, gridSnap),
+        width,
+        height
       }
-      other.updatedAt = new Date().toISOString()
-      queue.push(other.id)
+      const overlaps = boxes.some((box) => freeformBoxesOverlap(candidate, box, gap))
+      if (!overlaps) return { x: candidate.x, y: candidate.y }
     }
   }
 
+  return {
+    x: snapCoordinate(preferredX, gridSnap),
+    y: snapCoordinate(preferredY + 100 * stepY, gridSnap)
+  }
+}
+
+export function wrapCanvasPanX(
+  panX: number,
+  cards: CanvasCard[],
+  viewportWidth: number,
+  zoom = 1,
+  padding = 240
+): number {
+  if (cards.length === 0 || viewportWidth <= 0) return panX
+  const boxes = cards.map(getFreeformCardBox)
+  const minX = Math.min(...boxes.map((box) => box.x))
+  const maxX = Math.max(...boxes.map((box) => box.x + box.width))
+  const visibleWidth = viewportWidth / zoom
+  const minPan = -(maxX + padding - visibleWidth)
+  const maxPan = -(minX - padding)
+  const range = maxPan - minPan
+  if (range <= 0) return panX
+  return minPan + ((panX - minPan) % range + range) % range
+}
+
+export function normalizeFreeformCards(
+  cards: CanvasCard[],
+  gap = 24,
+  gridSnap = true
+): CanvasCard[] {
+  let next = cards.map((card) => ({ ...card }))
+  for (let index = 0; index < next.length; index += 1) {
+    const card = next[index]
+    next = reflowFreeformCardsForBox(next, card.id, getFreeformCardBox(card), gap, gridSnap, true)
+  }
   return next
 }
 
@@ -576,7 +827,7 @@ export function getScheduleWidgetView(
       if (!picked.some((e) => e.id === entry.id)) picked.push(entry)
     }
     visibleEntries = picked.slice(0, 2)
-    modeLabel = todayEntries.length > 0 ? '今日与近期' : '近期安排'
+    modeLabel = todayEntries.length > 0 ? '' : '近期安排'
   } else if (presetId === 'md') {
     const picked = [...todayEntries]
     for (const entry of upcomingOrdered) {
@@ -584,7 +835,7 @@ export function getScheduleWidgetView(
       if (!picked.some((e) => e.id === entry.id)) picked.push(entry)
     }
     visibleEntries = picked.slice(0, 4)
-    modeLabel = todayEntries.length > 0 ? '今日与近期' : '近期课程'
+    modeLabel = todayEntries.length > 0 ? '' : '近期课程'
   } else if (presetId === 'tall') {
     visibleEntries = upcomingOrdered.slice(0, 5)
     modeLabel = '近期课表'
@@ -773,13 +1024,16 @@ export function interpretLocalCanvasCommand(
     const title = goalMatch[1].trim().slice(0, 80)
     const nextCard = createCanvasCard('goal', {
       title,
-      x: 96 + (cards.length % 3) * 48,
-      y: 144 + (cards.length % 3) * 48,
+      x: 96,
+      y: 144,
       goalItems: [
         { id: createCardId('item'), text: `拆解「${title}」关键步骤`, done: false },
         { id: createCardId('item'), text: '完成第一次阶段复盘', done: false }
       ]
     }, now)
+    const position = findFreeCardPosition(cards, nextCard.width, nextCard.height ?? 264, 96, 144)
+    nextCard.x = position.x
+    nextCard.y = position.y
     return {
       handledLocally: true,
       cards: [...cards, nextCard],
@@ -797,7 +1051,19 @@ export function interpretLocalCanvasCommand(
       }
     }
     const scheduleCard = createCanvasCard('schedule', {}, now)
+    const schedulePosition = findFreeCardPosition(cards, scheduleCard.width, scheduleCard.height ?? 264, 96, 120)
+    scheduleCard.x = schedulePosition.x
+    scheduleCard.y = schedulePosition.y
     const clockCard = createCanvasCard('clock-course', {}, now)
+    const clockPosition = findFreeCardPosition(
+      [...cards, scheduleCard],
+      clockCard.width,
+      clockCard.height ?? 264,
+      408,
+      120
+    )
+    clockCard.x = clockPosition.x
+    clockCard.y = clockPosition.y
     return {
       handledLocally: true,
       cards: [...cards, scheduleCard, clockCard],
@@ -817,6 +1083,9 @@ export function interpretLocalCanvasCommand(
         monitoringRequested: true
       }
     }, now)
+    const position = findFreeCardPosition(cards, materialCard.width, materialCard.height ?? 264, 96, 120)
+    materialCard.x = position.x
+    materialCard.y = position.y
     return {
       handledLocally: true,
       cards: [...cards, materialCard],
@@ -850,7 +1119,7 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
       zoom: clampZoom(parsed.settings?.zoom ?? 1),
       personality: normalizeKuboPersonality(parsed.settings?.personality)
     }
-    const cards = Array.isArray(parsed.cards) ? parsed.cards : []
+    const cards = Array.isArray(parsed.cards) ? normalizeFreeformCards(parsed.cards) : []
     return { cards, settings }
   } catch {
     return createDefaultWorkspace()

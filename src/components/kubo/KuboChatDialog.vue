@@ -436,12 +436,12 @@ function formatTime(iso: string): string {
           <div
             v-if="pendingAttachments.length > 0"
             data-testid="pending-attachments"
-            class="mx-auto mb-2 flex max-w-md flex-wrap gap-2 px-1"
+            class="mx-auto mb-2 flex max-w-md flex-col items-start gap-2 px-1"
           >
             <div
               v-for="att in pendingAttachments"
               :key="att.id"
-              class="kubo-glass flex items-center gap-2 rounded-2xl py-1.5 pr-2 pl-2 text-xs text-zinc-800 dark:text-zinc-100"
+              class="kubo-glass flex max-w-full items-center gap-2 rounded-2xl py-1.5 pr-2 pl-2 text-xs text-zinc-800 dark:text-zinc-100"
             >
               <img
                 v-if="att.kind === 'image' && att.dataUrl"

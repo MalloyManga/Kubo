@@ -25,6 +25,7 @@ import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY
 import type { DesktopChatMode } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import { getAvatarInitials } from '../../core/kubo-username'
+import KuboInlineLinkEditor from './KuboInlineLinkEditor.vue'
 import KuboOrb from './KuboOrb.vue'
 
 export interface ChatAttachment {
@@ -68,7 +69,7 @@ const emit = defineEmits<{
 const draft = ref('')
 const showModeMenu = ref(false)
 const listRef = ref<HTMLElement | null>(null)
-const inputRef = ref<HTMLTextAreaElement | null>(null)
+const editorRef = ref<InstanceType<typeof KuboInlineLinkEditor> | null>(null)
 const imageInputRef = ref<HTMLInputElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const composerWrapRef = ref<HTMLElement | null>(null)
@@ -81,6 +82,12 @@ const attachmentError = ref('')
 const activityText = ref('')
 let activityTimer: number | undefined
 const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
+const linkAttachments = computed(() => pendingAttachments.value.flatMap((attachment) => (
+  attachment.kind === 'link' && attachment.url
+    ? [{ id: attachment.id, url: attachment.url, name: attachment.name }]
+    : []
+)))
+const stackedAttachments = computed(() => pendingAttachments.value.filter((attachment) => attachment.kind !== 'link'))
 
 const quickActions = [
   { label: '整理画布上的对象', icon: ListChecks },
@@ -106,7 +113,7 @@ watch(() => [props.open, props.mode, props.state.messages.length, props.sending]
     showLinkComposer.value = false
     await scrollBottom()
     await nextTick()
-    inputRef.value?.focus()
+    editorRef.value?.focus()
   }
 })
 
@@ -240,29 +247,26 @@ function addLinkAttachment() {
   const raw = linkDraft.value.trim()
   if (!raw) return
   const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  pendingAttachments.value = [
-    ...pendingAttachments.value,
-    {
-      id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-      kind: 'link',
-      name: url.replace(/^https?:\/\//i, ''),
-      url
-    }
-  ]
   linkDraft.value = ''
   showLinkComposer.value = false
   showAttachMenu.value = false
+  editorRef.value?.insertLink(url)
+}
+
+function addInlineLink(attachment: { id: string; url: string; name: string }) {
+  pendingAttachments.value = [
+    ...pendingAttachments.value,
+    {
+      id: attachment.id,
+      kind: 'link',
+      name: attachment.name,
+      url: attachment.url
+    }
+  ]
 }
 
 function removeAttachment(id: string) {
   pendingAttachments.value = pendingAttachments.value.filter((attachment) => attachment.id !== id)
-}
-
-function handleInputKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    submitMessage()
-  }
 }
 
 function setMode(next: DesktopChatMode) {
@@ -560,12 +564,12 @@ function formatTime(iso: string): string {
     <div ref="composerWrapRef" class="shrink-0 p-3 pt-1" :class="mode === 'fullscreen' ? 'pb-8' : ''">
       <div class="mx-auto w-full" :class="mode === 'fullscreen' ? 'max-w-2xl' : ''">
         <div
-          v-if="pendingAttachments.length > 0"
+          v-if="stackedAttachments.length > 0"
           data-testid="pending-attachments"
-          class="mb-2 flex flex-wrap gap-2 px-1"
+          class="mb-2 flex flex-col items-start gap-2 px-1"
         >
           <div
-            v-for="attachment in pendingAttachments"
+            v-for="attachment in stackedAttachments"
             :key="attachment.id"
             class="kubo-glass flex items-center gap-2 rounded-2xl py-1.5 pr-2 pl-2 text-xs text-zinc-800 dark:text-zinc-100"
           >
@@ -680,15 +684,16 @@ function formatTime(iso: string): string {
             class="w-full rounded-2xl bg-[#f5f5f2] p-2.5 transition focus-within:bg-[#efefeb] dark:bg-[#27282e] dark:focus-within:bg-[#2e3038]"
             @submit.prevent="submitMessage()"
           >
-            <textarea
-              ref="inputRef"
+            <KuboInlineLinkEditor
+              ref="editorRef"
               v-model="draft"
-              rows="2"
               :placeholder="`Ask ${agentName}...`"
               :disabled="sending"
-              class="max-h-28 min-h-[40px] w-full resize-none bg-transparent px-1.5 py-1 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              @keydown="handleInputKeydown"
-            ></textarea>
+              :links="linkAttachments"
+              @add-link="addInlineLink"
+              @remove-link="removeAttachment"
+              @submit="submitMessage()"
+            />
             <div class="mt-1.5 flex items-center justify-between px-1">
               <div class="flex min-w-0 items-center gap-2">
                 <button

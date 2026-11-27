@@ -165,8 +165,9 @@ export function loadKuboIdentity(storage?: StorageLike): KuboIdentity {
         : DEFAULT_AGENT_EMOJI
       const storedAgentAvatar = parsed.agentAvatarUrl
       const agentAvatarUrl = storedAgentAvatar === ''
-        ? undefined
-        : typeof storedAgentAvatar === 'string' && storedAgentAvatar.startsWith('data:image/')
+        ? ''
+        : typeof storedAgentAvatar === 'string'
+          && (storedAgentAvatar.startsWith('data:image/') || /^\/(?:src\/)?assets\//.test(storedAgentAvatar))
           ? storedAgentAvatar
           : storedAgentAvatar === undefined
             ? defaultKuborAvatar

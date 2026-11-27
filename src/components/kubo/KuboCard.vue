@@ -28,6 +28,9 @@ const props = withDefaults(defineProps<{
   dragDeltaY?: number
   isDragging?: boolean
   isResizing?: boolean
+  isNew?: boolean
+  isDeleting?: boolean
+  suppressTransition?: boolean
   isEditing?: boolean
   isSelected?: boolean
   isSearchMatch?: boolean
@@ -40,6 +43,9 @@ const props = withDefaults(defineProps<{
   dragDeltaY: 0,
   isDragging: false,
   isResizing: false,
+  isNew: false,
+  isDeleting: false,
+  suppressTransition: false,
   isEditing: false,
   isSelected: false,
   isSearchMatch: false,
@@ -272,16 +278,17 @@ const typeMeta = computed(() => {
 
 const cardInlineStyle = computed(() => {
   if (props.layout === 'freeform') {
-    const tx = props.isDragging ? props.dragDeltaX : 0
-    const ty = props.isDragging ? props.dragDeltaY : 0
+    const liveX = props.card.x + (props.isDragging ? props.dragDeltaX : 0)
+    const liveY = props.card.y + (props.isDragging ? props.dragDeltaY : 0)
     const w = props.isResizing && props.resizeWidth ? props.resizeWidth : preset.value.width
     const h = props.isResizing && props.resizeHeight ? props.resizeHeight : preset.value.height
     return {
-      left: `${props.card.x}px`,
-      top: `${props.card.y}px`,
+      left: `${liveX}px`,
+      top: `${liveY}px`,
       width: `${w}px`,
       height: `${h}px`,
-      transform: props.isDragging ? `translate3d(${tx}px, ${ty}px, 0) scale(1.02)` : undefined
+      touchAction: props.isEditing ? 'none' : 'auto',
+      transform: props.isDragging ? 'scale(1.02)' : undefined
     }
   }
   const slot = props.gridSlot
@@ -296,6 +303,7 @@ const cardInlineStyle = computed(() => {
     top: '0px',
     width: `${slotW}px`,
     height: `${slotH}px`,
+    touchAction: props.isEditing ? 'none' : 'auto',
     transform: props.isDragging
       ? `translate3d(${tx}px, ${ty}px, 0) scale(1.03)`
       : `translate3d(${tx}px, ${ty}px, 0)`
@@ -319,12 +327,18 @@ function handleCardPointerDown(event: PointerEvent) {
 
   if (props.layout === 'freeform') {
     if (props.isEditing || target?.closest('[data-card-header]')) {
+      event.preventDefault()
+      const currentTarget = event.currentTarget as HTMLElement | null
+      currentTarget?.setPointerCapture?.(event.pointerId)
       emit('drag-start', { cardId: props.card.id, event })
     }
     return
   }
 
   if (props.isEditing || target?.closest('[data-card-header]')) {
+    event.preventDefault()
+    const currentTarget = event.currentTarget as HTMLElement | null
+    currentTarget?.setPointerCapture?.(event.pointerId)
     emit('grid-drag-start', { cardId: props.card.id, event })
   }
 }
@@ -364,7 +378,9 @@ function handleResizePointerDown(event: PointerEvent) {
         ? 'z-50 transition-none'
         : isResizing
           ? 'z-40 transition-none'
-          : 'transition-[width,height,left,top,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          : props.suppressTransition
+            ? 'transition-none'
+            : 'transition-[width,height,left,top,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]',
       !isDragging && !isResizing && isActiveSearchMatch
         ? 'z-25'
         : !isDragging && !isResizing && isSearchMatch
@@ -390,7 +406,9 @@ function handleResizePointerDown(event: PointerEvent) {
             ? 'shadow-[0_22px_48px_rgba(24,24,27,0.18)] dark:shadow-[0_22px_48px_rgba(0,0,0,0.6)]'
             : isEditing && isSelected && waveMode !== 'searching'
               ? 'ring-2 ring-[#02A3FE]/75 shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
-              : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]'
+              : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]',
+        props.isNew ? 'kubo-card-enter' : '',
+        props.isDeleting ? 'kubo-card-leave' : ''
       ]"
     >
       <!-- Full-Card Frosted Surface Veil (Covers Title/Header + Body smoothly during Resize & Preset Morph) -->
@@ -413,6 +431,7 @@ function handleResizePointerDown(event: PointerEvent) {
       <!-- Header / Drag Handle -->
       <header
         data-card-header
+        style="touch-action: none"
         class="flex shrink-0 items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
         :class="[
           isCompactRow ? 'px-3.5 pt-2.5 pb-1' : 'px-4 pt-3.5 pb-2',
@@ -551,7 +570,6 @@ function handleResizePointerDown(event: PointerEvent) {
           <p v-else class="py-2 text-xs text-zinc-400">暂无课程安排</p>
           <div class="flex shrink-0 items-center justify-between pt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
             <span>共 {{ scheduleView.totalCount }} 门课程</span>
-            <span v-if="scheduleView.overflowCount > 0">其余 {{ scheduleView.overflowCount }} 门在完整视图</span>
           </div>
         </template>
 
@@ -576,6 +594,7 @@ function handleResizePointerDown(event: PointerEvent) {
                 <p v-if="entry.location && presetId === 'lg'" class="truncate text-[10px] text-zinc-400 dark:text-zinc-500">{{ entry.location }}</p>
               </div>
               <button
+                v-if="isEditing"
                 type="button"
                 :aria-label="`移除课程 ${entry.title}`"
                 class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 sm:h-6 sm:w-6 sm:opacity-0 sm:group-hover/row:opacity-100 dark:hover:bg-white/10 dark:hover:text-zinc-200"
@@ -781,6 +800,7 @@ function handleResizePointerDown(event: PointerEvent) {
                 </span>
               </button>
               <button
+                v-if="isEditing"
                 type="button"
                 aria-label="删除条目"
                 class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-700 sm:opacity-0 sm:group-hover/item:opacity-100 dark:hover:text-zinc-200"
@@ -816,13 +836,6 @@ function handleResizePointerDown(event: PointerEvent) {
             <p class="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
               {{ card.material?.summary || card.material?.url || '空白笔记' }}
             </p>
-            <button
-              type="button"
-              class="shrink-0 rounded-lg bg-[#f7f7f5] px-2.5 py-1 text-[11px] font-medium text-[#02A3FE] dark:bg-[#27282e]"
-              @click="emit('ask-kubo', `帮我理解并整理卡片「${card.title}」的内容：${card.material?.url || card.material?.summary || ''}`)"
-            >
-              理解
-            </button>
           </div>
         </template>
 
@@ -841,15 +854,6 @@ function handleResizePointerDown(event: PointerEvent) {
             <p class="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
               {{ card.material?.summary || '轻点卡片或进入编辑补充笔记…' }}
             </p>
-          </div>
-          <div class="flex items-center justify-between text-[11px]">
-            <button
-              type="button"
-              class="font-medium text-zinc-600 hover:text-[#02A3FE] dark:text-zinc-300"
-              @click="emit('ask-kubo', `帮我理解并整理卡片「${card.title}」的内容：${card.material?.url || card.material?.summary || ''}`)"
-            >
-              让 Kubor 理解
-            </button>
           </div>
         </template>
 
@@ -880,14 +884,7 @@ function handleResizePointerDown(event: PointerEvent) {
             ></textarea>
           </div>
 
-          <div class="mt-2 flex items-center justify-between gap-2 text-[11px]">
-            <button
-              type="button"
-              class="font-medium text-zinc-600 hover:text-[#02A3FE] dark:text-zinc-300"
-              @click="emit('ask-kubo', `帮我理解并整理卡片「${card.title}」的内容：${card.material?.url || card.material?.summary || ''}`)"
-            >
-              让 Kubor 理解
-            </button>
+          <div class="mt-2 flex items-center justify-end gap-2 text-[11px]">
             <button
               v-if="card.material?.kind === 'link' && card.material?.url"
               type="button"

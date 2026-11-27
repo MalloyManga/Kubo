@@ -130,14 +130,14 @@ onBeforeUnmount(() => {
 <template>
   <!-- Top Progressive Edge Blur Scrim -->
   <div aria-hidden="true"
-    class="kubo-progressive-blur-top pointer-events-none fixed inset-x-0 top-0 z-20 h-24 lg:hidden"></div>
+    class="kubo-progressive-blur-top pointer-events-none fixed inset-x-0 top-0 z-20 h-24"></div>
 
   <!-- Bottom Progressive Edge Blur Scrim -->
   <div aria-hidden="true"
-    class="kubo-progressive-blur-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20 h-28 lg:hidden"></div>
+    class="kubo-progressive-blur-bottom pointer-events-none fixed inset-x-0 bottom-0 z-20 h-28"></div>
 
   <!-- Mobile & Tablet Top Bar: Avatar Left + Animated Home ↔ Inbox Pills -->
-  <header class="pointer-events-none fixed top-0 inset-x-0 z-30 flex items-center gap-2.5 px-4 pt-3 pb-2 lg:hidden">
+  <header class="pointer-events-none fixed top-0 inset-x-0 z-30 flex items-center gap-2.5 px-4 pt-3 pb-2">
     <!-- Top-Left Circular Avatar + Liquid Glass Popover Menu -->
     <div ref="profileMenuRef" class="pointer-events-auto relative shrink-0">
       <KuboTopLeftProfile :display-name="displayName" :user-name="userName" :avatar-tone="avatarTone"
@@ -213,7 +213,7 @@ onBeforeUnmount(() => {
 
   <!-- Mobile & Tablet Liquid Glass Bottom Bar (Inline Search Morphing State Machine) -->
   <div ref="bottomBarWrapRef"
-    class="pointer-events-none fixed bottom-0 inset-x-0 z-30 flex flex-col gap-2.5 px-4 pb-4 pt-2 lg:hidden">
+    class="pointer-events-none fixed bottom-0 inset-x-0 z-30 flex flex-col gap-2.5 px-4 pb-4 pt-2">
     <!-- Liquid Glass Add / Edit Action Sheet -->
     <Transition enter-active-class="transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
       enter-from-class="opacity-0 translate-y-3 scale-95" enter-to-class="opacity-100 translate-y-0 scale-100"

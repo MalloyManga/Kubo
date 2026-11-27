@@ -112,7 +112,23 @@ const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').tri
 
 // Viewport & Theme tracking
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
-const isDesktop = computed(() => viewportWidth.value >= 1024)
+const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
+const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
+const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
+const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+type DeviceKind = 'desktop' | 'tablet' | 'phone'
+const deviceKind = computed<DeviceKind>(() => {
+  if (isElectron.value) return 'desktop'
+  const shortestSide = Math.min(viewportWidth.value, viewportHeight.value)
+  if ((isAndroid.value || isTouchDevice) && shortestSide >= 600) return 'tablet'
+  return viewportWidth.value >= 1024 ? 'desktop' : 'phone'
+})
+const isDesktop = computed(() => deviceKind.value === 'desktop')
+const isTablet = computed(() => deviceKind.value === 'tablet')
+const canvasGridColumns = computed(() => {
+  if (!isTablet.value) return 4
+  return viewportWidth.value > viewportHeight.value ? 12 : 6
+})
 const systemPrefersDark = ref(
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -144,7 +160,9 @@ const feedbackStatus = ref<'idle' | 'loading' | 'saved'>('idle')
 const feedbackLabel = ref('')
 let feedbackLoadingTimer: number | undefined
 let feedbackTimer: number | undefined
-let mobileTouchStart: { x: number; y: number; ignore: boolean } | null = null
+let mobileTouchStart: { x: number; y: number; ignore: boolean; width: number } | null = null
+const mobileSwipeActive = ref(false)
+const mobileSwipeOffset = ref(0)
 
 const matchedCardIds = computed(() => getMatchingCardIds(workspace.value.cards, canvasSearchQuery.value))
 const activeMatchId = computed(() => matchedCardIds.value[activeMatchIndex.value] ?? null)
@@ -162,7 +180,9 @@ watch(matchedCardIds, (ids) => {
 })
 
 const effectiveLayout = computed(() => (
-  resolveEffectiveLayout(workspace.value.settings.layoutMode, viewportWidth.value)
+  deviceKind.value === 'desktop'
+    ? resolveEffectiveLayout(workspace.value.settings.layoutMode, viewportWidth.value)
+    : 'grid'
 ))
 
 // Preserved Electron / Android / Analysis state
@@ -174,8 +194,6 @@ const isCropping = ref(false)
 const fromCache = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
-const isElectron = computed(() => Boolean(window.studyLens))
-const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
 const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
 const isAgentOpen = ref(false)
 const standaloneAgentContext = ref<AnalysisResult | null>(null)
@@ -678,6 +696,8 @@ function handleMobileOpenHub(section?: 'persona' | 'support') {
 }
 
 function onMobileTouchStart(event: TouchEvent) {
+  mobileSwipeActive.value = false
+  mobileSwipeOffset.value = 0
   if (isDesktop.value || isEditingCards.value || isAgentOpen.value || isHubOpen.value || isSupportOpen.value) {
     mobileTouchStart = null
     return
@@ -686,22 +706,43 @@ function onMobileTouchStart(event: TouchEvent) {
   if (!touch) return
   const target = event.target as HTMLElement | null
   const ignore = Boolean(target?.closest('[data-card-id], button, input, textarea, select'))
-  mobileTouchStart = { x: touch.clientX, y: touch.clientY, ignore }
+  const width = (event.currentTarget as HTMLElement | null)?.clientWidth ?? window.innerWidth
+  mobileTouchStart = { x: touch.clientX, y: touch.clientY, ignore, width }
 }
 
-function onMobileTouchEnd(event: TouchEvent) {
-  if (!mobileTouchStart || mobileTouchStart.ignore) {
-    mobileTouchStart = null
-    return
-  }
-  const touch = event.changedTouches[0]
+function onMobileTouchMove(event: TouchEvent) {
+  if (!mobileTouchStart || mobileTouchStart.ignore) return
+  const touch = event.touches[0]
   if (!touch) return
   const dx = touch.clientX - mobileTouchStart.x
   const dy = touch.clientY - mobileTouchStart.y
-  mobileTouchStart = null
-  if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-    mobilePage.value = dx < 0 ? 'inbox' : 'home'
+  if (!mobileSwipeActive.value) {
+    if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy) * 1.2) return
+    mobileSwipeActive.value = true
   }
+  event.preventDefault()
+  const base = mobilePage.value === 'inbox' ? -mobileTouchStart.width : 0
+  const raw = base + dx
+  mobileSwipeOffset.value = raw > 0
+    ? raw * 0.22
+    : raw < -mobileTouchStart.width
+      ? -mobileTouchStart.width + (raw + mobileTouchStart.width) * 0.22
+      : raw
+}
+
+function settleMobileSwipe() {
+  if (!mobileTouchStart) return
+  const width = mobileTouchStart.width
+  if (mobileSwipeActive.value) {
+    mobilePage.value = mobileSwipeOffset.value < -width * 0.5 ? 'inbox' : 'home'
+  }
+  mobileTouchStart = null
+  mobileSwipeActive.value = false
+  mobileSwipeOffset.value = 0
+}
+
+function onMobileTouchEnd() {
+  settleMobileSwipe()
 }
 
 async function openAgent() {
@@ -1131,6 +1172,7 @@ function syncAgentState(event: Event) {
 
 function handleResize() {
   viewportWidth.value = window.innerWidth
+  viewportHeight.value = window.innerHeight
 }
 
 function handleWindowFocus() {
@@ -1240,7 +1282,7 @@ onBeforeUnmount(() => {
     <!-- Main Kubo Canvas Shell -->
     <main v-if="!isElectron" class="relative flex min-h-dvh w-full bg-[#f5f5f2] text-zinc-900 overflow-hidden dark:bg-[#111214] dark:text-zinc-100">
       <!-- Desktop Top-Left Profile Entry + Compact Inbox -->
-      <div class="hidden lg:flex fixed top-5 left-6 z-30 items-center gap-2.5">
+      <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-center gap-2.5">
         <KuboTopLeftProfile
           :display-name="identity.displayName"
           :user-name="identity.userName"
@@ -1300,6 +1342,7 @@ onBeforeUnmount(() => {
           :cards="workspace.cards"
           :settings="workspace.settings"
           :layout="effectiveLayout"
+          :grid-columns="canvasGridColumns"
           :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
           :search-query="canvasSearchQuery"
@@ -1320,12 +1363,15 @@ onBeforeUnmount(() => {
         v-else
         class="min-w-0 flex-1 overflow-hidden"
         @touchstart.passive="onMobileTouchStart"
+        @touchmove="onMobileTouchMove"
         @touchend.passive="onMobileTouchEnd"
+        @touchcancel.passive="settleMobileSwipe"
       >
         <div
           data-testid="mobile-swipe-track"
-          class="flex h-full w-[200%] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          :style="{ transform: mobilePage === 'inbox' ? 'translateX(-50%)' : 'translateX(0%)' }"
+          class="flex h-full w-[200%] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="mobileSwipeActive ? 'transition-none' : 'transition-transform duration-300'"
+          :style="{ transform: mobileSwipeActive ? `translate3d(calc(-50% + ${mobileSwipeOffset}px), 0, 0)` : mobilePage === 'inbox' ? 'translateX(-50%)' : 'translateX(0%)' }"
         >
           <div class="w-1/2 shrink-0 min-w-0">
             <KuboCanvas
@@ -1333,6 +1379,7 @@ onBeforeUnmount(() => {
               :cards="workspace.cards"
               :settings="workspace.settings"
               :layout="effectiveLayout"
+              :grid-columns="canvasGridColumns"
               :can-screen-capture="isAndroid"
               :is-editing="isEditingCards"
               :search-query="canvasSearchQuery"
