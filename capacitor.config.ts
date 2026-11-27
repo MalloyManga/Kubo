@@ -6,9 +6,6 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: {
     allowMixedContent: false
-  },
-  server: {
-    url: 'https://studylens-i68p2x8jx2u.qoder.zone'
   }
 }
 
