@@ -95,9 +95,10 @@
 
 ## 6. 真机打包状态
 
-- 当前目标：Android 手机与平板 debug APK。
-- 打包结果在本节单独记录；未完成前不得标记为已验收。
-- 真机测试阶段再接真实 Agent API。
+- Android debug APK 已成功构建：`release/Kubo-0.1.0-debug.apk`，约 11 MB。
+- 构建命令：`npm run android:sync` 后使用 JDK 21 执行 `./gradlew assembleDebug`。
+- 当前 `adb devices` 未检测到已连接设备；手机/平板连接并开启 USB 调试后即可安装。
+- 真机测试阶段再接真实 Agent API；本次打包仍使用本地演示对话。
 
 ## 7. 工作区与安全边界
 
