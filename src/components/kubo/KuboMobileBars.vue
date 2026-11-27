@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
         type="button"
         data-testid="mobile-home-tab"
         aria-label="Home"
-        class="kubo-glass flex h-11 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+        class="kubo-capsule-glass flex h-11 items-center justify-center rounded-full transition-[flex-grow,flex-basis,padding,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
         :class="activePage === 'home' ? 'flex-1 px-4 text-zinc-950 gap-2 dark:text-white' : 'w-11 shrink-0 px-0 text-zinc-500 dark:text-zinc-400'"
         @click="emit('update:activePage', 'home')"
       >
@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
         type="button"
         data-testid="mobile-inbox-tab"
         aria-label="Inbox"
-        class="kubo-glass relative flex h-11 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+        class="kubo-capsule-glass relative flex h-11 items-center justify-center rounded-full transition-[flex-grow,flex-basis,padding,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
         :class="activePage === 'inbox' ? 'flex-1 px-4 text-zinc-950 gap-2 dark:text-white' : 'w-11 shrink-0 px-0 text-zinc-500 dark:text-zinc-400'"
         @click="emit('update:activePage', 'inbox')"
       >
@@ -310,16 +310,16 @@ onBeforeUnmount(() => {
       <div
         v-if="!isEditing"
         data-testid="mobile-bottom-bar"
-        class="pointer-events-auto mx-auto flex w-full max-w-md items-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+        class="pointer-events-auto mx-auto flex w-full max-w-md items-center gap-2"
       >
         <!-- Slot A (Left): Search (if !swapActions) OR Add (if swapActions) -->
         <div
-          class="kubo-glass flex h-11 items-center overflow-hidden rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          class="kubo-capsule-glass flex h-11 min-w-0 items-center overflow-hidden rounded-full transition-[flex-grow,flex-basis,padding,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           :class="[
-            'order-1 origin-left',
+            'order-1',
             !swapActions && searchOpen
-              ? 'min-w-0 flex-1 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
-              : 'w-11 shrink-0 justify-center text-zinc-800 dark:text-zinc-100',
+              ? 'grow basis-0 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
+              : 'grow-0 basis-11 shrink-0 justify-center px-0 text-zinc-800 dark:text-zinc-100',
             swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''
           ]"
         >
@@ -372,10 +372,10 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-testid="mobile-ask-kubor"
-          class="kubo-glass order-2 flex h-11 items-center overflow-hidden rounded-full text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+          class="kubo-capsule-glass order-2 flex h-11 min-w-0 items-center overflow-hidden rounded-full text-left transition-[flex-grow,flex-basis,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
           :class="searchOpen
-            ? 'w-11 shrink-0 justify-center px-0'
-            : 'min-w-0 flex-1 gap-2.5 pr-4 pl-1.5'"
+            ? 'grow-0 basis-11 shrink-0 justify-center px-0'
+            : 'grow basis-0 gap-2.5 pr-4 pl-1.5'"
           @click="addSheetOpen = false; profileMenuOpen = false; emit('open-chat')"
         >
           <KuboOrb size="sm" :interactive="false" :mood="orbMood" class="shrink-0" />
@@ -389,12 +389,12 @@ onBeforeUnmount(() => {
 
         <!-- Slot C (Right): Add (if !swapActions) OR Search (if swapActions) -->
         <div
-          class="kubo-glass flex h-11 items-center overflow-hidden rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          class="kubo-capsule-glass flex h-11 min-w-0 items-center overflow-hidden rounded-full transition-[flex-grow,flex-basis,padding,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           :class="[
-            'order-3 origin-right',
+            'order-3',
             swapActions && searchOpen
-              ? 'min-w-0 flex-1 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
-              : 'w-11 shrink-0 justify-center text-zinc-800 dark:text-zinc-100',
+              ? 'grow basis-0 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
+              : 'grow-0 basis-11 shrink-0 justify-center px-0 text-zinc-800 dark:text-zinc-100',
             !swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''
           ]"
         >
