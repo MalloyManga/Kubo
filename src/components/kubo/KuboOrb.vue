@@ -32,9 +32,8 @@ const loadFailed = ref(false)
 let animation: AnimationItem | null = null
 
 const effectiveState = computed<KuboOrbState>(() => {
-  if (props.mood === 'thinking' || props.mood === 'alert') return props.mood
-  if (isHovered.value) return 'hover'
-  return props.mood
+  if (props.mood !== 'idle') return props.mood
+  return isHovered.value ? 'hover' : 'idle'
 })
 
 function prefersReducedMotion(): boolean {
@@ -43,14 +42,13 @@ function prefersReducedMotion(): boolean {
 
 function playState(state: KuboOrbState) {
   if (!animation) return
-  const segment = getSegmentForState(state)
   if (prefersReducedMotion()) {
     animation.loop = false
     animation.goToAndStop(getSettledFrameForState(state), true)
     return
   }
   animation.loop = true
-  animation.playSegments(segment, true)
+  animation.playSegments(getSegmentForState(state), true)
 }
 
 function initLottie() {

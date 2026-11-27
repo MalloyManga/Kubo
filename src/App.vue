@@ -54,7 +54,7 @@ import {
   type DesktopChatMode,
   type KuboWorkspaceState
 } from './core/kubo-canvas'
-import type { KuboOrbState } from './core/kubo-lottie'
+import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
 import {
   deriveUsernameFromEmail,
   loadKuboIdentity,
@@ -184,6 +184,9 @@ const agentState = ref<AgentState>(loadAgentState())
 const agentSending = ref(false)
 const agentScanning = ref(false)
 const agentError = ref('')
+const isOffline = ref(typeof navigator !== 'undefined' && !navigator.onLine)
+const answeredFlash = ref(false)
+let answeredTimer: number | undefined
 const agentUnreadCount = computed(() => getUnreadNotificationCount(agentState.value))
 const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
@@ -265,12 +268,31 @@ const service = computed(() => new AnalysisService(
 
 const reviewCount = computed(() => profile.value.reviewItems.length)
 
-const orbMood = computed<KuboOrbState>(() => {
-  if (agentSending.value || agentScanning.value || mode.value === 'loading') return 'thinking'
-  if (agentUnreadCount.value > 0) return 'alert'
-  if (isAgentOpen.value) return 'curious'
-  return 'idle'
-})
+const orbMood = computed<KuboOrbState>(() => resolveKuboOrbState({
+  offline: isOffline.value,
+  toolCalling: agentScanning.value,
+  thinking: agentSending.value || mode.value === 'loading',
+  answered: answeredFlash.value,
+  alert: agentUnreadCount.value > 0,
+  hover: false
+}))
+
+function handleOnline() {
+  isOffline.value = false
+}
+
+function handleOffline() {
+  isOffline.value = true
+}
+
+function flashAnswered() {
+  answeredFlash.value = true
+  if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
+  answeredTimer = window.setTimeout(() => {
+    answeredFlash.value = false
+    answeredTimer = undefined
+  }, 1200)
+}
 
 function showSavedFeedback(label = '已保存', withLoading = true) {
   if (feedbackLoadingTimer !== undefined) window.clearTimeout(feedbackLoadingTimer)
@@ -757,6 +779,7 @@ async function sendAgentMessage(message: string) {
     }
   } finally {
     agentSending.value = false
+    flashAnswered()
   }
 }
 
@@ -1143,6 +1166,8 @@ onMounted(() => {
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.addEventListener('focus', handleWindowFocus)
+  window.addEventListener('online', handleOnline)
+  window.addEventListener('offline', handleOffline)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   void syncPushRegistration()
   void scanAgentSources(true)
@@ -1161,6 +1186,7 @@ onBeforeUnmount(() => {
   cancelRemoteSave()
   if (feedbackLoadingTimer !== undefined) window.clearTimeout(feedbackLoadingTimer)
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
+  if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
   colorSchemeQuery?.removeEventListener?.('change', handleSystemThemeChange)
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
@@ -1168,6 +1194,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.removeEventListener('focus', handleWindowFocus)
+  window.removeEventListener('online', handleOnline)
+  window.removeEventListener('offline', handleOffline)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>

@@ -10,7 +10,7 @@ export type KuboMood =
   | 'sad'
   | 'scheming'
 
-export type KuboOrbState = 'idle' | 'hover' | 'thinking' | 'alert' | 'curious'
+export type KuboOrbState = 'idle' | 'hover' | 'thinking' | 'toolCalling' | 'answered' | 'alert' | 'offline'
 
 export interface LottieKeyframeLike {
   t: number
@@ -235,17 +235,38 @@ export function getBundledOrbLottieData(): LottieAnimationLike {
 export function mapOrbStateToMood(state: KuboOrbState): KuboMood {
   switch (state) {
     case 'thinking':
+      return 'skeptical'
+    case 'toolCalling':
+      return 'scheming'
+    case 'answered':
       return 'confused'
     case 'alert':
       return 'surprised'
     case 'hover':
-      return 'scheming'
-    case 'curious':
-      return 'skeptical'
+      return 'suspicious'
+    case 'offline':
+      return 'sad'
     case 'idle':
     default:
       return 'unimpressed'
   }
+}
+
+export function resolveKuboOrbState(flags: {
+  offline: boolean
+  toolCalling: boolean
+  thinking: boolean
+  answered: boolean
+  alert: boolean
+  hover: boolean
+}): KuboOrbState {
+  if (flags.offline) return 'offline'
+  if (flags.toolCalling) return 'toolCalling'
+  if (flags.thinking) return 'thinking'
+  if (flags.answered) return 'answered'
+  if (flags.alert) return 'alert'
+  if (flags.hover) return 'hover'
+  return 'idle'
 }
 
 export function getSegmentForState(state: KuboOrbState): [number, number] {

@@ -90,7 +90,7 @@ describe('kubo-lottie', () => {
     expect(raw.layers).toHaveLength(4)
     expect(cleaned.layers?.map((l) => l.nm)).toEqual(['Shape Layer 1', 'Pre-comp 2'])
     expect(cleaned.assets?.map((a) => a.id)).toEqual(['2'])
-    expect(mapOrbStateToMood('thinking')).toBe('confused')
+    expect(mapOrbStateToMood('thinking')).toBe('skeptical')
     expect(getSegmentForState('alert')).toEqual([384, 479])
     expect(getSettledFrameForState('idle')).toBe(0)
   })
