@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="kumo-title kumo-desc" focusable="false">
+  <title id="kumo-title">Kumo, the soft cloud Kubor</title>
+  <desc id="kumo-desc">A friendly blue cloud mascot with white eyes, dark pupils, a small smile, warm peach cheeks, and a soft highlight.</desc>
+  <defs>
+    <linearGradient id="kumo-body" x1="70" y1="69" x2="188" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9BE2FF"/>
+      <stop offset="0.5" stop-color="#46B8FA"/>
+      <stop offset="1" stop-color="#2594ED"/>
+    </linearGradient>
+    <linearGradient id="kumo-shine" x1="83" y1="77" x2="132" y2="121" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.78"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="kumo-warmth" x1="186" y1="151" x2="221" y2="187" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD3A3" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFB86B" stop-opacity="0.42"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="128" cy="218" rx="77" ry="12" fill="#0B3D66" opacity="0.12"/>
+  <path d="M72 190C48 190 31 173 31 151C31 130 46 115 67 112C70 82 94 61 123 61C153 61 177 81 181 110C207 109 229 127 229 151C229 175 209 190 185 190H72Z" fill="url(#kumo-body)"/>
+  <path d="M181 110C207 109 229 127 229 151C229 175 209 190 185 190H163C176 181 184 169 186 154C188 138 183 123 172 113C174 112 177 111 181 110Z" fill="url(#kumo-warmth)"/>
+  <path d="M84 105C89 84 104 73 124 73C140 73 153 80 162 92" fill="none" stroke="url(#kumo-shine)" stroke-width="12" stroke-linecap="round"/>
+  <ellipse cx="100" cy="140" rx="17" ry="22" fill="#FFFFFF"/>
+  <ellipse cx="156" cy="140" rx="17" ry="22" fill="#FFFFFF"/>
+  <circle cx="104" cy="143" r="7.5" fill="#18181B"/>
+  <circle cx="160" cy="143" r="7.5" fill="#18181B"/>
+  <circle cx="74" cy="165" r="11" fill="#FFB86B" opacity="0.72"/>
+  <circle cx="182" cy="165" r="11" fill="#FFB86B" opacity="0.72"/>
+  <path d="M112 169C117 177 123 181 128 181C134 181 140 177 145 169" fill="none" stroke="#0B3558" stroke-width="7" stroke-linecap="round"/>
+</svg>
