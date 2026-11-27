@@ -341,7 +341,10 @@ function handleCardClick(event: MouseEvent) {
 }
 
 function handleResizePointerDown(event: PointerEvent) {
+  event.preventDefault()
   event.stopPropagation()
+  const target = event.currentTarget as HTMLElement | null
+  target?.setPointerCapture?.(event.pointerId)
   emit('select-card', props.card.id)
   emit('resize-start', { cardId: props.card.id, event })
 }
@@ -938,7 +941,8 @@ function handleResizePointerDown(event: PointerEvent) {
       data-resize-handle
       data-testid="card-resize-handle"
       aria-label="选择或调整卡片预设尺寸"
-      class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize items-end justify-end p-0.5 transition-transform hover:scale-110"
+      style="touch-action: none"
+      class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize touch-none items-end justify-end p-0.5 transition-transform select-none hover:scale-110"
       :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'"
       @pointerdown="handleResizePointerDown"
     >
