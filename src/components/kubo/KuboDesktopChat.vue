@@ -11,11 +11,14 @@ import {
   PanelRight,
   PictureInPicture2,
   Plus,
-  Sparkles
+  Sparkles,
+  Square
 } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
+import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { DesktopChatMode } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
+import { getAvatarInitials } from '../../core/kubo-username'
 import KuboOrb from './KuboOrb.vue'
 
 const props = withDefaults(defineProps<{
@@ -27,14 +30,23 @@ const props = withDefaults(defineProps<{
   error: string
   orbMood: KuboOrbState
   agentName?: string
+  agentAvatarUrl?: string
+  userName?: string
+  userAvatarUrl?: string
+  avatarTone?: string
 }>(), {
-  agentName: 'Kubor'
+  agentName: 'Kubor',
+  agentAvatarUrl: undefined,
+  userName: '',
+  userAvatarUrl: undefined,
+  avatarTone: '#02A3FE'
 })
 
 const emit = defineEmits<{
   close: []
   'update:mode': [mode: DesktopChatMode]
   send: [message: string]
+  stop: []
   'mark-notification-read': [id: string]
 }>()
 
@@ -43,6 +55,9 @@ const showModeMenu = ref(false)
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
+const activityText = ref('')
+let activityTimer: number | undefined
+const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
 
 const quickActions = [
   { label: '整理画布上的对象', icon: ListChecks },
@@ -69,6 +84,19 @@ watch(() => [props.open, props.mode, props.state.messages.length, props.sending]
     inputRef.value?.focus()
   }
 })
+
+watch(() => [props.sending, props.orbMood] as const, ([sending, mood]) => {
+  if (activityTimer !== undefined) window.clearInterval(activityTimer)
+  activityTimer = undefined
+  if (!sending) {
+    activityText.value = ''
+    return
+  }
+  activityText.value = getRandomKuboActivityCopy(mood)
+  activityTimer = window.setInterval(() => {
+    activityText.value = getNextRandomKuboActivityCopy(mood, activityText.value)
+  }, KUBO_ACTIVITY_ROTATE_MS)
+}, { immediate: true })
 
 function submitMessage(text?: string) {
   const value = (text ?? draft.value).trim()
@@ -116,6 +144,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('keydown', handleEscape)
+  if (activityTimer !== undefined) window.clearInterval(activityTimer)
 })
 
 function formatTime(iso: string): string {
@@ -299,25 +328,61 @@ function formatTime(iso: string): string {
           <article
             v-for="msg in state.messages"
             :key="msg.id"
-            class="flex flex-col"
-            :class="msg.role === 'user' ? 'items-end' : 'items-start'"
+            class="flex items-start gap-2.5"
+            :class="msg.role === 'user' ? 'flex-row-reverse' : ''"
           >
-            <div
-              class="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
-              :class="msg.role === 'user'
-                ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]'
-                : 'bg-[#f5f5f2] text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100'"
-            >
-              {{ msg.content }}
+            <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <img
+                v-if="msg.role === 'user' && userAvatarUrl"
+                :src="userAvatarUrl"
+                alt="用户头像"
+                class="h-full w-full object-cover"
+              />
+              <div
+                v-else-if="msg.role === 'user'"
+                class="flex h-full w-full items-center justify-center text-xs font-bold text-white"
+                :style="{ backgroundColor: avatarTone }"
+              >
+                {{ userInitials }}
+              </div>
+              <img
+                v-else-if="agentAvatarUrl"
+                :src="agentAvatarUrl"
+                :alt="agentName"
+                class="h-full w-full object-cover"
+              />
+              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
             </div>
-            <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
-              {{ formatTime(msg.createdAt) }}
-            </time>
+            <div
+              class="flex max-w-[78%] flex-col"
+              :class="msg.role === 'user' ? 'items-end' : 'items-start'"
+            >
+              <div
+                class="rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                :class="msg.role === 'user'
+                  ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]'
+                  : 'bg-[#f5f5f2] text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100'"
+              >
+                {{ msg.content }}
+              </div>
+              <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
+                {{ formatTime(msg.createdAt) }}
+              </time>
+            </div>
           </article>
 
-          <div v-if="sending" class="flex items-start">
+          <div v-if="sending" class="flex items-start gap-2.5">
+            <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <img
+                v-if="agentAvatarUrl"
+                :src="agentAvatarUrl"
+                :alt="agentName"
+                class="h-full w-full object-cover"
+              />
+              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
+            </div>
             <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
-              {{ agentName }} 正在思考…
+              {{ activityText || `${agentName} 正在思考…` }}
             </div>
           </div>
         </div>
@@ -345,10 +410,21 @@ function formatTime(iso: string): string {
           <div class="flex items-center gap-2">
             <span class="text-xs font-medium text-zinc-400">Auto</span>
             <button
+              v-if="sending"
+              type="button"
+              data-testid="desktop-chat-stop"
+              aria-label="停止"
+              class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
+              @click="emit('stop')"
+            >
+              <Square class="h-3 w-3 fill-current" />
+            </button>
+            <button
+              v-else
               type="submit"
               data-testid="desktop-chat-send"
               aria-label="发送给 Kubor"
-              :disabled="sending || !draft.trim()"
+              :disabled="!draft.trim()"
               class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 disabled:text-white dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
             >
               <ArrowUp class="h-3.5 w-3.5" />

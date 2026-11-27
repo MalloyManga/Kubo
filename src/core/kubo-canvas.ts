@@ -1,3 +1,5 @@
+import { DEFAULT_KUBO_PERSONALITY, normalizeKuboPersonality, type KuboPersonality } from './kubo-personality'
+
 export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
 export const KUBO_GRID_SIZE = 24
 export const KUBO_MIN_ZOOM = 0.6
@@ -94,6 +96,7 @@ export interface CanvasSettings {
   swapMobileActions: boolean
   desktopChatMode: DesktopChatMode
   themeMode: ThemeMode
+  personality: KuboPersonality
 }
 
 export interface KuboWorkspaceState {
@@ -132,7 +135,8 @@ export function createDefaultCanvasSettings(): CanvasSettings {
     onboardingDismissed: false,
     swapMobileActions: false,
     desktopChatMode: 'floating',
-    themeMode: 'light'
+    themeMode: 'light',
+    personality: { ...DEFAULT_KUBO_PERSONALITY }
   }
 }
 
@@ -843,7 +847,8 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
     const settings = {
       ...createDefaultCanvasSettings(),
       ...(parsed.settings ?? {}),
-      zoom: clampZoom(parsed.settings?.zoom ?? 1)
+      zoom: clampZoom(parsed.settings?.zoom ?? 1),
+      personality: normalizeKuboPersonality(parsed.settings?.personality)
     }
     const cards = Array.isArray(parsed.cards) ? parsed.cards : []
     return { cards, settings }

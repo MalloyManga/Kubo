@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowUp, FileText, ImagePlus, Link2, Plus, X } from 'lucide-vue-next'
+import { ArrowUp, FileText, ImagePlus, Link2, Plus, Square, X } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
+import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { KuboOrbState } from '../../core/kubo-lottie'
+import { getAvatarInitials } from '../../core/kubo-username'
 import KuboOrb from './KuboOrb.vue'
 
 export interface ChatAttachment {
@@ -23,11 +25,17 @@ const props = withDefaults(defineProps<{
   orbMood: KuboOrbState
   agentName?: string
   agentAvatarUrl?: string
+  userName?: string
+  userAvatarUrl?: string
+  avatarTone?: string
   instructions?: string
   standalone?: boolean
 }>(), {
   agentName: 'Kubor',
   agentAvatarUrl: undefined,
+  userName: '',
+  userAvatarUrl: undefined,
+  avatarTone: '#02A3FE',
   instructions: '',
   standalone: false
 })
@@ -35,6 +43,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   close: []
   send: [message: string]
+  stop: []
   'mark-notification-read': [id: string]
   'update:agentProfile': [payload: { agentName: string; instructions: string }]
 }>()
@@ -49,6 +58,9 @@ const showAttachMenu = ref(false)
 const showLinkComposer = ref(false)
 const linkDraft = ref('')
 const pendingAttachments = ref<ChatAttachment[]>([])
+const activityText = ref('')
+let activityTimer: number | undefined
+const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
 
 const starterPrompts = [
   '帮我建一份本周课表',
@@ -81,6 +93,19 @@ watch(() => [props.state.messages.length, props.sending], async () => {
   if (props.open) await scrollBottom()
 })
 
+watch(() => [props.sending, props.orbMood] as const, ([sending, mood]) => {
+  if (activityTimer !== undefined) window.clearInterval(activityTimer)
+  activityTimer = undefined
+  if (!sending) {
+    activityText.value = ''
+    return
+  }
+  activityText.value = getRandomKuboActivityCopy(mood)
+  activityTimer = window.setInterval(() => {
+    activityText.value = getNextRandomKuboActivityCopy(mood, activityText.value)
+  }, KUBO_ACTIVITY_ROTATE_MS)
+}, { immediate: true })
+
 function handleDocumentPointerDown(event: PointerEvent) {
   if (!showAttachMenu.value && !showLinkComposer.value) return
   const target = event.target as Node | null
@@ -97,6 +122,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
+  if (activityTimer !== undefined) window.clearInterval(activityTimer)
 })
 
 function buildOutgoingMessage(rawText: string): string {
@@ -311,25 +337,61 @@ function formatTime(iso: string): string {
           <article
             v-for="msg in state.messages"
             :key="msg.id"
-            class="flex flex-col"
-            :class="msg.role === 'user' ? 'items-end' : 'items-start'"
+            class="flex items-start gap-2.5"
+            :class="msg.role === 'user' ? 'flex-row-reverse' : ''"
           >
-            <div
-              class="max-w-[84%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
-              :class="msg.role === 'user'
-                ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]'
-                : 'bg-white text-zinc-800 shadow-[0_2px_10px_rgba(24,24,27,0.05)] dark:bg-[#1b1c20] dark:text-zinc-100'"
-            >
-              {{ msg.content }}
+            <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <img
+                v-if="msg.role === 'user' && userAvatarUrl"
+                :src="userAvatarUrl"
+                alt="用户头像"
+                class="h-full w-full object-cover"
+              />
+              <div
+                v-else-if="msg.role === 'user'"
+                class="flex h-full w-full items-center justify-center text-xs font-bold text-white"
+                :style="{ backgroundColor: avatarTone }"
+              >
+                {{ userInitials }}
+              </div>
+              <img
+                v-else-if="agentAvatarUrl"
+                :src="agentAvatarUrl"
+                :alt="agentName"
+                class="h-full w-full object-cover"
+              />
+              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
             </div>
-            <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
-              {{ formatTime(msg.createdAt) }}
-            </time>
+            <div
+              class="flex max-w-[78%] flex-col"
+              :class="msg.role === 'user' ? 'items-end' : 'items-start'"
+            >
+              <div
+                class="rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                :class="msg.role === 'user'
+                  ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]'
+                  : 'bg-white text-zinc-800 shadow-[0_2px_10px_rgba(24,24,27,0.05)] dark:bg-[#1b1c20] dark:text-zinc-100'"
+              >
+                {{ msg.content }}
+              </div>
+              <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
+                {{ formatTime(msg.createdAt) }}
+              </time>
+            </div>
           </article>
 
-          <div v-if="sending" class="flex items-start">
+          <div v-if="sending" class="flex items-start gap-2.5">
+            <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <img
+                v-if="agentAvatarUrl"
+                :src="agentAvatarUrl"
+                :alt="agentName"
+                class="h-full w-full object-cover"
+              />
+              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
+            </div>
             <div class="rounded-2xl bg-white px-3.5 py-2.5 text-xs text-zinc-500 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-400">
-              {{ agentName }} 正在思考…
+              {{ activityText || `${agentName} 正在思考…` }}
             </div>
           </div>
         </div>
@@ -399,83 +461,95 @@ function formatTime(iso: string): string {
             </div>
           </Transition>
 
-          <!-- Attachment Picker Popover (Photo / File / Link) -->
-          <Transition
-            enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            enter-from-class="opacity-0 translate-y-2 scale-95"
-            enter-to-class="opacity-100 translate-y-0 scale-100"
-            leave-active-class="transition duration-120 ease-in"
-            leave-from-class="opacity-100 translate-y-0 scale-100"
-            leave-to-class="opacity-0 translate-y-2 scale-95"
-          >
-            <div
-              v-if="showAttachMenu"
-              data-testid="chat-attachment-menu"
-              class="kubo-glass mx-auto mb-2.5 flex max-w-md items-center gap-1.5 rounded-3xl p-2"
+          <div class="relative mx-auto max-w-md">
+            <Transition
+              enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              enter-from-class="opacity-0 translate-y-2 scale-95"
+              enter-to-class="opacity-100 translate-y-0 scale-100"
+              leave-active-class="transition duration-120 ease-in"
+              leave-from-class="opacity-100 translate-y-0 scale-100"
+              leave-to-class="opacity-0 translate-y-2 scale-95"
             >
-              <button
-                type="button"
-                data-testid="attach-image-btn"
-                class="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                @click="imageInputRef?.click()"
+              <div
+                v-if="showAttachMenu"
+                data-testid="chat-attachment-menu"
+                class="kubo-glass absolute bottom-full left-0 z-40 mb-2 flex w-44 flex-col rounded-3xl p-1.5"
               >
-                <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
-                <span>照片图片</span>
-              </button>
-              <button
-                type="button"
-                data-testid="attach-file-btn"
-                class="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                @click="fileInputRef?.click()"
-              >
-                <FileText class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
-                <span>文档文件</span>
-              </button>
-              <button
-                type="button"
-                data-testid="attach-link-btn"
-                class="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                @click="showLinkComposer = true; showAttachMenu = false"
-              >
-                <Link2 class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
-                <span>网页链接</span>
-              </button>
-            </div>
-          </Transition>
+                <button
+                  type="button"
+                  data-testid="attach-image-btn"
+                  class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                  @click="imageInputRef?.click()"
+                >
+                  <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
+                  <span>照片图片</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="attach-file-btn"
+                  class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                  @click="fileInputRef?.click()"
+                >
+                  <FileText class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
+                  <span>文档文件</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="attach-link-btn"
+                  class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                  @click="showLinkComposer = true; showAttachMenu = false"
+                >
+                  <Link2 class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
+                  <span>网页链接</span>
+                </button>
+              </div>
+            </Transition>
 
-          <form
-            class="kubo-glass mx-auto flex h-12 max-w-md items-center gap-2 rounded-full pr-1.5 pl-2"
-            @submit.prevent="submitMessage()"
-          >
-            <button
-              type="button"
-              data-testid="chat-attach-button"
-              aria-label="添加附件"
-              :aria-expanded="showAttachMenu"
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/70 dark:text-zinc-400 dark:hover:bg-white/10"
-              :class="showAttachMenu ? 'text-[#02A3FE] bg-white/75 dark:bg-white/15' : ''"
-              @click="showAttachMenu = !showAttachMenu; showLinkComposer = false"
+            <form
+              class="kubo-glass flex h-12 items-center gap-2 rounded-full pr-1.5 pl-2"
+              @submit.prevent="submitMessage()"
             >
-              <Plus class="h-4.5 w-4.5 transition-transform duration-150" :class="showAttachMenu ? 'rotate-45' : ''" />
-            </button>
-            <input
-              ref="inputRef"
-              v-model="draft"
-              type="text"
-              :placeholder="`Ask ${agentName}...`"
-              :disabled="sending"
-              class="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-            />
-            <button
-              type="submit"
-              data-testid="chat-send-button"
-              aria-label="发送"
-              :disabled="sending || (!draft.trim() && pendingAttachments.length === 0)"
-              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
-            >
-              <ArrowUp class="h-4 w-4" />
-            </button>
-          </form>
+              <button
+                type="button"
+                data-testid="chat-attach-button"
+                aria-label="添加附件"
+                :aria-expanded="showAttachMenu"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/70 dark:text-zinc-400 dark:hover:bg-white/10"
+                :class="showAttachMenu ? 'text-[#02A3FE] bg-white/75 dark:bg-white/15' : ''"
+                @click="showAttachMenu = !showAttachMenu; showLinkComposer = false"
+              >
+                <Plus class="h-4.5 w-4.5 transition-transform duration-150" :class="showAttachMenu ? 'rotate-45' : ''" />
+              </button>
+              <input
+                ref="inputRef"
+                v-model="draft"
+                type="text"
+                :placeholder="`Ask ${agentName}...`"
+                :disabled="sending"
+                class="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              />
+              <button
+                v-if="sending"
+                type="button"
+                data-testid="chat-stop-button"
+                aria-label="停止"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
+                @click="emit('stop')"
+              >
+                <Square class="h-3.5 w-3.5 fill-current" />
+              </button>
+              <button
+                v-else
+                type="submit"
+                data-testid="chat-send-button"
+                aria-label="发送"
+                :disabled="!draft.trim() && pendingAttachments.length === 0"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
+              >
+                <ArrowUp class="h-4 w-4" />
+              </button>
+            </form>
+          </div>
 
           <input
             ref="imageInputRef"

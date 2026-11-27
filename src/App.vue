@@ -33,13 +33,12 @@ import {
   syncMemoriesFromMarkdown,
   updateAgentMemory as updateAgentMemoryInState
 } from './core/agent-store'
-import type { AgentContext, AgentState } from './core/agent-types'
+import type { AgentState } from './core/agent-types'
 import { MemoryAnalysisCache } from './core/cache'
 import { DeepSeekProvider } from './core/deepseek-provider'
 import { filterAnalysis } from './core/filter'
 import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
 import {
-  buildCanvasContextSummary,
   createCanvasCard,
   createDefaultCanvasSettings,
   getMatchingCardIds,
@@ -55,6 +54,7 @@ import {
   type KuboWorkspaceState
 } from './core/kubo-canvas'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
+import { createKuboReplyPlan, type KuboReplyPlan } from './core/kubo-personality'
 import {
   deriveUsernameFromEmail,
   loadKuboIdentity,
@@ -177,11 +177,13 @@ const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPl
 const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
 const isAgentOpen = ref(false)
 const standaloneAgentContext = ref<AnalysisResult | null>(null)
-const agentPanelContext = computed(() => isStandaloneAgent.value ? standaloneAgentContext.value : result.value)
 
 // Agent state & sync
 const agentState = ref<AgentState>(loadAgentState())
 const agentSending = ref(false)
+let sendRunId = 0
+let replyTimer: number | undefined
+let replyResolve: (() => void) | undefined
 const agentScanning = ref(false)
 const agentError = ref('')
 const isOffline = ref(typeof navigator !== 'undefined' && !navigator.onLine)
@@ -455,19 +457,6 @@ function electronBridge(): AgentBridge | undefined {
   return window.studyLens as AgentBridge | undefined
 }
 
-function currentAgentContext(): AgentContext | undefined {
-  const canvasSummary = buildCanvasContextSummary(workspace.value.cards, identity.value.soulMd)
-  const captureContext = agentPanelContext.value
-  if (!captureContext) {
-    return { summary: canvasSummary }
-  }
-  return {
-    originalText: captureContext.originalText,
-    summary: `${captureContext.summary}\n\n[画布上下文]\n${canvasSummary}`,
-    translation: captureContext.translation
-  }
-}
-
 function commitAgentState(next: AgentState) {
   agentState.value = next
   saveAgentState(next)
@@ -669,21 +658,6 @@ async function signOut() {
 
 watch(agentState, () => scheduleRemoteSave(), { deep: true })
 
-function agentRequestState() {
-  const goalTitles = [
-    ...agentState.value.goals.filter((g) => g.status === 'active').map((g) => g.title),
-    ...workspace.value.cards.filter((c) => c.type === 'goal').map((c) => c.title)
-  ].slice(0, 20)
-  return {
-    goals: goalTitles,
-    memories: agentState.value.memories.map((m) => m.content),
-    tasks: agentState.value.tasks.filter((t) => t.status === 'open').map((t) => ({
-      title: t.title,
-      dueAt: t.dueAt
-    }))
-  }
-}
-
 function openHubAtSection(section: SettingsSection = 'persona') {
   hubInitialSection.value = section
   isHubOpen.value = true
@@ -739,47 +713,70 @@ function closeAgent() {
   if (isStandaloneAgent.value) void electronBridge()?.hideAgent()
 }
 
+function waitForReplyDelay(delayMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    replyResolve = resolve
+    replyTimer = window.setTimeout(() => {
+      replyTimer = undefined
+      replyResolve = undefined
+      resolve()
+    }, delayMs)
+  })
+}
+
+function stopAgentMessage() {
+  if (!agentSending.value) return
+  sendRunId += 1
+  if (replyTimer !== undefined) window.clearTimeout(replyTimer)
+  replyTimer = undefined
+  replyResolve?.()
+  replyResolve = undefined
+  agentSending.value = false
+}
+
+async function playReplyPlan(plan: KuboReplyPlan, runId: number): Promise<boolean> {
+  for (const message of plan.messages) {
+    if (message.delayMs > 0) await waitForReplyDelay(message.delayMs)
+    if (runId !== sendRunId) return false
+    commitAgentState(appendAgentMessage(loadAgentState(), 'agent', message.content))
+  }
+  return true
+}
+
 async function sendAgentMessage(message: string) {
   const content = message.trim()
   if (!content || agentSending.value) return
+  const runId = ++sendRunId
   agentSending.value = true
   agentError.value = ''
 
   try {
     commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
 
-    // Check direct canvas actions first (schedule, goal, arrange, link drop)
     const localAction = interpretLocalCanvasCommand(content, workspace.value.cards)
+    let primaryReply: string
     if (localAction.handledLocally && localAction.reply) {
       workspace.value = {
         ...workspace.value,
         cards: localAction.cards,
         settings: { ...workspace.value.settings, onboardingDismissed: true }
       }
-      commitAgentState(appendAgentMessage(loadAgentState(), 'agent', localAction.reply))
+      primaryReply = localAction.reply
       showSavedFeedback('画布已更新')
-      return
+    } else {
+      const preview = content.length > 60 ? `${content.slice(0, 60)}…` : content
+      primaryReply = `本地演示：我收到「${preview}」。当前对话尚未连接 Agent API。`
     }
 
-    // Otherwise call backend Agent API with canvas context + SOUL.md
-    try {
-      const reply = await agentClient.sendMessage({
-        message: content,
-        context: currentAgentContext(),
-        ...agentRequestState()
-      })
-      commitAgentState(mergeAgentReply(loadAgentState(), reply))
-    } catch {
-      // Graceful local companion reply if backend AI key is unconfigured in preview
-      const cardCount = workspace.value.cards.length
-      const fallback = cardCount > 0
-        ? `我看到你的画布上目前有 ${cardCount} 张卡片。你可以直接让我「整理一下画布」、「添加目标：…」或者把网页链接丢给我，我会放到画布里并陪你跟进。`
-        : '现在画布还是空白的。如果你想让我先帮你放一份课表、添加学习目标，或者贴入一段材料链接，直接告诉我就好。'
-      commitAgentState(appendAgentMessage(loadAgentState(), 'agent', fallback))
-    }
+    const plan = createKuboReplyPlan({
+      personality: workspace.value.settings.personality,
+      primaryReply,
+      cardCount: workspace.value.cards.length
+    })
+    const completed = await playReplyPlan(plan, runId)
+    if (completed && runId === sendRunId) flashAnswered()
   } finally {
-    agentSending.value = false
-    flashAnswered()
+    if (runId === sendRunId) agentSending.value = false
   }
 }
 
@@ -1213,9 +1210,13 @@ onBeforeUnmount(() => {
       :orb-mood="orbMood"
       :agent-name="identity.agentName"
       :agent-avatar-url="identity.agentAvatarUrl"
+      :user-name="identity.userName"
+      :user-avatar-url="identity.userAvatarUrl"
+      :avatar-tone="identity.avatarTone"
       :instructions="identity.soulMd"
       @close="closeAgent"
       @send="sendAgentMessage"
+      @stop="stopAgentMessage"
       @mark-notification-read="markAgentNotificationRead"
       @update:agent-profile="updateAgentProfile"
     />
@@ -1360,9 +1361,14 @@ onBeforeUnmount(() => {
         :error="agentError"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
+        :agent-avatar-url="identity.agentAvatarUrl"
+        :user-name="identity.userName"
+        :user-avatar-url="identity.userAvatarUrl"
+        :avatar-tone="identity.avatarTone"
         @close="closeAgent"
         @update:mode="updateDesktopChatMode"
         @send="sendAgentMessage"
+        @stop="stopAgentMessage"
         @mark-notification-read="markAgentNotificationRead"
       />
 
@@ -1393,9 +1399,13 @@ onBeforeUnmount(() => {
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
         :agent-avatar-url="identity.agentAvatarUrl"
+        :user-name="identity.userName"
+        :user-avatar-url="identity.userAvatarUrl"
+        :avatar-tone="identity.avatarTone"
         :instructions="identity.soulMd"
         @close="closeAgent"
         @send="sendAgentMessage"
+        @stop="stopAgentMessage"
         @mark-notification-read="markAgentNotificationRead"
         @update:agent-profile="updateAgentProfile"
       />

@@ -24,6 +24,7 @@ import {
   type ThemeMode
 } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
+import { KUBO_PERSONALITY_TRAIT, type KuboPersonalityTrait } from '../../core/kubo-personality'
 import type { JapaneseLevel } from '../../core/types'
 import {
   DEFAULT_IDENTITY_MD,
@@ -33,6 +34,7 @@ import {
   type KuboIdentity
 } from '../../core/kubo-username'
 import { memoriesToMarkdown } from '../../core/agent-store'
+import DiscreteSlider from './DiscreteSlider.vue'
 import KuboOrb from './KuboOrb.vue'
 
 export type SettingsSection = 'persona' | 'memory' | 'canvas' | 'account'
@@ -373,6 +375,16 @@ function setLayoutMode(layoutMode: CanvasLayoutPreference) {
 function setThemeMode(themeMode: ThemeMode) {
   emit('update:canvasSettings', { ...props.canvasSettings, themeMode })
   emit('saved-feedback', themeMode === 'dark' ? '已切换深色外观' : themeMode === 'light' ? '已切换浅色外观' : '已设为跟随系统')
+}
+
+function setPersonalityTrait(trait: KuboPersonalityTrait, value: number) {
+  emit('update:canvasSettings', {
+    ...props.canvasSettings,
+    personality: {
+      ...props.canvasSettings.personality,
+      [trait]: value
+    }
+  })
 }
 
 function stepZoom(delta: number) {
@@ -928,6 +940,21 @@ onBeforeUnmount(() => {
 
             <!-- TAB 3: CANVAS & APPEARANCE SETTINGS -->
             <div v-else-if="activeSection === 'canvas'" key="canvas" class="mt-6 divide-y divide-zinc-900/8 dark:divide-white/10">
+              <div class="py-2">
+                <div class="pt-3">
+                  <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Kubor Personality · 性格</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">决定回复长度、表情包频率和主动追问倾向</p>
+                </div>
+                <DiscreteSlider
+                  :model-value="canvasSettings.personality.energy"
+                  :label="KUBO_PERSONALITY_TRAIT.label"
+                  :description="KUBO_PERSONALITY_TRAIT.description"
+                  :options="KUBO_PERSONALITY_TRAIT.options"
+                  test-id="personality-energy"
+                  @update:model-value="setPersonalityTrait('energy', $event)"
+                />
+              </div>
+
               <!-- Appearance (Light / Dark / System) -->
               <div class="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div>
