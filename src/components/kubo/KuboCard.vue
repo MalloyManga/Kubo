@@ -83,7 +83,7 @@ const isTallOrLarge = computed(() => presetId.value === 'tall' || presetId.value
 const showFrostCurtain = computed(() => props.isResizing || isMorphFrosting.value)
 const waveMode = computed<WaveBorderMode>(() => {
   if (props.isActiveSearchMatch) return 'searching'
-  if (props.isSearchMatch || props.isEditing) return 'editing'
+  if (props.isSearchMatch) return 'editing'
   return 'idle'
 })
 
@@ -374,7 +374,7 @@ function handleResizePointerDown(event: PointerEvent) {
     @pointerdown="handleCardPointerDown"
     @click="handleCardClick"
   >
-    <!-- Seamless Ocean Wave SVG Border (Searching = Blue #398bff, Editing = Gray #9299a3, Idle = Unmounted) -->
+    <!-- Seamless Ocean Wave SVG Border (Searching = Blue #398bff, Search match = Gray #9299a3, Idle = Unmounted) -->
     <KuboWaveBorder v-if="waveMode !== 'idle'" :mode="waveMode" :corner-radius="20" />
 
     <!-- Opaque Rounded Card Surface Layer (sits above Wave Border inner edge, masks Wave inner band cleanly) -->
