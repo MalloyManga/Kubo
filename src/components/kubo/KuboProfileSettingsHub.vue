@@ -752,6 +752,17 @@ onBeforeUnmount(() => {
                       </p>
                     </div>
 
+                    <div class="rounded-[24px] border border-zinc-900/8 bg-white/70 px-4 shadow-[0_2px_12px_rgba(24,24,27,0.04)] dark:border-white/10 dark:bg-[#23252b]/70">
+                      <DiscreteSlider
+                        :model-value="canvasSettings.personality.energy"
+                        :label="KUBO_PERSONALITY_TRAIT.label"
+                        :description="KUBO_PERSONALITY_TRAIT.description"
+                        :options="KUBO_PERSONALITY_TRAIT.options"
+                        test-id="personality-energy"
+                        @update:model-value="setPersonalityTrait('energy', $event)"
+                      />
+                    </div>
+
                     <button
                       type="button"
                       data-testid="toggle-quick-persona-edit"
@@ -940,21 +951,6 @@ onBeforeUnmount(() => {
 
             <!-- TAB 3: CANVAS & APPEARANCE SETTINGS -->
             <div v-else-if="activeSection === 'canvas'" key="canvas" class="mt-6 divide-y divide-zinc-900/8 dark:divide-white/10">
-              <div class="py-2">
-                <div class="pt-3">
-                  <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Kubor Personality · 性格</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">决定回复长度、表情包频率和主动追问倾向</p>
-                </div>
-                <DiscreteSlider
-                  :model-value="canvasSettings.personality.energy"
-                  :label="KUBO_PERSONALITY_TRAIT.label"
-                  :description="KUBO_PERSONALITY_TRAIT.description"
-                  :options="KUBO_PERSONALITY_TRAIT.options"
-                  test-id="personality-energy"
-                  @update:model-value="setPersonalityTrait('energy', $event)"
-                />
-              </div>
-
               <!-- Appearance (Light / Dark / System) -->
               <div class="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div>

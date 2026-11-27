@@ -14,12 +14,14 @@ const props = withDefaults(defineProps<{
   size?: 'sm' | 'fab'
   interactive?: boolean
   open?: boolean
+  frameless?: boolean
 }>(), {
   mood: 'idle',
   unreadCount: 0,
   size: 'fab',
   interactive: true,
-  open: false
+  open: false,
+  frameless: false
 })
 
 const emit = defineEmits<{
@@ -104,16 +106,24 @@ onBeforeUnmount(() => {
     :aria-label="interactive ? (open ? '收起 Kubor 对话' : '打开 Kubor 对话') : undefined"
     :aria-expanded="interactive ? open : undefined"
     :data-testid="interactive ? 'kubo-orb-button' : 'kubo-orb-avatar'"
-    class="relative inline-flex items-center justify-center rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 select-none transition-transform duration-200 dark:bg-[#23252b] dark:ring-white/10"
+    class="relative inline-flex items-center justify-center rounded-full select-none transition-transform duration-200"
     :class="[
-      size === 'sm' ? 'h-9 w-9' : 'h-14 w-14 sm:h-16 sm:w-16 shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)]',
+      frameless ? 'bg-transparent ring-0 shadow-none' : 'bg-[#f8f8f6] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:ring-white/10',
+      size === 'sm'
+        ? 'h-9 w-9'
+        : frameless
+          ? 'h-14 w-14 sm:h-16 sm:w-16'
+          : 'h-14 w-14 sm:h-16 sm:w-16 shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)]',
       interactive ? 'cursor-pointer hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35' : ''
     ]"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
     @click="interactive && emit('click')"
   >
-    <div class="relative h-full w-full overflow-hidden rounded-full bg-[#f8f8f6] dark:bg-[#23252b]">
+    <div
+      class="relative h-full w-full overflow-hidden rounded-full"
+      :class="frameless ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#23252b]'"
+    >
       <div
         v-if="!loadFailed"
         ref="containerRef"
@@ -123,7 +133,8 @@ onBeforeUnmount(() => {
       ></div>
       <div
         v-else
-        class="flex h-full w-full items-center justify-center bg-[#f8f8f6] dark:bg-[#23252b]"
+        class="flex h-full w-full items-center justify-center"
+        :class="frameless ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#23252b]'"
         aria-hidden="true"
       >
         <svg viewBox="0 0 40 40" class="h-full w-full">

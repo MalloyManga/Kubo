@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
       data-testid="kubo-profile-trigger"
       aria-label="打开个人菜单"
       :aria-expanded="compact ? undefined : menuOpen"
-      class="kubo-glass group inline-flex min-h-[42px] items-center gap-2.5 py-1.5 pl-1.5 text-left transition-all hover:scale-[1.02] active:scale-[0.97]"
+      class="kubo-capsule-glass group inline-flex min-h-[42px] items-center gap-2.5 py-1.5 pl-1.5 text-left transition-all hover:scale-[1.02] active:scale-[0.97]"
       :class="compact ? 'pr-1.5 rounded-full' : 'pr-3.5 rounded-full'"
       @click="handleClick"
     >

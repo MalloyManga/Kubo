@@ -5,14 +5,14 @@ export interface KuboPersonality {
 export type KuboPersonalityTrait = keyof KuboPersonality
 
 export const DEFAULT_KUBO_PERSONALITY: KuboPersonality = {
-  energy: 2
+  energy: 1
 }
 
 export const KUBO_PERSONALITY_TRAIT = {
   id: 'energy' as const,
   label: 'Energy · 外向程度',
   description: '从内向安静到外向活泼，控制回复长度、表情包和主动语气',
-  options: ['内向', '安静', '平衡', '活泼', '外向'] as const
+  options: ['内向', '温和', '活泼', '外向'] as const
 }
 
 export type KuboReplyMessageType = 'text' | 'emoji'
@@ -28,8 +28,8 @@ export interface KuboReplyPlan {
 }
 
 function clampTrait(value: number): number {
-  if (!Number.isFinite(value)) return 2
-  return Math.max(0, Math.min(4, Math.round(value)))
+  if (!Number.isFinite(value)) return 1
+  return Math.max(0, Math.min(3, Math.round(value)))
 }
 
 export function normalizeKuboPersonality(value?: Partial<KuboPersonality> | null): KuboPersonality {
@@ -75,19 +75,19 @@ const LIVELY_FOLLOW_UPS = [
 ] as const
 
 function getFollowUpCount(energy: number, random: () => number): number {
-  const ranges = [[0, 0], [0, 1], [0, 2], [1, 2], [2, 3]] as const
-  const [min, max] = ranges[energy] ?? ranges[2]
+  const ranges = [[0, 0], [0, 1], [1, 2], [2, 3]] as const
+  const [min, max] = ranges[energy] ?? ranges[1]
   return randomInt(min, max, random)
 }
 
 function buildFollowUpPool(energy: number, random: () => number): KuboReplyMessage[] {
-  const texts = energy <= 1
+  const texts = energy === 0
     ? QUIET_FOLLOW_UPS
-    : energy === 2
+    : energy === 1
       ? BALANCED_FOLLOW_UPS
       : LIVELY_FOLLOW_UPS
   const pool: KuboReplyMessage[] = texts.map((content) => ({ type: 'text', content, delayMs: 0 }))
-  const emojiCount = energy >= 4 ? 4 : energy >= 2 ? 2 : energy === 1 ? 1 : 0
+  const emojiCount = energy >= 3 ? 4 : energy >= 2 ? 2 : energy === 1 ? 1 : 0
   for (const emoji of shuffle(EMOJIS, random).slice(0, emojiCount)) {
     pool.push({ type: 'emoji', content: emoji, delayMs: 0 })
   }

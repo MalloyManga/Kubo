@@ -6,8 +6,8 @@ import {
 } from './kubo-personality'
 
 describe('Kubor personality reply planner', () => {
-  it('clamps the energy value to the five discrete steps', () => {
-    expect(normalizeKuboPersonality({ energy: 99 })).toEqual({ energy: 4 })
+  it('clamps the energy value to the four discrete steps', () => {
+    expect(normalizeKuboPersonality({ energy: 99 })).toEqual({ energy: 3 })
     expect(normalizeKuboPersonality({ energy: -3 })).toEqual({ energy: 0 })
   })
 
@@ -27,7 +27,7 @@ describe('Kubor personality reply planner', () => {
 
   it('adds more follow-up messages for lively personalities', () => {
     const plan = createKuboReplyPlan({
-      personality: { energy: 4 },
+      personality: { energy: 3 },
       primaryReply: '主回复',
       cardCount: 2,
       random: () => 0.5
