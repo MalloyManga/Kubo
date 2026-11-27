@@ -259,7 +259,7 @@ function handleAvatarFileChange(event: Event) {
 function resetAvatarToOrb() {
   emit('update:identity', {
     ...props.identity,
-    agentAvatarUrl: undefined
+    agentAvatarUrl: ''
   })
   emit('saved-feedback', '已恢复 Kubor 形象')
 }
@@ -693,7 +693,7 @@ onBeforeUnmount(() => {
                   class="mt-2 text-[11px] font-medium text-[#02A3FE] hover:underline"
                   @click="resetAvatarToOrb"
                 >
-                  恢复默认 Kubor 动态形象
+                  恢复 Kubor 动态形象
                 </button>
 
                 <h1 class="mt-3 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">

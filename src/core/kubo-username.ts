@@ -1,3 +1,5 @@
+import defaultKuborAvatar from '../assets/kubor-avatar.png'
+
 export const KUBO_IDENTITY_STORAGE_KEY = 'kubo.identity.v1'
 export const KUBO_COUNTER_STORAGE_KEY = 'kubo.identity.counter.v1'
 export const KUBO_APP_VERSION = '0.2.0'
@@ -130,7 +132,7 @@ export function createDefaultIdentity(sequenceNumber = 123): KuboIdentity {
     userName: displayName,
     agentName: DEFAULT_AGENT_NAME,
     agentEmoji: DEFAULT_AGENT_EMOJI,
-    agentAvatarUrl: undefined,
+    agentAvatarUrl: defaultKuborAvatar,
     userAvatarUrl: undefined,
     avatarTone: pickAvatarTone(displayName),
     identityMd: DEFAULT_IDENTITY_MD,
@@ -161,9 +163,14 @@ export function loadKuboIdentity(storage?: StorageLike): KuboIdentity {
       const agentEmoji = typeof parsed.agentEmoji === 'string' && parsed.agentEmoji.trim()
         ? parsed.agentEmoji.trim()
         : DEFAULT_AGENT_EMOJI
-      const agentAvatarUrl = typeof parsed.agentAvatarUrl === 'string' && parsed.agentAvatarUrl.startsWith('data:image/')
-        ? parsed.agentAvatarUrl
-        : undefined
+      const storedAgentAvatar = parsed.agentAvatarUrl
+      const agentAvatarUrl = storedAgentAvatar === ''
+        ? undefined
+        : typeof storedAgentAvatar === 'string' && storedAgentAvatar.startsWith('data:image/')
+          ? storedAgentAvatar
+          : storedAgentAvatar === undefined
+            ? defaultKuborAvatar
+            : undefined
       const userAvatarUrl = typeof parsed.userAvatarUrl === 'string' && parsed.userAvatarUrl.startsWith('data:image/')
         ? parsed.userAvatarUrl
         : undefined
