@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
-import { AgentClient } from '../core/agent-client'
+import { AgentClient, type AppLocale } from '../core/agent-client'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
@@ -17,7 +17,6 @@ import {
 import type { AgentContext, AgentReply, AgentState } from '../core/agent-types'
 import { createSessionTokenStorage } from '../core/auth-client'
 import type { AnalysisResult } from '../core/types'
-import type { AppLocale } from '../core/kubo-canvas'
 import { useAgentAccount } from './use-agent-account'
 import { usePushNotifications } from './use-push-notifications'
 

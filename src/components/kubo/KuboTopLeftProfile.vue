@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { HelpCircle, Settings } from 'lucide-vue-next'
 import { getAvatarInitials } from '../../core/kubo-username'
-import { t } from '../../core/i18n'
 
 const props = defineProps<{
   displayName: string
@@ -61,7 +60,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       data-testid="kubo-profile-trigger"
-      :aria-label="t('profile.openMenu')"
+      aria-label="打开个人菜单"
       :aria-expanded="compact ? undefined : menuOpen"
       class="kubo-glass group inline-flex min-h-[42px] items-center gap-2.5 py-1.5 pl-1.5 text-left transition-all hover:scale-[1.02] active:scale-[0.97]"
       :class="compact ? 'pr-1.5 rounded-full' : 'pr-3.5 rounded-full'"
@@ -73,7 +72,7 @@ onBeforeUnmount(() => {
         :style="userAvatarUrl ? {} : { backgroundColor: avatarTone }"
         aria-hidden="true"
       >
-        <img v-if="userAvatarUrl" :src="userAvatarUrl" :alt="t('profile.userAvatar')" class="h-full w-full object-cover" />
+        <img v-if="userAvatarUrl" :src="userAvatarUrl" alt="用户头像" class="h-full w-full object-cover" />
         <template v-else>{{ initials }}</template>
       </span>
       <span
@@ -96,11 +95,11 @@ onBeforeUnmount(() => {
       <div
         v-if="!compact && menuOpen"
         data-testid="desktop-profile-popover"
-        class="kubo-glass kubo-glass-surface absolute top-full left-0 z-40 mt-2.5 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
+        class="kubo-glass absolute top-full left-0 z-40 mt-2.5 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
       >
         <div class="px-3 py-2">
           <p class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ displayName }}</p>
-          <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('profile.personalSpace') }}</p>
+          <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Kubo 个人空间</p>
         </div>
         <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
         <button

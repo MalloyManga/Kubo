@@ -1,16 +1,5 @@
 export type WaveBorderMode = 'idle' | 'searching' | 'editing'
 
-export function resolveWaveBorderMode(input: {
-  isEditing: boolean
-  isSearchMatch: boolean
-  isActiveSearchMatch: boolean
-}): WaveBorderMode {
-  if (input.isEditing) return 'idle'
-  if (input.isActiveSearchMatch) return 'searching'
-  if (input.isSearchMatch) return 'editing'
-  return 'idle'
-}
-
 export const KUBO_WAVE_AMP = 10
 export const KUBO_WAVE_SPEED = 1.025
 export const KUBO_WAVE_THICK = 16

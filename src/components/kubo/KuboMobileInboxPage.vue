@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { Check, Inbox } from 'lucide-vue-next'
 import type { AgentNotification } from '../../core/agent-types'
-import { t } from '../../core/i18n'
 
 const props = defineProps<{
   notifications: AgentNotification[]
@@ -29,14 +28,14 @@ function formatTime(iso: string): string {
 <template>
   <section
     data-testid="mobile-inbox-page"
-    :aria-label="t('inbox.title')"
+    aria-label="Kubor 收件箱"
     class="h-dvh w-full overflow-y-auto bg-[#f5f5f2] px-5 pt-20 pb-28 text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
   >
     <div class="mx-auto max-w-xl">
       <div class="flex items-end justify-between border-b border-zinc-900/8 pb-3 dark:border-white/10">
         <div>
           <h2 class="text-lg font-semibold tracking-tight text-zinc-900 dark:text-white">Inbox</h2>
-          <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('inbox.mobileSubtitle') }}</p>
+          <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Kubor 的主动学习提醒与关注更新，左右滑动可切换回画布</p>
         </div>
         <button
           v-if="hasUnread"
@@ -44,7 +43,7 @@ function formatTime(iso: string): string {
           class="text-xs font-medium text-[#02A3FE] hover:underline"
           @click="emit('mark-all-read')"
         >
-          {{ t('inbox.markAllRead') }}
+          全部已读
         </button>
       </div>
 
@@ -52,8 +51,8 @@ function formatTime(iso: string): string {
         <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white text-zinc-400 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-500">
           <Inbox class="h-5 w-5" />
         </div>
-        <p class="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-200">{{ t('inbox.mobileEmpty') }}</p>
-        <p class="mt-1 text-xs text-zinc-400">{{ t('inbox.mobileEmptyBody') }}</p>
+        <p class="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-200">暂无 Kubor 主动消息</p>
+        <p class="mt-1 text-xs text-zinc-400">添加课表或在画布上持续关注网页后，更新会出现在这里。</p>
       </div>
 
       <div v-else class="divide-y divide-zinc-900/6 dark:divide-white/8">
@@ -75,7 +74,7 @@ function formatTime(iso: string): string {
           </div>
           <p class="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{{ note.body }}</p>
           <div v-if="note.read" class="mt-1.5 inline-flex items-center gap-1 text-[11px] text-zinc-400">
-            <Check class="h-3 w-3" /> {{ t('inbox.read') }}
+            <Check class="h-3 w-3" /> 已读
           </div>
         </article>
       </div>

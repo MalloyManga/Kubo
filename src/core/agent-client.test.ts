@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AgentApiError, AgentClient } from './agent-client'
+import { AgentApiError, AgentClient, type WorkspaceState } from './agent-client'
 import { createDefaultAgentState } from './agent-store'
-import { createDefaultWorkspace } from './kubo-canvas'
 import type { AgentState } from './agent-types'
 
 const reply = {
@@ -28,6 +27,18 @@ const remoteState: AgentState = {
     createdAt: '2026-11-25T12:00:00.000Z'
   }],
   emailNotificationsEnabled: true
+}
+
+const workspace: WorkspaceState = {
+  widgets: [],
+  settings: {
+    themeMode: 'light',
+    desktopChatMode: 'floating',
+    onboardingDismissed: false,
+    swapMobileActions: false,
+    language: 'en',
+    sidebarWidth: 360
+  }
 }
 
 function stateWithMessageContent(length: number): AgentState {
@@ -121,7 +132,7 @@ describe('AgentClient', () => {
       getToken: () => 'session-token'
     })
 
-    await expect(client.getRemoteState()).resolves.toEqual({ state: remoteState, revision: 7 })
+    await expect(client.getRemoteStateWithRevision()).resolves.toEqual({ state: remoteState, revision: 7 })
     expect(fetchMock).toHaveBeenCalledWith(
       'https://example.test/functions/v1/app/state',
       expect.objectContaining({ method: 'GET' })
@@ -138,8 +149,8 @@ describe('AgentClient', () => {
       .mockResolvedValueOnce(jsonResponse({ state: createDefaultAgentState(), revision: 3 }))
     const client = new AgentClient({ fetch: fetchMock })
 
-    await expect(client.getRemoteState()).resolves.toEqual({ state: null, revision: 0 })
-    await expect(client.getRemoteState()).resolves.toEqual({ state: createDefaultAgentState(), revision: 3 })
+    await expect(client.getRemoteStateWithRevision()).resolves.toEqual({ state: null, revision: 0 })
+    await expect(client.getRemoteStateWithRevision()).resolves.toEqual({ state: createDefaultAgentState(), revision: 3 })
 
     for (const response of [
       { state: null },
@@ -148,7 +159,7 @@ describe('AgentClient', () => {
       { state: null, revision: Number.MAX_SAFE_INTEGER + 1 }
     ]) {
       fetchMock.mockResolvedValueOnce(jsonResponse(response))
-      await expect(client.getRemoteState()).rejects.toMatchObject({ code: 'invalid_response' })
+      await expect(client.getRemoteStateWithRevision()).rejects.toMatchObject({ code: 'invalid_response' })
     }
   })
 
@@ -159,7 +170,7 @@ describe('AgentClient', () => {
       }))
     })
 
-    await expect(client.getRemoteState()).rejects.toMatchObject({ code: 'invalid_response' })
+    await expect(client.getRemoteStateWithRevision()).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
   it('sends the observed revision with PUT /state and returns the new revision', async () => {
@@ -212,8 +223,19 @@ describe('AgentClient', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('supports Gemini legacy state sync without an explicit revision', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ state: remoteState, revision: 7 }))
+      .mockResolvedValueOnce(jsonResponse({ result: { updatedAt: '2026-11-27T12:00:00.000Z', revision: 8 } }))
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.getRemoteState()).resolves.toEqual(remoteState)
+    await expect(client.saveRemoteState(remoteState)).resolves.toBeUndefined()
+    const options = fetchMock.mock.calls[1]?.[1] as RequestInit
+    expect(JSON.parse(options.body as string)).toEqual({ state: remoteState, revision: 7 })
+  })
+
   it('reads and saves Workspace with revision/CAS', async () => {
-    const workspace = createDefaultWorkspace()
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({ workspace, revision: 3 }))
       .mockResolvedValueOnce(jsonResponse({ result: { updatedAt: '2026-11-27T12:00:00.000Z', revision: 4 } }))
@@ -229,7 +251,7 @@ describe('AgentClient', () => {
   it('maps workspace_conflict responses without retrying', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ error: 'workspace_conflict' }, 409))
     const client = new AgentClient({ fetch: fetchMock })
-    const error: unknown = await client.saveWorkspace(createDefaultWorkspace(), 2).catch((value: unknown) => value)
+    const error: unknown = await client.saveWorkspace(workspace, 2).catch((value: unknown) => value)
     expect(error).toMatchObject({ code: 'workspace_conflict', status: 409 })
     expect(fetchMock).toHaveBeenCalledOnce()
   })

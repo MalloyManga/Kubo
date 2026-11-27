@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('kubo', {
+const bridge = {
   platform: 'electron',
   showCapture: () => ipcRenderer.invoke('capture:show'),
   hideCapture: () => ipcRenderer.invoke('capture:hide'),
@@ -20,4 +20,7 @@ contextBridge.exposeInMainWorld('kubo', {
     ipcRenderer.on('capture:triggered', handler)
     return () => ipcRenderer.removeListener('capture:triggered', handler)
   }
-})
+}
+
+contextBridge.exposeInMainWorld('kubo', bridge)
+contextBridge.exposeInMainWorld('studyLens', bridge)

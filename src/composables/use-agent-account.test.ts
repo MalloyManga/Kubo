@@ -26,8 +26,8 @@ function setup() {
     clear: () => { token = null }
   }
   const client = {
-    getRemoteState: vi.fn(),
-    saveRemoteState: vi.fn(),
+    getRemoteStateWithRevision: vi.fn(),
+    saveRemoteStateWithRevision: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined)
   }
   const onRemoteState = vi.fn()
@@ -64,8 +64,8 @@ describe('useAgentAccount revision synchronization', () => {
 
   it('tracks refresh and save revisions and sends the last observed revision', async () => {
     const { account, agentState, client, remote, local } = setup()
-    client.getRemoteState.mockResolvedValue({ state: remote, revision: 7 })
-    client.saveRemoteState
+    client.getRemoteStateWithRevision.mockResolvedValue({ state: remote, revision: 7 })
+    client.saveRemoteStateWithRevision
       .mockResolvedValueOnce({ updatedAt: createdAt, revision: 8 })
       .mockResolvedValueOnce({ updatedAt: createdAt, revision: 9 })
 
@@ -76,14 +76,14 @@ describe('useAgentAccount revision synchronization', () => {
     const firstEdit = stateWithMessage('edit-1', 'First local edit')
     await account.replaceAgentState(firstEdit)
     await vi.advanceTimersByTimeAsync(800)
-    expect(client.saveRemoteState).toHaveBeenNthCalledWith(1, firstEdit, 7)
+    expect(client.saveRemoteStateWithRevision).toHaveBeenNthCalledWith(1, firstEdit, 7)
     expect(account.remoteRevision.value).toBe(8)
     expect(account.accountSyncStatus.value).toBe('synced')
 
     const secondEdit = stateWithMessage('edit-2', 'Second local edit')
     await account.replaceAgentState(secondEdit)
     await vi.advanceTimersByTimeAsync(800)
-    expect(client.saveRemoteState).toHaveBeenNthCalledWith(2, secondEdit, 8)
+    expect(client.saveRemoteStateWithRevision).toHaveBeenNthCalledWith(2, secondEdit, 8)
     expect(account.remoteRevision.value).toBe(9)
     expect(agentState.value).toEqual(secondEdit)
     expect(agentState.value).not.toEqual(local)
@@ -91,19 +91,19 @@ describe('useAgentAccount revision synchronization', () => {
 
   it('creates absent remote state from revision zero and adopts the returned revision', async () => {
     const { account, agentState, client, local } = setup()
-    client.getRemoteState.mockResolvedValue({ state: null, revision: 0 })
-    client.saveRemoteState.mockResolvedValue({ updatedAt: createdAt, revision: 1 })
+    client.getRemoteStateWithRevision.mockResolvedValue({ state: null, revision: 0 })
+    client.saveRemoteStateWithRevision.mockResolvedValue({ updatedAt: createdAt, revision: 1 })
 
     await expect(account.refreshRemoteState()).resolves.toBe(true)
-    expect(client.saveRemoteState).toHaveBeenCalledWith(local, 0)
+    expect(client.saveRemoteStateWithRevision).toHaveBeenCalledWith(local, 0)
     expect(account.remoteRevision.value).toBe(1)
     expect(agentState.value).toEqual(local)
   })
 
   it('surfaces 409, preserves local state and stops automatic overwrite retries', async () => {
     const { account, agentState, client, remote } = setup()
-    client.getRemoteState.mockResolvedValue({ state: remote, revision: 7 })
-    client.saveRemoteState.mockRejectedValue(new AgentApiError('state_conflict', 409))
+    client.getRemoteStateWithRevision.mockResolvedValue({ state: remote, revision: 7 })
+    client.saveRemoteStateWithRevision.mockRejectedValue(new AgentApiError('state_conflict', 409))
     await account.refreshRemoteState()
 
     const localEdit = stateWithMessage('local-edit', 'Do not discard this work')
@@ -115,14 +115,14 @@ describe('useAgentAccount revision synchronization', () => {
     expect(account.hasRemoteConflict.value).toBe(true)
     expect(account.accountSyncStatus.value).toBe('error')
     expect(account.accountError.value).toContain('其他设备')
-    expect(client.saveRemoteState).toHaveBeenCalledOnce()
+    expect(client.saveRemoteStateWithRevision).toHaveBeenCalledOnce()
 
     await account.replaceAgentState(stateWithMessage('local-edit-2', 'Still local'))
     await vi.advanceTimersByTimeAsync(800)
     account.handleWindowFocus()
     await vi.advanceTimersByTimeAsync(0)
-    expect(client.saveRemoteState).toHaveBeenCalledOnce()
-    expect(client.getRemoteState).toHaveBeenCalledOnce()
+    expect(client.saveRemoteStateWithRevision).toHaveBeenCalledOnce()
+    expect(client.getRemoteStateWithRevision).toHaveBeenCalledOnce()
     expect(account.remoteRevision.value).toBe(7)
     expect(agentState.value.messages[0]?.content).toBe('Still local')
   })

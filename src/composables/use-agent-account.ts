@@ -99,7 +99,7 @@ export function useAgentAccount(
         if (accountToken.value !== token) return
         const snapshot = JSON.parse(serializeAgentState(agentState.value)) as AgentState
         const revision = remoteRevision.value
-        const result = await agentClient.saveRemoteState(snapshot, revision)
+        const result = await agentClient.saveRemoteStateWithRevision(snapshot, revision)
         if (accountToken.value === token) {
           remoteRevision.value = result.revision
           rememberRemoteSnapshot(serializeAgentState(snapshot))
@@ -127,7 +127,7 @@ export function useAgentAccount(
     accountSyncStatus.value = 'syncing'
     accountError.value = ''
     try {
-      const remote = await enqueueRemoteSync(() => agentClient.getRemoteState())
+      const remote = await enqueueRemoteSync(() => agentClient.getRemoteStateWithRevision())
       if (accountToken.value !== token) return false
       remoteRevision.value = remote.revision
       if (remote.state) {

@@ -1,63 +1,45 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Calendar, Check, Clock, ExternalLink, GripHorizontal, Image as ImageIcon, Minus, Plus, Sparkles, Target, X } from 'lucide-vue-next'
 import {
-  Calendar,
-  Check,
-  Clock,
-  ExternalLink,
-  FileText,
-  GraduationCap,
-  GripHorizontal,
-  Image as ImageIcon,
-  ListTodo,
-  Minus,
-  Palette,
-  Plus,
-  Target,
-  X
-} from 'lucide-vue-next'
-import {
-  createId,
+  createCardId,
+  getCardSizePreset,
+  getScheduleWidgetView,
+  parseMinutes,
+  resolveCardSizePresetId,
   resolveCurrentAndNextCourse,
-  resolveWidgetPreset,
   weekdayLabel,
-  type ScheduleEntry,
-  type Widget,
-  type WidgetLayout
+  type CanvasCard,
+  type EffectiveCanvasLayout,
+  type MobileGridSlot,
+  type ScheduleEntry
 } from '../../core/kubo-canvas'
-import { locale, t } from '../../core/i18n'
-import { resolveWaveBorderMode, type WaveBorderMode } from '../../core/kubo-wave'
-import {
-  countWords,
-  getChecklistCapacity,
-  getCompleteExcerpt,
-  getTimetablePresentation
-} from '../../core/widget-presentation'
+import type { WaveBorderMode } from '../../core/kubo-wave'
 import KuboWaveBorder from './KuboWaveBorder.vue'
-import DigitalTime from './DigitalTime.vue'
-import RollingCubes from './RollingCubes.vue'
 
 const props = withDefaults(defineProps<{
-  widget: Widget
-  allWidgets: Widget[]
-  layout: WidgetLayout
+  card: CanvasCard
+  allCards: CanvasCard[]
+  layout: EffectiveCanvasLayout
+  gridSlot?: MobileGridSlot | null
+  resizeWidth?: number | null
+  resizeHeight?: number | null
   dragDeltaX?: number
   dragDeltaY?: number
   isDragging?: boolean
   isResizing?: boolean
-  previewCols?: 2 | 4
-  previewRows?: 1 | 2 | 4
   isEditing?: boolean
   isSelected?: boolean
   isSearchMatch?: boolean
   isActiveSearchMatch?: boolean
 }>(), {
+  gridSlot: null,
+  resizeWidth: null,
+  resizeHeight: null,
   dragDeltaX: 0,
   dragDeltaY: 0,
   isDragging: false,
   isResizing: false,
-  previewCols: undefined,
-  previewRows: undefined,
   isEditing: false,
   isSelected: false,
   isSearchMatch: false,
@@ -65,182 +47,303 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  'drag-start': [payload: { widgetId: string; event: PointerEvent }]
-  'resize-start': [payload: { widgetId: string; event: PointerEvent | MouseEvent }]
-  'select-widget': [widgetId: string]
-  'edit-details': [widgetId: string]
-  'update-widget': [widget: Widget]
-  'delete-widget': [widgetId: string]
+  'drag-start': [payload: { cardId: string; event: PointerEvent }]
+  'grid-drag-start': [payload: { cardId: string; event: PointerEvent }]
+  'resize-start': [payload: { cardId: string; event: PointerEvent }]
+  'select-card': [cardId: string]
+  'edit-details': [cardId: string]
+  'update-card': [card: CanvasCard]
+  'delete-card': [cardId: string]
   'ask-kubo': [prompt: string]
   'follow-link': [payload: { url: string; title: string }]
 }>()
 
-const card = computed(() => props.widget)
 const now = ref(new Date())
 let clockTimer: number | undefined
+
+// Frosted blur veil when switching card preset sizes so layout changes glide behind frost
 const isMorphFrosting = ref(false)
 let frostTimer: number | undefined
 
 onMounted(() => {
-  clockTimer = window.setInterval(() => { now.value = new Date() }, 15_000)
+  clockTimer = window.setInterval(() => {
+    now.value = new Date()
+  }, 15_000)
 })
+
 onBeforeUnmount(() => {
   if (clockTimer !== undefined) window.clearInterval(clockTimer)
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
 })
 
-const effectiveCols = computed<2 | 4>(() => props.previewCols ?? card.value.cols)
-const effectiveRows = computed<1 | 2 | 4>(() => props.previewRows ?? card.value.rows)
-const presetId = computed(() => resolveWidgetPreset({ cols: effectiveCols.value, rows: effectiveRows.value }).id)
-const isSummary = computed(() => presetId.value === 'xs' || presetId.value === 'strip')
-const isMedium = computed(() => presetId.value === 'sm' || presetId.value === 'md')
+const presetId = computed(() => resolveCardSizePresetId(props.card))
+const preset = computed(() => getCardSizePreset(presetId.value))
+const isCompactRow = computed(() => presetId.value === 'xs' || presetId.value === 'strip')
 const isTallOrLarge = computed(() => presetId.value === 'tall' || presetId.value === 'lg')
-const contentCapacity = computed(() => isSummary.value ? 90 : isMedium.value ? 220 : 600)
-const showFrostCurtain = computed(() => !props.isResizing && isMorphFrosting.value)
-const waveMode = computed<WaveBorderMode>(() => resolveWaveBorderMode({
-  isEditing: props.isEditing,
-  isSearchMatch: props.isSearchMatch,
-  isActiveSearchMatch: props.isActiveSearchMatch
-}))
+const showFrostCurtain = computed(() => props.isResizing || isMorphFrosting.value)
+const waveMode = computed<WaveBorderMode>(() => {
+  if (props.isActiveSearchMatch) return 'searching'
+  if (props.isSearchMatch || props.isEditing) return 'editing'
+  return 'idle'
+})
+
 watch(presetId, (next, prev) => {
   if (next === prev) return
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
   isMorphFrosting.value = true
-  frostTimer = window.setTimeout(() => { isMorphFrosting.value = false; frostTimer = undefined }, 280)
+  frostTimer = window.setTimeout(() => {
+    isMorphFrosting.value = false
+    frostTimer = undefined
+  }, 280)
 })
 
-const dateText = computed(() => now.value.toLocaleDateString(locale.value === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', weekday: 'short' }))
-const scheduleEntries = computed<ScheduleEntry[]>(() => card.value.type === 'timetable' ? card.value.content.entries : [])
-const timetable = computed(() => getTimetablePresentation(scheduleEntries.value, presetId.value, now.value))
-const courseState = computed(() => {
-  const resolution = resolveCurrentAndNextCourse(props.allWidgets, now.value)
-  return { ...resolution, status: resolution.current ? 'in-class' : resolution.next ? 'upcoming' : 'free' }
+const timeText = computed(() => {
+  const h = String(now.value.getHours()).padStart(2, '0')
+  const m = String(now.value.getMinutes()).padStart(2, '0')
+  return `${h}:${m}`
 })
 
-const goalItems = computed(() => card.value.type === 'learning_goals' ? card.value.content.items : [])
-const goalProgress = computed(() => {
-  const done = goalItems.value.filter((item) => item.done).length
-  return { done, total: goalItems.value.length, pct: goalItems.value.length ? Math.round(done / goalItems.value.length * 100) : 0 }
-})
-const nextGoalItem = computed(() => goalItems.value.find((item) => !item.done) ?? null)
-const showAllGoals = computed(() => !isSummary.value && goalItems.value.length <= getChecklistCapacity(presetId.value))
+const dateText = computed(() => (
+  now.value.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', weekday: 'short' })
+))
 
-const todoItems = computed(() => card.value.type === 'todo' ? card.value.content.items : [])
-const todoOpen = computed(() => todoItems.value.filter((item) => !item.done).length)
-const nextTodoItem = computed(() => todoItems.value.find((item) => !item.done) ?? null)
-const showAllTodos = computed(() => !isSummary.value && todoItems.value.length <= getChecklistCapacity(presetId.value))
+const courseState = computed(() => resolveCurrentAndNextCourse(props.allCards, now.value))
 
-const examEntries = computed(() => card.value.type === 'exams' ? card.value.content.entries : [])
-const nextExam = computed(() => [...examEntries.value].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null)
-const showAllExams = computed(() => !isSummary.value && examEntries.value.length <= getChecklistCapacity(presetId.value))
+const scheduleView = computed(() => (
+  getScheduleWidgetView(props.card.scheduleEntries ?? [], presetId.value, now.value)
+))
 
-const noteText = computed(() => card.value.type === 'note' ? card.value.content.text : '')
-const noteWords = computed(() => countWords(noteText.value))
-const showFullNote = computed(() => noteText.value.length <= contentCapacity.value)
-const noteExcerpt = computed(() => showFullNote.value ? noteText.value : getCompleteExcerpt(noteText.value, contentCapacity.value))
-const linkSummary = computed(() => card.value.type === 'link_material' ? card.value.content.summary ?? '' : '')
-const linkExcerpt = computed(() => linkSummary.value.length <= contentCapacity.value ? linkSummary.value : getCompleteExcerpt(linkSummary.value, contentCapacity.value))
-const documentText = computed(() => card.value.type === 'document_material' ? card.value.content.text ?? '' : '')
-const documentWords = computed(() => countWords(documentText.value))
-const showFullDocument = computed(() => documentText.value.length <= contentCapacity.value)
-const documentExcerpt = computed(() => showFullDocument.value ? documentText.value : getCompleteExcerpt(documentText.value, contentCapacity.value))
-const genericText = computed(() => {
-  if (card.value.type === 'decorative') return card.value.content.preset
-  return t('widget.empty')
-})
-const typeMeta = computed(() => {
-  switch (card.value.type) {
-    case 'timetable': return { label: t('widget.timetable'), icon: Calendar }
-    case 'time': return { label: t('widget.time'), icon: Clock }
-    case 'learning_goals': return { label: t('widget.learning_goals'), icon: Target }
-    case 'todo': return { label: t('widget.todo'), icon: ListTodo }
-    case 'exams': return { label: t('widget.exams'), icon: GraduationCap }
-    case 'note': return { label: t('widget.note'), icon: FileText }
-    case 'link_material': return { label: t('widget.link_material'), icon: ExternalLink }
-    case 'image_material': return { label: t('widget.image_material'), icon: ImageIcon }
-    case 'document_material': return { label: t('widget.document_material'), icon: FileText }
-    default: return { label: t('widget.decorative'), icon: Palette }
-  }
-})
-const cardInlineStyle = computed(() => {
-  const position = card.value[props.layout]
-  return {
-    gridColumn: `${position.colStart} / span ${effectiveCols.value}`,
-    gridRow: `${position.rowStart} / span ${effectiveRows.value}`,
-    transform: props.isDragging ? `translate3d(${props.dragDeltaX}px, ${props.dragDeltaY}px, 0) scale(1.02)` : undefined
-  }
+const clockProgressPct = computed(() => {
+  const cur = courseState.value.current
+  if (!cur) return 0
+  const start = parseMinutes(cur.startTime)
+  const end = parseMinutes(cur.endTime)
+  if (start === null || end === null || end <= start) return 0
+  const nowMin = now.value.getHours() * 60 + now.value.getMinutes()
+  return Math.max(0, Math.min(100, Math.round(((nowMin - start) / (end - start)) * 100)))
 })
 
+const upcomingSchedulePreview = computed(() => (
+  getScheduleWidgetView(
+    props.allCards.filter((c) => c.type === 'schedule').flatMap((c) => c.scheduleEntries ?? []),
+    'sm',
+    now.value
+  ).visibleEntries.slice(0, 2)
+))
+
+// Schedule inline add state
 const showScheduleForm = ref(false)
 const newClassDay = ref(1)
 const newClassStart = ref('10:00')
 const newClassEnd = ref('11:30')
 const newClassTitle = ref('')
 const newClassLocation = ref('')
+
+// Goal inline add state
 const newGoalItem = ref('')
+
+// Title inline edit
 const editingTitle = ref(false)
 const titleDraft = ref('')
-let pointerDownAt = { x: 0, y: 0 }
 
-function updateWidget(updated: Widget) {
-  emit('update-widget', { ...updated, updatedAt: new Date().toISOString() })
-}
 function startEditTitle() {
-  if (props.isEditing) { emit('select-widget', card.value.id); return }
-  titleDraft.value = card.value.title
+  if (props.isEditing) {
+    emit('select-card', props.card.id)
+    return
+  }
+  titleDraft.value = props.card.title
   editingTitle.value = true
 }
+
 function commitTitle() {
   const next = titleDraft.value.trim()
   editingTitle.value = false
-  if (next && next !== card.value.title) updateWidget({ ...card.value, title: next })
+  if (next && next !== props.card.title) {
+    emit('update-card', { ...props.card, title: next, updatedAt: new Date().toISOString() })
+  }
 }
+
 function addScheduleEntry() {
-  if (card.value.type !== 'timetable' || !newClassTitle.value.trim()) return
-  const entry: ScheduleEntry = { id: createId('class'), dayOfWeek: newClassDay.value, startTime: newClassStart.value, endTime: newClassEnd.value, title: newClassTitle.value.trim(), location: newClassLocation.value.trim() || undefined }
-  updateWidget({ ...card.value, content: { entries: [...card.value.content.entries, entry] } })
+  const title = newClassTitle.value.trim()
+  if (!title) return
+  const nextEntry: ScheduleEntry = {
+    id: createCardId('cls'),
+    dayOfWeek: newClassDay.value,
+    startTime: newClassStart.value,
+    endTime: newClassEnd.value,
+    title,
+    location: newClassLocation.value.trim() || undefined
+  }
+  const existing = props.card.scheduleEntries ?? []
+  emit('update-card', {
+    ...props.card,
+    scheduleEntries: [...existing, nextEntry],
+    updatedAt: new Date().toISOString()
+  })
   newClassTitle.value = ''
   newClassLocation.value = ''
   showScheduleForm.value = false
 }
-function toggleGoalItem(itemId: string) {
-  if (card.value.type !== 'learning_goals') return
-  updateWidget({ ...card.value, content: { ...card.value.content, items: card.value.content.items.map((item) => item.id === itemId ? { ...item, done: !item.done } : item) } })
+
+function removeScheduleEntry(entryId: string) {
+  emit('update-card', {
+    ...props.card,
+    scheduleEntries: (props.card.scheduleEntries ?? []).filter((e) => e.id !== entryId),
+    updatedAt: new Date().toISOString()
+  })
 }
+
+function toggleGoalItem(itemId: string) {
+  const items = (props.card.goalItems ?? []).map((item) => (
+    item.id === itemId ? { ...item, done: !item.done } : item
+  ))
+  emit('update-card', {
+    ...props.card,
+    goalItems: items,
+    updatedAt: new Date().toISOString()
+  })
+}
+
 function addGoalItem() {
-  if (card.value.type !== 'learning_goals' || !newGoalItem.value.trim()) return
-  updateWidget({ ...card.value, content: { ...card.value.content, items: [...card.value.content.items, { id: createId('goal'), text: newGoalItem.value.trim(), done: false }] } })
+  const text = newGoalItem.value.trim()
+  if (!text) return
+  const items = [...(props.card.goalItems ?? []), { id: createCardId('item'), text, done: false }]
+  emit('update-card', {
+    ...props.card,
+    goalItems: items,
+    updatedAt: new Date().toISOString()
+  })
   newGoalItem.value = ''
 }
+
 function removeGoalItem(itemId: string) {
-  if (card.value.type !== 'learning_goals') return
-  updateWidget({ ...card.value, content: { ...card.value.content, items: card.value.content.items.filter((item) => item.id !== itemId) } })
+  emit('update-card', {
+    ...props.card,
+    goalItems: (props.card.goalItems ?? []).filter((item) => item.id !== itemId),
+    updatedAt: new Date().toISOString()
+  })
 }
-function toggleTodoItem(itemId: string) {
-  if (card.value.type !== 'todo') return
-  updateWidget({ ...card.value, content: { items: card.value.content.items.map((item) => item.id === itemId ? { ...item, done: !item.done } : item) } })
+
+function updateNoteSummary(value: string) {
+  emit('update-card', {
+    ...props.card,
+    material: {
+      ...(props.card.material ?? { kind: 'note' }),
+      summary: value
+    },
+    updatedAt: new Date().toISOString()
+  })
 }
+
+const goalProgress = computed(() => {
+  const items = props.card.goalItems ?? []
+  if (items.length === 0) return { done: 0, total: 0, pct: 0 }
+  const done = items.filter((i) => i.done).length
+  return { done, total: items.length, pct: Math.round((done / items.length) * 100) }
+})
+
+const nextGoalItem = computed(() => (
+  (props.card.goalItems ?? []).find((i) => !i.done) ?? (props.card.goalItems ?? [])[0] ?? null
+))
+
+const visibleGoalItems = computed(() => {
+  const items = props.card.goalItems ?? []
+  if (isCompactRow.value) return items.slice(0, 1)
+  if (presetId.value === 'sm') return items.slice(0, 2)
+  if (presetId.value === 'md') return items.slice(0, 4)
+  return items.slice(0, 6)
+})
+
+const typeMeta = computed(() => {
+  switch (props.card.type) {
+    case 'schedule':
+      return { label: '课表', icon: Calendar }
+    case 'clock-course':
+      return { label: '当前时段', icon: Clock }
+    case 'goal':
+      return { label: '目标', icon: Target }
+    case 'material':
+      return { label: props.card.material?.kind === 'image' ? '图片材料' : props.card.material?.kind === 'link' ? '网页链接' : '随手笔记', icon: ImageIcon }
+    case 'agent-update':
+    default:
+      return { label: 'Kubor 整理', icon: Sparkles }
+  }
+})
+
+const cardInlineStyle = computed(() => {
+  if (props.layout === 'freeform') {
+    const tx = props.isDragging ? props.dragDeltaX : 0
+    const ty = props.isDragging ? props.dragDeltaY : 0
+    const w = props.isResizing && props.resizeWidth ? props.resizeWidth : preset.value.width
+    const h = props.isResizing && props.resizeHeight ? props.resizeHeight : preset.value.height
+    return {
+      left: `${props.card.x}px`,
+      top: `${props.card.y}px`,
+      width: `${w}px`,
+      height: `${h}px`,
+      transform: props.isDragging ? `translate3d(${tx}px, ${ty}px, 0) scale(1.02)` : undefined
+    }
+  }
+  const slot = props.gridSlot
+  const slotX = slot?.x ?? 0
+  const slotY = slot?.y ?? 0
+  const slotW = props.isResizing && props.resizeWidth ? props.resizeWidth : (slot?.width ?? preset.value.width)
+  const slotH = props.isResizing && props.resizeHeight ? props.resizeHeight : (slot?.height ?? preset.value.height)
+  const tx = props.isDragging ? props.dragDeltaX : slotX
+  const ty = props.isDragging ? props.dragDeltaY : slotY
+  return {
+    left: '0px',
+    top: '0px',
+    width: `${slotW}px`,
+    height: `${slotH}px`,
+    transform: props.isDragging
+      ? `translate3d(${tx}px, ${ty}px, 0) scale(1.03)`
+      : `translate3d(${tx}px, ${ty}px, 0)`
+  }
+})
+
+let pointerDownAt = { x: 0, y: 0 }
+
 function handleCardPointerDown(event: PointerEvent) {
-  pointerDownAt = { x: event.clientX, y: event.clientY }
-  if (props.isEditing) emit('select-widget', card.value.id)
+  pointerDownAt = {
+    x: event.clientX,
+    y: event.clientY
+  }
+
+  if (props.isEditing) {
+    emit('select-card', props.card.id)
+  }
   const target = event.target as HTMLElement | null
   if (target?.closest('button, input, textarea, select, a, [data-resize-handle]') && !props.isEditing) return
   if (props.isEditing && target?.closest('[data-testid="card-edit-delete"], [data-resize-handle]')) return
-  if (props.isEditing || target?.closest('[data-card-header]')) emit('drag-start', { widgetId: card.value.id, event })
+
+  if (props.layout === 'freeform') {
+    if (props.isEditing || target?.closest('[data-card-header]')) {
+      emit('drag-start', { cardId: props.card.id, event })
+    }
+    return
+  }
+
+  if (props.isEditing || target?.closest('[data-card-header]')) {
+    emit('grid-drag-start', { cardId: props.card.id, event })
+  }
 }
+
 function handleCardClick(event: MouseEvent) {
   if (!props.isEditing) return
   const target = event.target as HTMLElement | null
   if (target?.closest('[data-testid="card-edit-delete"], [data-resize-handle]')) return
-  if (Math.hypot(event.clientX - pointerDownAt.x, event.clientY - pointerDownAt.y) < 6) {
-    emit('select-widget', card.value.id)
-    emit('edit-details', card.value.id)
+  const dist = Math.hypot(event.clientX - pointerDownAt.x, event.clientY - pointerDownAt.y)
+  if (dist < 6) {
+    emit('select-card', props.card.id)
+    emit('edit-details', props.card.id)
   }
 }
-function handleResizePointerDown(event: PointerEvent | MouseEvent) {
+
+function handleResizePointerDown(event: PointerEvent) {
   event.stopPropagation()
-  emit('select-widget', card.value.id)
-  emit('resize-start', { widgetId: card.value.id, event })
+  emit('select-card', props.card.id)
+  emit('resize-start', { cardId: props.card.id, event })
 }
 </script>
 
@@ -252,153 +355,596 @@ function handleResizePointerDown(event: PointerEvent | MouseEvent) {
     :data-selected="isSelected ? 'true' : 'false'"
     :data-search-match="isSearchMatch ? 'true' : 'false'"
     :data-search-active="isActiveSearchMatch ? 'true' : 'false'"
-    class="group relative flex min-h-0 flex-col rounded-[20px] text-zinc-900 select-none dark:text-zinc-100"
+    class="group absolute flex flex-col rounded-[20px] text-zinc-900 select-none dark:text-zinc-100"
     :class="[
-      isDragging ? 'z-50 transition-none' : isResizing ? 'z-40 transition-none' : 'transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-      !isDragging && !isResizing && isActiveSearchMatch ? 'z-25' : !isDragging && !isResizing && isSearchMatch ? 'z-15' : !isDragging && !isResizing && isEditing && isSelected ? 'z-20' : ''
+      isDragging
+        ? 'z-50 transition-none'
+        : isResizing
+          ? 'z-40 transition-none'
+          : 'transition-[width,height,left,top,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+      !isDragging && !isResizing && isActiveSearchMatch
+        ? 'z-25'
+        : !isDragging && !isResizing && isSearchMatch
+          ? 'z-15'
+          : !isDragging && !isResizing && isEditing && isSelected
+            ? 'z-20'
+            : ''
     ]"
     :style="cardInlineStyle"
     @pointerdown="handleCardPointerDown"
     @click="handleCardClick"
   >
+    <!-- Seamless Ocean Wave SVG Border (Searching = Blue #398bff, Editing = Gray #9299a3, Idle = Unmounted) -->
     <KuboWaveBorder v-if="waveMode !== 'idle'" :mode="waveMode" :corner-radius="20" />
 
+    <!-- Opaque Rounded Card Surface Layer (sits above Wave Border inner edge, masks Wave inner band cleanly) -->
     <div
       class="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white transition-shadow duration-200 dark:bg-[#1b1c20]"
       :class="[
-        isDragging ? 'shadow-[0_24px_52px_rgba(24,24,27,0.22)] dark:shadow-[0_24px_52px_rgba(0,0,0,0.65)]' : isResizing ? 'shadow-[0_22px_48px_rgba(24,24,27,0.18)] dark:shadow-[0_22px_48px_rgba(0,0,0,0.6)]' : isEditing && isSelected ? 'ring-2 ring-[#02A3FE] shadow-[0_12px_32px_rgba(2,163,254,0.14)]' : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_30px_rgba(0,0,0,0.48)]'
+        isDragging
+          ? 'shadow-[0_24px_52px_rgba(24,24,27,0.22)] dark:shadow-[0_24px_52px_rgba(0,0,0,0.65)]'
+          : isResizing
+            ? 'shadow-[0_22px_48px_rgba(24,24,27,0.18)] dark:shadow-[0_22px_48px_rgba(0,0,0,0.6)]'
+            : isEditing && isSelected && waveMode !== 'searching'
+              ? 'ring-2 ring-[#02A3FE]/75 shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
+              : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]'
       ]"
     >
-      <Transition enter-active-class="transition-opacity duration-100" enter-from-class="opacity-0" leave-active-class="transition-opacity duration-240" leave-from-class="opacity-100" leave-to-class="opacity-0">
-        <div v-if="showFrostCurtain" data-testid="card-frost-veil" aria-hidden="true" class="pointer-events-none absolute inset-0 z-25 rounded-[20px] bg-white/80 backdrop-blur-md dark:bg-[#1b1c20]/80"></div>
+      <!-- Full-Card Frosted Surface Veil (Covers Title/Header + Body smoothly during Resize & Preset Morph) -->
+      <Transition
+        enter-active-class="transition-opacity duration-100 ease-out"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition-opacity duration-240 ease-out"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="showFrostCurtain"
+          data-testid="card-frost-veil"
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 z-25 rounded-[20px] bg-white/80 backdrop-blur-md dark:bg-[#1b1c20]/80"
+        ></div>
       </Transition>
 
-      <header data-card-header class="flex shrink-0 items-start justify-between gap-2 cursor-grab active:cursor-grabbing" :class="isSummary ? 'px-3.5 pt-2.5 pb-1' : 'px-4 pt-3.5 pb-2'">
-        <div class="flex min-w-0 items-start gap-1.5">
-          <component :is="typeMeta.icon" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" aria-hidden="true" />
-          <input v-if="editingTitle && !isEditing" v-model="titleDraft" type="text" class="min-h-6 w-full rounded-md bg-[#f7f7f5] px-2 py-0.5 text-xs font-semibold text-zinc-900 focus:outline-none dark:bg-[#27282e] dark:text-zinc-100" @blur="commitTitle" @keydown.enter="commitTitle" />
-          <button v-else type="button" class="min-w-0 break-words text-left text-xs font-semibold text-zinc-800 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white" @click="startEditTitle">{{ card.title }}</button>
+      <!-- Header / Drag Handle -->
+      <header
+        data-card-header
+        class="flex shrink-0 items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
+        :class="[
+          isCompactRow ? 'px-3.5 pt-2.5 pb-1' : 'px-4 pt-3.5 pb-2',
+          isEditing ? 'pointer-events-none' : ''
+        ]"
+      >
+        <div class="flex min-w-0 items-center gap-1.5">
+          <span
+            v-if="card.type === 'agent-update'"
+            class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md bg-[#02A3FE] text-white"
+            aria-hidden="true"
+          >
+            <span class="h-1.5 w-1.5 rounded-[2px] bg-white"></span>
+          </span>
+          <component
+            :is="typeMeta.icon"
+            v-else
+            class="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500"
+            aria-hidden="true"
+          />
+
+          <input
+            v-if="editingTitle && !isEditing"
+            v-model="titleDraft"
+            type="text"
+            class="min-h-6 w-full rounded-md bg-[#f7f7f5] px-2 py-0.5 text-xs font-semibold text-zinc-900 focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
+            @blur="commitTitle"
+            @keydown.enter="commitTitle"
+          />
+          <button
+            v-else
+            type="button"
+            class="min-w-0 truncate text-left text-xs font-semibold text-zinc-800 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
+            :title="isEditing ? '点击编辑卡片内容' : '点击重命名'"
+            @click="startEditTitle"
+          >
+            {{ card.title }}
+          </button>
         </div>
-        <GripHorizontal class="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-300 group-hover:text-zinc-400 dark:text-zinc-600 dark:group-hover:text-zinc-400" aria-hidden="true" />
+
+        <span v-if="card.type === 'schedule' && !isCompactRow" class="shrink-0 text-[10px] font-medium text-zinc-400 dark:text-zinc-500">
+          {{ scheduleView.modeLabel }}
+        </span>
+        <GripHorizontal v-else class="h-3.5 w-3.5 shrink-0 text-zinc-300 group-hover:text-zinc-400 dark:text-zinc-600 dark:group-hover:text-zinc-400" aria-hidden="true" />
       </header>
 
-      <div class="relative flex min-h-0 flex-1 flex-col gap-2 px-4 pb-3.5 pt-1" :class="isSummary ? 'px-3.5 pb-3 text-xs' : 'text-sm'">
-        <template v-if="card.type === 'timetable'">
-          <div v-if="timetable.entries.length" class="space-y-1.5">
-            <div v-for="entry in timetable.entries" :key="entry.id" class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]">
-              <p class="break-words text-[10px] font-medium text-[#02A3FE]">
-                {{ timetable.current?.id === entry.id ? t('widget.inProgress') : timetable.next?.id === entry.id ? t('widget.next') : weekdayLabel(entry.dayOfWeek) }} · {{ entry.startTime }}–{{ entry.endTime }}
-              </p>
-              <p class="mt-0.5 break-words text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
-              <p v-if="entry.location && !isSummary" class="mt-0.5 break-words text-[10px] text-zinc-400 dark:text-zinc-500">{{ entry.location }}</p>
-            </div>
+      <!-- Apple-Widget Adaptive Card Body (Distinguished Density Per Preset) -->
+      <div
+        class="relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-b-[20px]"
+        :class="[
+          isCompactRow ? 'px-3.5 pb-3 pt-0.5 text-xs' : 'px-4 pb-3.5 pt-1 text-sm',
+          isEditing ? 'pointer-events-none' : ''
+        ]"
+      >
+
+      <!-- 1. Schedule (Apple Calendar Widget Density Rules) -->
+      <template v-if="card.type === 'schedule'">
+        <!-- xs (2×1): ONLY current or single next course -->
+        <template v-if="presetId === 'xs'">
+          <div v-if="scheduleView.visibleEntries[0]" class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]">
+            <p class="truncate text-[10px] font-medium text-[#02A3FE]">
+              {{ scheduleView.currentEntry ? '正在进行' : '下一节' }} · {{ weekdayLabel(scheduleView.visibleEntries[0].dayOfWeek) }} {{ scheduleView.visibleEntries[0].startTime }}
+            </p>
+            <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              {{ scheduleView.visibleEntries[0].title }}
+            </p>
           </div>
-          <div v-else-if="timetable.mode === 'week'" class="grid grid-cols-2 gap-1.5">
-            <div v-for="day in timetable.weekly.filter((item) => item.count > 0)" :key="day.day" class="rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
-              <p class="text-[10px] font-medium text-zinc-700 dark:text-zinc-200">{{ day.label }}</p>
-              <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ day.count }}</p>
-            </div>
-          </div>
-          <p v-else class="text-xs text-zinc-400">{{ t('widget.noClasses') }}</p>
-          <form v-if="isTallOrLarge && showScheduleForm" class="mt-auto space-y-1.5 rounded-xl bg-[#f7f7f5] p-2.5 dark:bg-[#27282e]" @submit.prevent="addScheduleEntry">
-            <div class="grid grid-cols-3 gap-1.5">
-              <select v-model.number="newClassDay" class="rounded-lg bg-white px-1.5 py-1 text-[11px] dark:bg-[#1b1c20]"><option v-for="day in 7" :key="day" :value="day">{{ weekdayLabel(day) }}</option></select>
-              <input v-model="newClassStart" type="time" class="rounded-lg bg-white px-1.5 py-1 text-[11px] dark:bg-[#1b1c20]" />
-              <input v-model="newClassEnd" type="time" class="rounded-lg bg-white px-1.5 py-1 text-[11px] dark:bg-[#1b1c20]" />
-            </div>
-            <input v-model="newClassTitle" type="text" :placeholder="t('widget.classTitle')" class="w-full rounded-lg bg-white px-2.5 py-1 text-xs dark:bg-[#1b1c20]" required />
-            <div class="flex justify-end gap-1.5"><button type="button" class="rounded-lg px-2 py-1 text-[11px] text-zinc-500" @click="showScheduleForm = false">{{ t('common.cancel') }}</button><button type="submit" class="rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white dark:bg-[#02A3FE]">{{ t('common.add') }}</button></div>
-          </form>
-          <button v-else-if="isTallOrLarge" type="button" class="inline-flex items-center gap-1 self-start rounded-lg px-1.5 py-1 text-[11px] font-medium text-zinc-500 hover:bg-[#f7f7f5] hover:text-zinc-900 dark:hover:bg-[#27282e] dark:hover:text-white" @click="showScheduleForm = true"><Plus class="h-3 w-3" />{{ t('widget.addClass') }}</button>
+          <p v-else class="text-xs text-zinc-400">暂无课程</p>
+          <p class="text-[10px] text-zinc-400 dark:text-zinc-500">
+            {{ scheduleView.totalCount > 0 ? `共 ${scheduleView.totalCount} 门课程` : '编辑模式可点击添加' }}
+          </p>
         </template>
 
-        <template v-else-if="card.type === 'time'">
-          <template v-if="isSummary">
-            <div class="flex items-center justify-between gap-2">
-              <DigitalTime :mode="card.content.mode ?? 'clock'" :target="card.content.countdownTarget" class="text-xl" />
-              <div class="min-w-0 text-right">
-                <p v-if="courseState.current || courseState.next" class="break-words text-[10px] font-semibold text-zinc-800 dark:text-zinc-200">{{ courseState.current?.title || courseState.next?.title }}</p>
-                <p v-else class="text-[10px] text-zinc-500">{{ t('widget.freeRhythm') }}</p>
-                <p class="break-words text-[9px] text-zinc-400">{{ courseState.current ? courseState.current.endTime : courseState.next ? courseState.next.startTime : dateText }}</p>
+        <!-- strip (4×1): Side-by-side Current + Next -->
+        <template v-else-if="presetId === 'strip'">
+          <div v-if="scheduleView.visibleEntries.length > 0" class="grid grid-cols-2 gap-2 overflow-hidden">
+            <div
+              v-for="(entry, idx) in scheduleView.visibleEntries"
+              :key="entry.id"
+              class="min-w-0 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"
+            >
+              <p class="truncate text-[10px] font-medium" :class="idx === 0 && scheduleView.currentEntry ? 'text-[#02A3FE]' : 'text-zinc-500 dark:text-zinc-400'">
+                {{ idx === 0 && scheduleView.currentEntry ? '进行中' : weekdayLabel(entry.dayOfWeek) }} · {{ entry.startTime }}
+              </p>
+              <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
+            </div>
+          </div>
+          <p v-else class="text-xs text-zinc-400">暂无课程</p>
+          <p v-if="scheduleView.overflowCount > 0" class="text-[10px] text-zinc-400 dark:text-zinc-500">
+            还有 {{ scheduleView.overflowCount }} 门课程
+          </p>
+        </template>
+
+        <!-- sm (2×2): Today's classes / upcoming 2 rows -->
+        <template v-else-if="presetId === 'sm'">
+          <div v-if="scheduleView.visibleEntries.length > 0" class="space-y-1.5 overflow-hidden">
+            <div
+              v-for="entry in scheduleView.visibleEntries"
+              :key="entry.id"
+              class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]"
+            >
+              <div class="flex items-center justify-between gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
+                <span class="font-mono-tabular">{{ entry.startTime }}–{{ entry.endTime }}</span>
+              </div>
+              <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
+            </div>
+          </div>
+          <p v-else class="py-2 text-xs text-zinc-400">今天没有排课</p>
+          <div class="flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+            <span>{{ scheduleView.todayEntries.length > 0 ? `今日 ${scheduleView.todayEntries.length} 节` : '近期安排' }}</span>
+            <span v-if="scheduleView.overflowCount > 0">+{{ scheduleView.overflowCount }}</span>
+          </div>
+        </template>
+
+        <!-- md (4×2): Wide 2-col layout with locations on freeform -->
+        <template v-else-if="presetId === 'md'">
+          <div
+            v-if="scheduleView.visibleEntries.length > 0"
+            class="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-hidden"
+          >
+            <div
+              v-for="entry in scheduleView.visibleEntries"
+              :key="entry.id"
+              class="min-w-0 rounded-xl bg-[#f7f7f5] px-2.5 dark:bg-[#27282e]"
+              :class="layout === 'grid' ? 'py-1.5' : 'py-2'"
+            >
+              <div class="flex items-center justify-between gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
+                <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
+                <span class="font-mono-tabular">{{ entry.startTime }}</span>
+              </div>
+              <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
+              <p v-if="entry.location && layout === 'freeform'" class="truncate text-[10px] text-zinc-400 dark:text-zinc-500">{{ entry.location }}</p>
+            </div>
+          </div>
+          <p v-else class="py-2 text-xs text-zinc-400">暂无课程安排</p>
+          <div class="flex shrink-0 items-center justify-between pt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+            <span>共 {{ scheduleView.totalCount }} 门课程</span>
+            <span v-if="scheduleView.overflowCount > 0">其余 {{ scheduleView.overflowCount }} 门在完整视图</span>
+          </div>
+        </template>
+
+        <!-- tall (2×3) & lg (4×4): Detailed list + quick inline add -->
+        <template v-else>
+          <div
+            v-if="scheduleView.visibleEntries.length > 0"
+            class="min-h-0 flex-1 overflow-hidden"
+            :class="presetId === 'lg' ? 'grid grid-cols-2 content-start gap-1.5' : 'space-y-1.5'"
+          >
+            <div
+              v-for="entry in (layout === 'grid' && presetId === 'tall' ? scheduleView.visibleEntries.slice(0, 4) : scheduleView.visibleEntries)"
+              :key="entry.id"
+              class="group/row flex items-center justify-between gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-400">
+                  <span class="shrink-0 font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
+                  <span class="truncate font-mono-tabular">{{ entry.startTime }}–{{ entry.endTime }}</span>
+                </div>
+                <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
+                <p v-if="entry.location && presetId === 'lg'" class="truncate text-[10px] text-zinc-400 dark:text-zinc-500">{{ entry.location }}</p>
+              </div>
+              <button
+                type="button"
+                :aria-label="`移除课程 ${entry.title}`"
+                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 sm:h-6 sm:w-6 sm:opacity-0 sm:group-hover/row:opacity-100 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+                @click="removeScheduleEntry(entry.id)"
+              >
+                <X class="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+          <p v-else class="py-2 text-xs text-zinc-400">暂无课程，点击下方添加第一节课。</p>
+
+          <form v-if="showScheduleForm" class="mt-2 space-y-1.5 rounded-xl bg-[#f7f7f5] p-2.5 dark:bg-[#27282e]" @submit.prevent="addScheduleEntry">
+            <div class="grid grid-cols-3 gap-1.5">
+              <select v-model.number="newClassDay" class="rounded-lg bg-white px-1.5 py-1 text-[11px] text-zinc-800 dark:bg-[#1b1c20] dark:text-zinc-200">
+                <option :value="1">周一</option>
+                <option :value="2">周二</option>
+                <option :value="3">周三</option>
+                <option :value="4">周四</option>
+                <option :value="5">周五</option>
+                <option :value="6">周六</option>
+                <option :value="7">周日</option>
+              </select>
+              <input v-model="newClassStart" type="time" class="rounded-lg bg-white px-1.5 py-1 text-[11px] font-mono-tabular text-zinc-900 dark:bg-[#1b1c20] dark:text-zinc-100" />
+              <input v-model="newClassEnd" type="time" class="rounded-lg bg-white px-1.5 py-1 text-[11px] font-mono-tabular text-zinc-900 dark:bg-[#1b1c20] dark:text-zinc-100" />
+            </div>
+            <input
+              v-model="newClassTitle"
+              type="text"
+              placeholder="课程名称"
+              class="w-full rounded-lg bg-white px-2.5 py-1 text-xs text-zinc-900 dark:bg-[#1b1c20] dark:text-zinc-100"
+              required
+            />
+            <div class="flex justify-end gap-1.5">
+              <button type="button" class="rounded-lg px-2 py-1 text-[11px] text-zinc-500" @click="showScheduleForm = false">取消</button>
+              <button type="submit" class="rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white dark:bg-[#02A3FE]">加入</button>
+            </div>
+          </form>
+
+          <div class="mt-1.5 flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+            <button
+              v-if="!showScheduleForm"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 font-medium text-zinc-500 hover:bg-[#f7f7f5] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-[#27282e] dark:hover:text-white"
+              @click="showScheduleForm = true"
+            >
+              <Plus class="h-3 w-3" /> 添加课程
+            </button>
+            <span v-if="scheduleView.overflowCount > 0">
+              +{{ scheduleView.overflowCount }} 更多
+            </span>
+          </div>
+        </template>
+      </template>
+
+      <!-- 2. Clock & Current Course -->
+      <template v-else-if="card.type === 'clock-course'">
+        <template v-if="isCompactRow">
+          <div class="flex items-center justify-between gap-2.5">
+            <div>
+              <span class="font-mono-tabular text-xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span>
+              <p v-if="presetId === 'strip'" class="text-[10px] text-zinc-400">{{ dateText }}</p>
+            </div>
+            <div class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-right dark:bg-[#27282e]">
+              <p class="truncate text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
+                {{ courseState.current?.title || courseState.next?.title || '自由学习' }}
+              </p>
+              <p class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                {{ courseState.current ? `下课 ${courseState.current.endTime}` : courseState.next ? `下一节 ${courseState.next.startTime}` : dateText }}
+              </p>
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <div>
+            <div class="flex items-baseline justify-between gap-1.5">
+              <span
+                class="font-mono-tabular font-bold tracking-tight text-zinc-950 dark:text-white"
+                :class="presetId === 'sm' ? 'text-2xl' : 'text-3xl'"
+              >
+                {{ timeText }}
+              </span>
+              <span class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">{{ dateText }}</span>
+            </div>
+            <p class="mt-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              {{ courseState.status === 'in-class' ? '当前专注上课中' : courseState.status === 'upcoming' ? '即将开始下一节课' : '自主学习与整理时段' }}
+            </p>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="rounded-xl bg-[#f7f7f5] dark:bg-[#27282e]" :class="presetId === 'sm' ? 'p-2' : 'p-2.5'">
+              <template v-if="courseState.status === 'in-class' && courseState.current">
+                <p class="truncate text-[10px] font-medium text-[#02A3FE]">进行中 · {{ courseState.current.endTime }}</p>
+                <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.current.title }}</p>
+                <div v-if="isTallOrLarge" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+                  <div class="h-full rounded-full bg-[#02A3FE]" :style="{ width: `${clockProgressPct}%` }"></div>
+                </div>
+                <p v-if="courseState.current.location && presetId !== 'sm'" class="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {{ courseState.current.location }}
+                </p>
+              </template>
+              <template v-else-if="courseState.status === 'upcoming' && courseState.next">
+                <p class="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">下一节 · {{ courseState.next.startTime }}</p>
+                <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.next.title }}</p>
+                <p v-if="courseState.next.location && presetId !== 'sm'" class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {{ courseState.next.location }}
+                </p>
+              </template>
+              <template v-else-if="courseState.status === 'free'">
+                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">今日已下课</p>
+                <p class="mt-0.5 truncate text-[10px] text-zinc-400">适合整理材料与复盘</p>
+              </template>
+              <template v-else>
+                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">自由节奏</p>
+                <p class="mt-0.5 truncate text-[10px] text-zinc-400">可关联课表</p>
+              </template>
+            </div>
+
+            <div
+              v-if="isTallOrLarge && upcomingSchedulePreview.length > 0"
+              class="space-y-1 pt-0.5"
+            >
+              <p class="text-[10px] font-medium text-zinc-400 dark:text-zinc-500">后续安排</p>
+              <div
+                v-for="item in upcomingSchedulePreview"
+                :key="item.id"
+                class="flex items-center justify-between gap-2 rounded-lg bg-[#f7f7f5]/80 px-2.5 py-1 text-[11px] dark:bg-[#27282e]/70"
+              >
+                <span class="truncate font-medium text-zinc-700 dark:text-zinc-200">{{ item.title }}</span>
+                <span class="shrink-0 font-mono-tabular text-[10px] text-zinc-400">{{ weekdayLabel(item.dayOfWeek) }} {{ item.startTime }}</span>
               </div>
             </div>
-          </template>
-          <template v-else-if="isMedium">
-            <div class="flex flex-wrap items-baseline justify-between gap-1.5"><DigitalTime :mode="card.content.mode ?? 'clock'" :target="card.content.countdownTarget" class="text-2xl" /><span class="break-words text-[10px] text-zinc-500">{{ dateText }}</span></div>
-            <div class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]">
-              <template v-if="courseState.current"><p class="break-words text-[10px] font-medium text-[#02A3FE]">{{ t('widget.inClassNow') }} · {{ courseState.current.endTime }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ courseState.current.title }}</p></template>
-              <template v-else-if="courseState.next"><p class="break-words text-[10px] font-medium text-zinc-500">{{ t('widget.nextStarts', { time: courseState.next.startTime }) }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ courseState.next.title }}</p></template>
-              <template v-else><p class="text-xs font-medium">{{ t('widget.freeRhythm') }}</p></template>
-            </div>
-          </template>
-          <template v-else>
-            <div>
-              <div class="flex flex-wrap items-baseline justify-between gap-1.5"><DigitalTime :mode="card.content.mode ?? 'clock'" :target="card.content.countdownTarget" class="text-2xl" /><span class="break-words text-[10px] text-zinc-500">{{ dateText }}</span></div>
-              <p class="mt-1 text-[11px] font-medium text-zinc-500">{{ courseState.status === 'in-class' ? t('widget.focusNow') : courseState.status === 'upcoming' ? t('widget.startingSoon') : t('widget.selfStudy') }}</p>
-            </div>
-            <div class="rounded-xl bg-[#f7f7f5] p-2.5 dark:bg-[#27282e]">
-              <template v-if="courseState.current"><p class="break-words text-[10px] font-medium text-[#02A3FE]">{{ t('widget.inClassNow') }} · {{ courseState.current.endTime }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ courseState.current.title }}</p><p v-if="courseState.current.location" class="mt-1 break-words text-[11px] text-zinc-500">{{ courseState.current.location }}</p></template>
-              <template v-else-if="courseState.next"><p class="break-words text-[10px] font-medium text-zinc-500">{{ t('widget.nextStarts', { time: courseState.next.startTime }) }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ courseState.next.title }}</p><p v-if="courseState.next.location" class="mt-1 break-words text-[11px] text-zinc-500">{{ courseState.next.location }}</p></template>
-              <template v-else><p class="text-xs font-medium">{{ t('widget.freeRhythm') }}</p><p class="mt-0.5 break-words text-[10px] text-zinc-400">{{ t('widget.linkTimetable') }}</p></template>
-            </div>
-          </template>
+          </div>
+        </template>
+      </template>
+
+      <!-- 3. Learning Goal -->
+      <template v-else-if="card.type === 'goal'">
+        <div>
+          <div class="mb-1 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+            <span>完成进度 · {{ goalProgress.pct }}%</span>
+            <span class="font-mono-tabular font-semibold">{{ goalProgress.done }}/{{ goalProgress.total }}</span>
+          </div>
+          <div class="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+            <div
+              class="h-full rounded-full bg-[#02A3FE] transition-all duration-300"
+              :style="{ width: `${goalProgress.pct}%` }"
+            ></div>
+          </div>
+        </div>
+
+        <template v-if="presetId === 'xs'">
+          <p class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+            {{ nextGoalItem ? `下一步：${nextGoalItem.text}` : '全部步骤已完成' }}
+          </p>
         </template>
 
-        <template v-else-if="card.type === 'learning_goals'">
-          <div><div class="flex items-center justify-between text-[11px] text-zinc-500"><span>{{ t('widget.progress', { pct: goalProgress.pct }) }}</span><span class="font-mono-tabular font-semibold">{{ goalProgress.done }}/{{ goalProgress.total }}</span></div><div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"><div class="h-full rounded-full bg-[#02A3FE]" :style="{ width: `${goalProgress.pct}%` }"></div></div></div>
-          <template v-if="isSummary || !showAllGoals">
-            <p v-if="nextGoalItem" class="break-words text-[11px] text-zinc-600 dark:text-zinc-300">{{ t('widget.nextItem', { text: nextGoalItem.text }) }}</p>
-            <p v-else class="text-[11px] text-zinc-500">{{ t('widget.allDone') }}</p>
-            <p v-if="!isSummary" class="text-[10px] text-zinc-400">{{ t('widget.doneItems', { count: goalProgress.done }) }} · {{ t('widget.openItems', { count: goalProgress.total - goalProgress.done }) }}</p>
-          </template>
-          <ul v-else class="my-1.5 space-y-1">
-            <li v-for="item in goalItems" :key="item.id" class="flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"><button type="button" class="flex min-w-0 items-center gap-2 text-left" @click="toggleGoalItem(item.id)"><span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border" :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"><Check v-if="item.done" class="h-2.5 w-2.5" /></span><span class="break-words text-xs" :class="item.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'">{{ item.text }}</span></button><button type="button" :aria-label="t('widget.deleteItem')" @click="removeGoalItem(item.id)"><X class="h-3 w-3 text-zinc-400" /></button></li>
+        <template v-else-if="presetId === 'strip'">
+          <button
+            v-if="nextGoalItem"
+            type="button"
+            class="mt-1.5 flex w-full items-center gap-2 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-left dark:bg-[#27282e]"
+            @click="toggleGoalItem(nextGoalItem.id)"
+          >
+            <span
+              class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors"
+              :class="nextGoalItem.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+            >
+              <Check v-if="nextGoalItem.done" class="h-2.5 w-2.5" />
+            </span>
+            <span class="truncate text-xs" :class="nextGoalItem.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'">
+              {{ nextGoalItem.text }}
+            </span>
+          </button>
+        </template>
+
+        <template v-else>
+          <ul
+            class="my-1.5 overflow-hidden"
+            :class="presetId === 'md' ? 'grid grid-cols-2 gap-1' : 'space-y-1'"
+          >
+            <li
+              v-for="item in visibleGoalItems"
+              :key="item.id"
+              class="group/item flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"
+            >
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                @click="toggleGoalItem(item.id)"
+              >
+                <span
+                  class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors"
+                  :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+                >
+                  <Check v-if="item.done" class="h-2.5 w-2.5" />
+                </span>
+                <span
+                  class="truncate text-xs"
+                  :class="item.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'"
+                >
+                  {{ item.text }}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="删除条目"
+                class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-700 sm:opacity-0 sm:group-hover/item:opacity-100 dark:hover:text-zinc-200"
+                @click="removeGoalItem(item.id)"
+              >
+                <X class="h-3 w-3" />
+              </button>
+            </li>
           </ul>
-          <form v-if="isTallOrLarge" class="mt-auto flex gap-1.5" @submit.prevent="addGoalItem"><input v-model="newGoalItem" type="text" :placeholder="t('widget.newStep')" class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-xs dark:bg-[#27282e]" /><button type="submit" :disabled="!newGoalItem.trim()" class="rounded-xl bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-35 dark:bg-[#02A3FE]">{{ t('common.add') }}</button></form>
+
+          <form v-if="isTallOrLarge" class="flex gap-1.5" @submit.prevent="addGoalItem">
+            <input
+              v-model="newGoalItem"
+              type="text"
+              placeholder="新增小步骤…"
+              class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
+            />
+            <button
+              type="submit"
+              :disabled="!newGoalItem.trim()"
+              class="rounded-xl bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-35 dark:bg-[#02A3FE]"
+            >
+              添加
+            </button>
+          </form>
+        </template>
+      </template>
+
+      <!-- 4. Material Card -->
+      <template v-else-if="card.type === 'material'">
+        <template v-if="isCompactRow">
+          <div class="flex items-center justify-between gap-2">
+            <p class="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
+              {{ card.material?.summary || card.material?.url || '空白笔记' }}
+            </p>
+            <button
+              type="button"
+              class="shrink-0 rounded-lg bg-[#f7f7f5] px-2.5 py-1 text-[11px] font-medium text-[#02A3FE] dark:bg-[#27282e]"
+              @click="emit('ask-kubo', `帮我理解并整理卡片「${card.title}」的内容：${card.material?.url || card.material?.summary || ''}`)"
+            >
+              理解
+            </button>
+          </div>
         </template>
 
-        <template v-else-if="card.type === 'todo'">
-          <div class="flex flex-wrap gap-2 text-[11px] text-zinc-500"><span>{{ t('widget.openItems', { count: todoOpen }) }}</span><span>{{ t('widget.doneItems', { count: todoItems.length - todoOpen }) }}</span></div>
-          <template v-if="isSummary || !showAllTodos"><p v-if="nextTodoItem" class="break-words text-xs text-zinc-700 dark:text-zinc-200">{{ t('widget.nextItem', { text: nextTodoItem.text }) }}</p><p v-else class="text-xs text-zinc-500">{{ todoItems.length ? t('widget.allDone') : t('widget.noItems') }}</p></template>
-          <ul v-else class="my-1.5 space-y-1"><li v-for="item in todoItems" :key="item.id" class="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"><button type="button" class="flex min-w-0 items-center gap-2 text-left" @click="toggleTodoItem(item.id)"><span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border" :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"><Check v-if="item.done" class="h-2.5 w-2.5" /></span><span class="break-words text-xs" :class="item.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'">{{ item.text }}</span></button></li></ul>
+        <template v-else-if="presetId === 'sm'">
+          <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
+            <img
+              v-if="card.material?.imageDataUrl"
+              :src="card.material.imageDataUrl"
+              :alt="card.title"
+              class="h-20 w-full rounded-xl object-cover"
+            />
+            <div v-else-if="card.material?.url" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
+              <ExternalLink class="h-3 w-3 shrink-0 text-[#02A3FE]" />
+              <span class="truncate text-xs font-medium text-[#02A3FE]">{{ card.material.url }}</span>
+            </div>
+            <p class="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+              {{ card.material?.summary || '轻点卡片或进入编辑补充笔记…' }}
+            </p>
+          </div>
+          <div class="flex items-center justify-between text-[11px]">
+            <button
+              type="button"
+              class="font-medium text-zinc-600 hover:text-[#02A3FE] dark:text-zinc-300"
+              @click="emit('ask-kubo', `帮我理解并整理卡片「${card.title}」的内容：${card.material?.url || card.material?.summary || ''}`)"
+            >
+              让 Kubor 理解
+            </button>
+          </div>
         </template>
 
-        <template v-else-if="card.type === 'exams'">
-          <template v-if="isSummary || !showAllExams"><div v-if="nextExam"><p class="break-words text-[10px] font-medium text-[#02A3FE]">{{ new Date(nextExam.date).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }) }}</p><p class="mt-0.5 break-words text-xs font-semibold">{{ nextExam.title }}</p><p v-if="nextExam.location && !isSummary" class="mt-1 break-words text-[11px] text-zinc-500">{{ nextExam.location }}</p></div><p v-else class="text-xs text-zinc-500">{{ t('widget.noItems') }}</p><p v-if="!isSummary" class="text-[10px] text-zinc-400">{{ examEntries.length }}</p></template>
-          <ul v-else class="my-1.5 space-y-1"><li v-for="entry in examEntries" :key="entry.id" class="rounded-lg bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"><p class="break-words text-[10px] font-medium text-[#02A3FE]">{{ new Date(entry.date).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }) }}</p><p class="break-words text-xs font-semibold">{{ entry.title }}</p><p v-if="entry.location" class="break-words text-[10px] text-zinc-500">{{ entry.location }}</p></li></ul>
-        </template>
+        <template v-else>
+          <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
+            <div v-if="card.material?.imageDataUrl && isTallOrLarge" class="overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]">
+              <img :src="card.material.imageDataUrl" :alt="card.title" class="h-32 w-full object-cover" />
+            </div>
 
-        <template v-else-if="card.type === 'note'">
-          <p v-if="noteExcerpt" class="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">{{ noteExcerpt }}</p>
-          <p v-else class="text-xs text-zinc-500">{{ t('widget.words', { count: noteWords }) }}</p>
-          <p v-if="!showFullNote && noteExcerpt" class="text-[10px] text-zinc-400">{{ t('widget.excerpt') }} · {{ t('widget.words', { count: noteWords }) }}</p>
-        </template>
+            <div v-if="card.material?.url" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
+              <a
+                :href="card.material.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[#02A3FE] hover:underline"
+              >
+                <ExternalLink class="h-3 w-3 shrink-0" />
+                <span class="truncate">{{ card.material.url }}</span>
+              </a>
+            </div>
 
-        <template v-else-if="card.type === 'link_material'">
-          <a :href="card.content.url" target="_blank" rel="noopener noreferrer" class="flex items-center gap-1.5 break-all text-xs font-medium text-[#02A3FE] hover:underline"><ExternalLink class="h-3 w-3 shrink-0" /><span>{{ card.content.url }}</span></a>
-          <p v-if="linkExcerpt" class="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{{ linkExcerpt }}</p>
-          <p v-else class="text-xs text-zinc-500">{{ t('widget.linkSaved') }}</p>
-          <button v-if="!isSummary" type="button" class="self-start text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white" @click="emit('follow-link', { url: card.content.url, title: card.title })">{{ card.content.monitoringRequested ? t('widget.following') : t('widget.follow') }}</button>
-        </template>
+            <textarea
+              :value="card.material?.summary ?? ''"
+              :rows="isTallOrLarge ? 5 : 3"
+              placeholder="写下你的想法、摘录，或让 Kubor 提炼重点…"
+              class="w-full resize-none rounded-xl bg-[#f7f7f5] p-2.5 text-xs leading-relaxed text-zinc-700 placeholder:text-zinc-400 focus:outline-none dark:bg-[#27282e] dark:text-zinc-200 dark:placeholder:text-zinc-500"
+              @input="updateNoteSummary(($event.target as HTMLTextAreaElement).value)"
+            ></textarea>
+          </div>
 
-        <template v-else-if="card.type === 'image_material'">
-          <img :src="card.content.imageDataUrl" :alt="card.title" class="max-h-28 w-full rounded-xl object-cover" />
-          <p v-if="card.content.summary" class="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{{ card.content.summary.length <= contentCapacity ? card.content.summary : getCompleteExcerpt(card.content.summary, contentCapacity) || t('widget.imageMeta', { count: countWords(card.content.summary) }) }}</p>
-          <p v-else class="text-xs text-zinc-500">{{ t('widget.imageMeta', { count: 0 }) }}</p>
+          <div class="mt-2 flex items-center justify-between gap-2 text-[11px]">
+            <button
+              type="button"
+              class="font-medium text-zinc-600 hover:text-[#02A3FE] dark:text-zinc-300"
+              @click="emit('ask-kubo', `帮我理解并整理卡片「${card.title}」的内容：${card.material?.url || card.material?.summary || ''}`)"
+            >
+              让 Kubor 理解
+            </button>
+            <button
+              v-if="card.material?.kind === 'link' && card.material?.url"
+              type="button"
+              class="font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+              @click="emit('follow-link', { url: card.material.url!, title: card.title })"
+            >
+              {{ card.material.monitoringActive ? '已在持续关注' : '加入持续关注' }}
+            </button>
+          </div>
         </template>
+      </template>
 
-        <template v-else-if="card.type === 'document_material'">
-          <p class="break-words text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ card.content.fileName }}</p>
-          <p v-if="documentExcerpt" class="whitespace-pre-line break-words text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{{ documentExcerpt }}</p>
-          <p v-else class="text-xs text-zinc-500">{{ t('widget.documentMeta', { count: documentWords }) }}</p>
-          <p v-if="!showFullDocument && documentExcerpt" class="text-[10px] text-zinc-400">{{ t('widget.excerpt') }} · {{ t('widget.words', { count: documentWords }) }}</p>
-        </template>
-
-        <template v-else><RollingCubes v-if="card.type === 'decorative' && card.content.preset === 'rolling-cubes'" /><p v-else class="break-words text-xs text-zinc-500">{{ genericText }}</p></template>
+      <!-- 5. Agent Update Card -->
+      <template v-else>
+        <p
+          class="whitespace-pre-line text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
+          :class="isCompactRow ? 'line-clamp-2' : isTallOrLarge ? 'line-clamp-8' : 'line-clamp-4'"
+        >
+          {{ card.agentBody || 'Kubor 已为你整理一条学习提醒。' }}
+        </p>
+        <a
+          v-if="card.sourceUrl && !isCompactRow"
+          :href="card.sourceUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#02A3FE] hover:underline"
+        >
+          <ExternalLink class="h-3 w-3" />
+          查看原始来源
+        </a>
+      </template>
       </div>
     </div>
 
-    <button v-if="isEditing" type="button" data-testid="card-edit-delete" :aria-label="t('widget.deleteWidget', { title: card.title })" class="absolute -top-2 -left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-200/95 text-zinc-800 shadow-md transition-transform hover:scale-110 hover:bg-red-500 hover:text-white dark:bg-zinc-700 dark:text-zinc-100" @click.stop="emit('delete-widget', card.id)"><Minus class="h-3.5 w-3.5 stroke-[2.5]" /></button>
-    <button v-if="isEditing" type="button" data-resize-handle data-testid="card-resize-handle" :aria-label="t('widget.resizeWidget')" class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize items-end justify-end p-0.5 transition-transform hover:scale-110" :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'" @click.stop @pointerdown="handleResizePointerDown" @mousedown="handleResizePointerDown"><svg viewBox="0 0 36 36" class="h-7 w-7 fill-none stroke-current drop-shadow-sm" stroke-width="4.2" stroke-linecap="round"><path d="M 31 14 A 17 17 0 0 1 14 31" /></svg></button>
+    <!-- Bonjour / macOS Control Center Top-Left Minus Delete Button -->
+    <button
+      v-if="isEditing"
+      type="button"
+      data-testid="card-edit-delete"
+      :aria-label="`删除 ${card.title}`"
+      class="absolute -top-2 -left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-200/95 text-zinc-800 shadow-[0_3px_10px_rgba(24,24,27,0.16)] transition-transform hover:scale-110 hover:bg-red-500 hover:text-white dark:bg-zinc-700 dark:text-zinc-100"
+      @click.stop="emit('delete-card', card.id)"
+    >
+      <Minus class="h-3.5 w-3.5 stroke-[2.5]" />
+    </button>
+
+    <!-- Larger Concentric Bottom-Right Curved Resize Arc Handle -->
+    <button
+      v-if="isEditing"
+      type="button"
+      data-resize-handle
+      data-testid="card-resize-handle"
+      aria-label="选择或调整卡片预设尺寸"
+      class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize items-end justify-end p-0.5 transition-transform hover:scale-110"
+      :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'"
+      @pointerdown="handleResizePointerDown"
+    >
+      <svg viewBox="0 0 36 36" class="h-7 w-7 fill-none stroke-current drop-shadow-[0_1px_3px_rgba(255,255,255,0.85)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" stroke-width="4.2" stroke-linecap="round">
+        <path d="M 31 14 A 17 17 0 0 1 14 31" />
+      </svg>
+    </button>
   </article>
 </template>

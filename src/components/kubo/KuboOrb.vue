@@ -3,12 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import lottie, { type AnimationItem } from 'lottie-web'
 import {
   getBundledOrbLottieData,
-  getBridgeSegmentForStates,
   getSegmentForState,
   getSettledFrameForState,
   type KuboOrbState
 } from '../../core/kubo-lottie'
-import { t } from '../../core/i18n'
 
 const props = withDefaults(defineProps<{
   mood?: KuboOrbState
@@ -31,56 +29,28 @@ const emit = defineEmits<{
 const containerRef = ref<HTMLElement | null>(null)
 const isHovered = ref(false)
 const loadFailed = ref(false)
-const currentState = ref<KuboOrbState>(props.mood)
-const isTransitioning = ref(false)
 let animation: AnimationItem | null = null
-let completeHandler: (() => void) | null = null
 
 const effectiveState = computed<KuboOrbState>(() => {
-  if (props.mood !== 'idle') return props.mood
-  return isHovered.value ? 'hover' : 'idle'
+  if (props.mood === 'thinking' || props.mood === 'alert') return props.mood
+  if (isHovered.value) return 'hover'
+  return props.mood
 })
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
-function clearCompleteHandler() {
-  if (!animation || !completeHandler) return
-  animation.removeEventListener('complete', completeHandler)
-  completeHandler = null
-}
-
 function playState(state: KuboOrbState) {
   if (!animation) return
-  clearCompleteHandler()
+  const segment = getSegmentForState(state)
   if (prefersReducedMotion()) {
     animation.loop = false
     animation.goToAndStop(getSettledFrameForState(state), true)
-    currentState.value = state
-    isTransitioning.value = false
-    return
-  }
-  const bridge = getBridgeSegmentForStates(currentState.value, state)
-  if (bridge) {
-    isTransitioning.value = true
-    animation.loop = false
-    completeHandler = () => {
-      clearCompleteHandler()
-      if (!animation) return
-      animation.loop = true
-      animation.playSegments(getSegmentForState(state), true)
-      currentState.value = state
-      isTransitioning.value = false
-    }
-    animation.addEventListener('complete', completeHandler)
-    animation.playSegments(bridge, true)
     return
   }
   animation.loop = true
-  animation.playSegments(getSegmentForState(state), true)
-  currentState.value = state
-  isTransitioning.value = false
+  animation.playSegments(segment, true)
 }
 
 function initLottie() {
@@ -124,7 +94,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   motionQuery?.removeEventListener?.('change', handleMotionChange)
-  clearCompleteHandler()
   animation?.destroy()
   animation = null
 })
@@ -134,10 +103,9 @@ onBeforeUnmount(() => {
   <component
     :is="interactive ? 'button' : 'div'"
     :type="interactive ? 'button' : undefined"
-    :aria-label="interactive ? (open ? t('orb.close') : t('orb.open')) : undefined"
+    :aria-label="interactive ? (open ? '收起 Kubor 对话' : '打开 Kubor 对话') : undefined"
     :aria-expanded="interactive ? open : undefined"
     :data-testid="interactive ? 'kubo-orb-button' : 'kubo-orb-avatar'"
-    :data-bridge-active="isTransitioning ? 'true' : 'false'"
     class="relative inline-flex items-center justify-center rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 select-none transition-transform duration-200 dark:bg-[#23252b] dark:ring-white/10"
     :class="[
       size === 'sm' ? 'h-9 w-9' : 'h-14 w-14 sm:h-16 sm:w-16 shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)]',

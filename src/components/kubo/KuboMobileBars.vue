@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   Calendar,
   Camera,
@@ -19,13 +19,7 @@ import {
   Target,
   X
 } from 'lucide-vue-next'
-import type { WidgetType } from '../../core/kubo-canvas'
-import {
-  getMobileSearchCapsuleClipPath,
-  MOBILE_BAR_BUTTON_SIZE,
-  MOBILE_BAR_GAP
-} from '../../core/mobile-bar-layout'
-import { t } from '../../core/i18n'
+import type { CanvasCardType } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import KuboOrb from './KuboOrb.vue'
 import KuboTopLeftProfile from './KuboTopLeftProfile.vue'
@@ -62,7 +56,7 @@ const emit = defineEmits<{
   'step-match': [delta: -1 | 1]
   'update:isEditing': [value: boolean]
   'update:activePage': [page: 'home' | 'inbox']
-  'add-card': [payload: { type: WidgetType; overrides?: Record<string, unknown> }]
+  'add-card': [payload: { type: CanvasCardType; overrides?: Record<string, unknown> }]
   'add-link': []
   'add-image': []
   'trigger-capture': []
@@ -79,10 +73,6 @@ const displayMatchPosition = computed(() => {
   if (props.matchCount <= 1) return ''
   return `${props.activeMatchIndex + 1}/${props.matchCount}`
 })
-const searchCapsuleStyle = computed(() => ({
-  width: `calc(100% - ${MOBILE_BAR_BUTTON_SIZE + MOBILE_BAR_GAP}px)`,
-  clipPath: getMobileSearchCapsuleClipPath({ swapActions: props.swapActions, open: searchOpen.value })
-}))
 
 async function openSearchMode() {
   addSheetOpen.value = false
@@ -95,18 +85,10 @@ async function openSearchMode() {
   searchInputRef.value?.focus()
 }
 
-async function closeSearch(restoreFocus = true) {
+function closeSearch() {
   searchOpen.value = false
   emit('update:searchQuery', '')
-  if (!restoreFocus) return
-  await nextTick()
-  bottomBarWrapRef.value?.querySelector<HTMLButtonElement>('[data-testid="mobile-search-button"]')?.focus()
 }
-
-watch(() => props.swapActions, () => {
-  searchOpen.value = false
-  emit('update:searchQuery', '')
-})
 
 function toggleAddSheet() {
   searchOpen.value = false
@@ -117,7 +99,7 @@ function toggleAddSheet() {
   addSheetOpen.value = !addSheetOpen.value
 }
 
-function triggerAdd(type: WidgetType, overrides?: Record<string, unknown>) {
+function triggerAdd(type: CanvasCardType, overrides?: Record<string, unknown>) {
   emit('add-card', { type, overrides })
   addSheetOpen.value = false
 }
@@ -130,7 +112,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
   }
   if (bottomBarWrapRef.value && !bottomBarWrapRef.value.contains(target)) {
     if (addSheetOpen.value) addSheetOpen.value = false
-    if (searchOpen.value) closeSearch(false)
+    if (searchOpen.value) closeSearch()
   }
 }
 
@@ -181,11 +163,11 @@ onBeforeUnmount(() => {
         <div
           v-if="profileMenuOpen"
           data-testid="mobile-profile-popover"
-          class="kubo-glass kubo-glass-surface absolute top-full left-0 z-40 mt-2 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
+          class="kubo-glass absolute top-full left-0 z-40 mt-2 w-52 rounded-3xl p-2 text-zinc-900 dark:text-zinc-100"
         >
           <div class="px-3 py-2">
             <p class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ displayName }}</p>
-            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('profile.personalSpace') }}</p>
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Kubo 个人空间</p>
           </div>
           <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
           <button
@@ -211,7 +193,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Full-Width Animated State Machine Pills: Home ↔ Inbox -->
-    <nav :aria-label="t('nav.pageSwitch')" class="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
+    <nav aria-label="页面切换" class="pointer-events-auto flex min-w-0 flex-1 items-center gap-2">
       <button
         type="button"
         data-testid="mobile-home-tab"
@@ -268,26 +250,26 @@ onBeforeUnmount(() => {
       <div
         v-if="addSheetOpen"
         data-testid="mobile-add-sheet"
-        class="kubo-glass kubo-glass-surface pointer-events-auto mx-auto w-full max-w-sm rounded-3xl p-2"
+        class="pointer-events-auto kubo-glass mx-auto w-full max-w-sm rounded-3xl p-2"
       >
         <div class="grid grid-cols-2 gap-1">
-          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('timetable')">
-            <Calendar class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('widget.timetable') }}
+          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('schedule')">
+            <Calendar class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 课表卡片
           </button>
-          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('time')">
-            <Clock class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('mobile.currentCourse') }}
+          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('clock-course')">
+            <Clock class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 当前课程
           </button>
-          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('learning_goals')">
-            <Target class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('widget.learning_goals') }}
+          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('goal')">
+            <Target class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 学习目标
           </button>
-          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('note', { title: t('mobile.quickNote'), content: { text: '' } })">
-            <FileText class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('mobile.quickNote') }}
+          <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerAdd('material', { title: '随手笔记', material: { kind: 'note', summary: '' } })">
+            <FileText class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 随手笔记
           </button>
           <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="emit('add-link'); addSheetOpen = false">
-            <Link2 class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('mobile.addLink') }}
+            <Link2 class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 放入链接
           </button>
           <button type="button" class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="emit('add-image'); addSheetOpen = false">
-            <ImagePlus class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('mobile.addImage') }}
+            <ImagePlus class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 放入图片
           </button>
         </div>
 
@@ -297,7 +279,7 @@ onBeforeUnmount(() => {
           class="mt-1 flex min-h-[42px] w-full items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
           @click="emit('trigger-capture'); addSheetOpen = false"
         >
-          <Camera class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.capture') }}
+          <Camera class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> 截取或识别图片
         </button>
 
         <div class="my-1.5 border-t border-zinc-900/6 dark:border-white/10"></div>
@@ -310,13 +292,13 @@ onBeforeUnmount(() => {
         >
           <span class="inline-flex items-center gap-2">
             <SlidersHorizontal class="h-4 w-4" />
-            {{ isEditing ? t('canvas.exitAdjust') : t('mobile.adjust') }}
+            {{ isEditing ? '退出调整卡片' : '调整卡片大小与删除' }}
           </span>
         </button>
       </div>
     </Transition>
 
-    <!-- Stable 3-Slot Liquid Glass Bar: fixed anchors + clip-path search expansion -->
+    <!-- Main 3-Slot Liquid Glass Bar (Mirrors Home ↔ Inbox state machine: Search + Kubor squeeze left; right pill expands to Search Capsule) -->
     <Transition
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0 translate-y-2"
@@ -328,114 +310,137 @@ onBeforeUnmount(() => {
       <div
         v-if="!isEditing"
         data-testid="mobile-bottom-bar"
-        class="pointer-events-auto relative mx-auto flex h-11 w-full max-w-md items-center gap-2"
+        class="pointer-events-auto mx-auto flex w-full max-w-md items-center gap-2 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
       >
-        <!-- Left anchor: Search or Add -->
-        <div class="relative z-10 h-11 w-11 shrink-0">
-          <button
-            v-if="swapActions"
-            type="button"
-            data-testid="mobile-add-button"
-            :aria-label="t('mobile.addAdjust')"
-            :aria-expanded="addSheetOpen"
-            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition active:scale-95 dark:text-zinc-100"
-            :class="addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''"
-            @click="toggleAddSheet"
-          >
-            <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
-          </button>
-          <button
-            v-else
-            type="button"
-            data-testid="mobile-search-button"
-            :aria-label="t('mobile.searchCanvas')"
-            :aria-hidden="searchOpen"
-            :tabindex="searchOpen ? -1 : 0"
-            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition-[opacity,transform] duration-200 active:scale-95 dark:text-zinc-100"
-            :class="searchOpen ? 'pointer-events-none opacity-0 scale-90' : 'opacity-100 scale-100'"
-            @click="openSearchMode"
-          >
-            <Search class="h-4.5 w-4.5" />
-          </button>
+        <!-- Slot A (Left): Search (if !swapActions) OR Add (if swapActions) -->
+        <div
+          class="kubo-glass flex h-11 items-center overflow-hidden rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="[
+            'order-1 origin-left',
+            !swapActions && searchOpen
+              ? 'min-w-0 flex-1 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
+              : 'w-11 shrink-0 justify-center text-zinc-800 dark:text-zinc-100',
+            swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''
+          ]"
+        >
+          <template v-if="swapActions">
+            <button
+              type="button"
+              data-testid="mobile-add-button"
+              aria-label="添加对象或调整卡片"
+              :aria-expanded="addSheetOpen"
+              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
+              @click="toggleAddSheet"
+            >
+              <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
+            </button>
+          </template>
+          <template v-else>
+            <button
+              v-if="!searchOpen"
+              type="button"
+              data-testid="mobile-search-button"
+              aria-label="搜索画布内容"
+              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
+              @click="openSearchMode"
+            >
+              <Search class="h-4.5 w-4.5" />
+            </button>
+            <template v-else>
+              <input
+                ref="searchInputRef"
+                :value="searchQuery"
+                type="text"
+                data-testid="mobile-search-input"
+                placeholder="搜索课表、目标、笔记..."
+                class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
+              />
+              <template v-if="matchCount > 1">
+                <span data-testid="search-match-counter" class="shrink-0 font-mono-tabular text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {{ displayMatchPosition }}
+                </span>
+                <button type="button" aria-label="上一个" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', -1)"><ChevronUp class="h-3.5 w-3.5" /></button>
+                <button type="button" aria-label="下一个" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', 1)"><ChevronDown class="h-3.5 w-3.5" /></button>
+              </template>
+              <button type="button" aria-label="关闭" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="closeSearch"><X class="h-3.5 w-3.5" /></button>
+            </template>
+          </template>
         </div>
 
-        <!-- Middle companion pill compresses without changing flex width -->
+        <!-- Slot B (Middle): Ask Kubor Pill -->
         <button
           type="button"
           data-testid="mobile-ask-kubor"
-          class="kubo-glass flex h-11 min-w-0 flex-1 items-center overflow-hidden rounded-full text-left transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 motion-reduce:transition-none"
-          :class="searchOpen ? 'pointer-events-none opacity-0 scale-[0.96]' : 'gap-2.5 pr-4 pl-1.5 opacity-100 scale-100'"
+          class="kubo-glass order-2 flex h-11 items-center overflow-hidden rounded-full text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
+          :class="searchOpen
+            ? 'w-11 shrink-0 justify-center px-0'
+            : 'min-w-0 flex-1 gap-2.5 pr-4 pl-1.5'"
           @click="addSheetOpen = false; profileMenuOpen = false; emit('open-chat')"
         >
           <KuboOrb size="sm" :interactive="false" :mood="orbMood" class="shrink-0" />
           <span
-            class="overflow-hidden whitespace-nowrap text-ellipsis text-sm font-medium text-zinc-600 origin-left dark:text-zinc-300"
-            :class="searchOpen ? 'max-w-0 opacity-0' : 'max-w-[160px] opacity-100'"
+            class="overflow-hidden whitespace-nowrap text-ellipsis text-sm font-medium text-zinc-600 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-left dark:text-zinc-300"
+            :class="searchOpen ? 'max-w-0 opacity-0 scale-75' : 'max-w-[160px] opacity-100 scale-100'"
           >
             Ask {{ agentName }}...
           </span>
         </button>
 
-        <!-- Right anchor: Add or Search -->
-        <div class="relative z-10 h-11 w-11 shrink-0">
-          <button
-            v-if="!swapActions"
-            type="button"
-            data-testid="mobile-add-button"
-            :aria-label="t('mobile.addAdjust')"
-            :aria-expanded="addSheetOpen"
-            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition active:scale-95 dark:text-zinc-100"
-            :class="addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''"
-            @click="toggleAddSheet"
-          >
-            <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
-          </button>
-          <button
-            v-else
-            type="button"
-            data-testid="mobile-search-button"
-            :aria-label="t('mobile.searchCanvas')"
-            :aria-hidden="searchOpen"
-            :tabindex="searchOpen ? -1 : 0"
-            class="kubo-glass flex h-full w-full items-center justify-center rounded-full text-zinc-800 transition-[opacity,transform] duration-200 active:scale-95 dark:text-zinc-100"
-            :class="searchOpen ? 'pointer-events-none opacity-0 scale-90' : 'opacity-100 scale-100'"
-            @click="openSearchMode"
-          >
-            <Search class="h-4.5 w-4.5" />
-          </button>
-        </div>
-
-        <!-- Search capsule is absolute: clip-path changes never reflow or reorder siblings -->
+        <!-- Slot C (Right): Add (if !swapActions) OR Search (if swapActions) -->
         <div
-          :key="swapActions ? 'search-capsule-right' : 'search-capsule-left'"
-          data-testid="mobile-search-capsule"
-          class="kubo-glass absolute inset-y-0 z-20 flex h-11 items-center gap-1.5 overflow-hidden rounded-full pr-1.5 pl-3.5 text-zinc-900 transition-[clip-path] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none dark:text-zinc-100"
-          :class="[swapActions ? 'right-0' : 'left-0', searchOpen ? 'pointer-events-auto' : 'pointer-events-none']"
-          :style="searchCapsuleStyle"
-          :aria-hidden="!searchOpen"
+          class="kubo-glass flex h-11 items-center overflow-hidden rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="[
+            'order-3 origin-right',
+            swapActions && searchOpen
+              ? 'min-w-0 flex-1 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
+              : 'w-11 shrink-0 justify-center text-zinc-800 dark:text-zinc-100',
+            !swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : ''
+          ]"
         >
-          <Search v-if="!searchOpen" class="absolute h-4.5 w-4.5" :class="swapActions ? 'right-3.5' : 'left-3.5'" />
-          <Search v-else class="h-4.5 w-4.5 shrink-0" />
-          <input
-            v-show="searchOpen"
-            ref="searchInputRef"
-            :value="searchQuery"
-            type="text"
-            data-testid="mobile-search-input"
-            :placeholder="t('mobile.searchPlaceholder')"
-            :tabindex="searchOpen ? 0 : -1"
-            :aria-hidden="!searchOpen"
-            class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-            @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
-          />
-          <template v-if="searchOpen && matchCount > 1">
-            <span data-testid="search-match-counter" class="shrink-0 font-mono-tabular text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {{ displayMatchPosition }}
-            </span>
-            <button type="button" :aria-label="t('mobile.previous')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', -1)"><ChevronUp class="h-3.5 w-3.5" /></button>
-            <button type="button" :aria-label="t('mobile.next')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', 1)"><ChevronDown class="h-3.5 w-3.5" /></button>
+          <template v-if="!swapActions">
+            <button
+              type="button"
+              data-testid="mobile-add-button"
+              aria-label="添加对象或调整卡片"
+              :aria-expanded="addSheetOpen"
+              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
+              @click="toggleAddSheet"
+            >
+              <Plus class="h-5 w-5 shrink-0 transition-transform duration-200" :class="addSheetOpen ? 'rotate-45' : ''" />
+            </button>
           </template>
-          <button v-if="searchOpen" type="button" :aria-label="t('common.close')" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="closeSearch()"><X class="h-3.5 w-3.5" /></button>
+          <template v-else>
+            <button
+              v-if="!searchOpen"
+              type="button"
+              data-testid="mobile-search-button"
+              aria-label="搜索画布内容"
+              class="flex h-full w-full items-center justify-center rounded-full transition active:scale-95"
+              @click="openSearchMode"
+            >
+              <Search class="h-4.5 w-4.5" />
+            </button>
+            <template v-else>
+              <input
+                ref="searchInputRef"
+                :value="searchQuery"
+                type="text"
+                data-testid="mobile-search-input"
+                placeholder="搜索课表、目标、笔记..."
+                class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                @input="emit('update:searchQuery', ($event.target as HTMLInputElement).value)"
+              />
+              <template v-if="matchCount > 1">
+                <span data-testid="search-match-counter" class="shrink-0 font-mono-tabular text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                  {{ displayMatchPosition }}
+                </span>
+                <button type="button" aria-label="上一个" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', -1)"><ChevronUp class="h-3.5 w-3.5" /></button>
+                <button type="button" aria-label="下一个" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="emit('step-match', 1)"><ChevronDown class="h-3.5 w-3.5" /></button>
+              </template>
+              <button type="button" aria-label="关闭" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-900/6" @click="closeSearch"><X class="h-3.5 w-3.5" /></button>
+            </template>
+          </template>
         </div>
       </div>
     </Transition>

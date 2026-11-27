@@ -15,8 +15,14 @@ import {
   X
 } from 'lucide-vue-next'
 import type { AgentMemory, AgentState } from '../../core/agent-types'
-import type { AppLocale, ThemeMode, WorkspaceSettings } from '../../core/kubo-canvas'
-import { locale, setLocale, t } from '../../core/i18n'
+import {
+  clampZoom,
+  KUBO_MAX_ZOOM,
+  KUBO_MIN_ZOOM,
+  type CanvasLayoutPreference,
+  type CanvasSettings,
+  type ThemeMode
+} from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import type { JapaneseLevel } from '../../core/types'
 import {
@@ -35,7 +41,7 @@ const props = withDefaults(defineProps<{
   open: boolean
   initialSection?: SettingsSection
   identity: KuboIdentity
-  canvasSettings: WorkspaceSettings
+  canvasSettings: CanvasSettings
   cardCount: number
   agentState: AgentState
   orbMood?: KuboOrbState
@@ -55,9 +61,6 @@ const props = withDefaults(defineProps<{
   accountSyncStatus: 'idle' | 'syncing' | 'synced' | 'error'
   accountError: string
   accountNotice: string
-  workspaceSyncStatus: 'idle' | 'syncing' | 'synced' | 'error'
-  workspaceConflict: boolean
-  workspaceError: string
   provider: 'lm-studio' | 'deepseek'
   modelId: string
   baseUrl: string
@@ -72,7 +75,7 @@ const emit = defineEmits<{
   close: []
   'update:identity': [KuboIdentity]
   'regenerate-username': []
-  'update:canvasSettings': [WorkspaceSettings]
+  'update:canvasSettings': [CanvasSettings]
   'reset-view': []
   'clear-canvas': []
   'update:level': [JapaneseLevel]
@@ -83,7 +86,6 @@ const emit = defineEmits<{
   'sign-in': []
   'sign-out': []
   'sync-now': []
-  'sync-workspace': []
   'add-memory': [string]
   'update-memory': [payload: { id: string; content: string }]
   'delete-memory': [string]
@@ -128,10 +130,10 @@ const sourceKeywordsDraft = ref('')
 const sourceError = ref('')
 
 const tabs = [
-  { id: 'persona' as const, label: t('settings.persona'), icon: Fingerprint },
-  { id: 'memory' as const, label: t('settings.memory'), icon: Brain },
-  { id: 'canvas' as const, label: t('settings.canvas'), icon: LayoutGrid },
-  { id: 'account' as const, label: t('settings.account'), icon: ShieldCheck }
+  { id: 'persona' as const, label: '身份与人格', icon: Fingerprint },
+  { id: 'memory' as const, label: '记忆与关注', icon: Brain },
+  { id: 'canvas' as const, label: '画布与视图', icon: LayoutGrid },
+  { id: 'account' as const, label: '账号与模型', icon: ShieldCheck }
 ]
 
 const activeTabIndex = computed(() => Math.max(0, tabs.findIndex((t) => t.id === activeSection.value)))
@@ -199,11 +201,13 @@ watch(() => props.agentState.memories, () => {
 }, { deep: true })
 
 const initials = computed(() => getAvatarInitials(props.identity.displayName))
+const zoomPercent = computed(() => Math.round((props.canvasSettings.zoom || 1) * 100))
+
 const statusSummary = computed(() => {
   if (props.isAuthenticated) {
-    return props.accountSyncStatus === 'synced' ? t('settings.cloudSynced') : t('settings.accountConnected')
+    return props.accountSyncStatus === 'synced' ? '已同步云端' : '账号已连接'
   }
-  return t('settings.localSpace', { count: props.cardCount })
+  return `本地空间 · ${props.cardCount} 张卡片`
 })
 
 const identityPreviewText = computed(() => {
@@ -211,7 +215,7 @@ const identityPreviewText = computed(() => {
     .split('\n')
     .map((line) => line.replace(/^#+\s*/, '').replace(/^[-*]\s*/, '').replace(/\*\*/g, '').trim())
     .filter(Boolean)
-  return lines.slice(1, 4).join(' · ') || t('settings.personaFallback')
+  return lines.slice(1, 4).join(' · ') || 'Personal Learning Agent · 住在画布里的个人学习伙伴'
 })
 
 const soulPreviewText = computed(() => {
@@ -219,7 +223,7 @@ const soulPreviewText = computed(() => {
     .split('\n')
     .map((line) => line.replace(/^#+\s*/, '').replace(/^[-*]\s*/, '').replace(/\*\*/g, '').trim())
     .filter(Boolean)
-  return lines.slice(1, 3).join(' ') || t('settings.soulFallback')
+  return lines.slice(1, 3).join(' ') || '直接、克制、像朋友一样自然沟通，尊重你的画布留白。'
 })
 
 const latestMemoryDate = computed(() => {
@@ -244,7 +248,7 @@ function handleAvatarFileChange(event: Event) {
       ...props.identity,
       agentAvatarUrl: dataUrl
     })
-    emit('saved-feedback', t('settings.assistantAvatarUpdated'))
+    emit('saved-feedback', '助手头像已更新')
   }
   reader.readAsDataURL(file)
   input.value = ''
@@ -255,7 +259,7 @@ function resetAvatarToOrb() {
     ...props.identity,
     agentAvatarUrl: undefined
   })
-  emit('saved-feedback', t('settings.orbRestored'))
+  emit('saved-feedback', '已恢复 Kubor 形象')
 }
 
 async function copyShareConfig() {
@@ -271,7 +275,7 @@ async function copyShareConfig() {
   try {
     await navigator.clipboard?.writeText(payload)
     shareCopied.value = true
-    emit('saved-feedback', t('settings.configCopied'))
+    emit('saved-feedback', '已复制设定 Markdown')
     window.setTimeout(() => {
       shareCopied.value = false
     }, 1600)
@@ -291,7 +295,7 @@ function saveIdentityDoc() {
     identityUpdatedAt: new Date().toISOString()
   })
   activeDocEditor.value = null
-  emit('saved-feedback', t('settings.identitySaved'))
+  emit('saved-feedback', 'IDENTITY.md 已保存')
 }
 
 function saveSoulDoc() {
@@ -301,13 +305,13 @@ function saveSoulDoc() {
     soulUpdatedAt: new Date().toISOString()
   })
   activeDocEditor.value = null
-  emit('saved-feedback', t('settings.soulSaved'))
+  emit('saved-feedback', 'SOUL.md 已保存')
 }
 
 function saveMemoryDoc() {
   emit('save-memory-md', memoryMdDraft.value)
   activeDocEditor.value = null
-  emit('saved-feedback', t('settings.memorySaved'))
+  emit('saved-feedback', 'MEMORY.md 已保存')
 }
 
 
@@ -323,7 +327,7 @@ function handleUserAvatarFileChange(event: Event) {
     const dataUrl = typeof reader.result === 'string' ? reader.result : ''
     if (!dataUrl) return
     emit('update:identity', { ...props.identity, userAvatarUrl: dataUrl })
-    emit('saved-feedback', t('settings.userAvatarUpdated'))
+    emit('saved-feedback', '用户头像已更新')
   }
   reader.readAsDataURL(file)
   input.value = ''
@@ -331,21 +335,28 @@ function handleUserAvatarFileChange(event: Event) {
 
 function resetUserAvatar() {
   emit('update:identity', { ...props.identity, userAvatarUrl: undefined })
-  emit('saved-feedback', t('settings.userAvatarReset'))
+  emit('saved-feedback', '已重置用户头像')
 }
 
 function saveUserName() {
   const clean = userNameDraft.value.trim()
   if (!clean) return
   emit('update:identity', { ...props.identity, userName: clean })
-  emit('saved-feedback', t('settings.userNameUpdated'))
+  emit('saved-feedback', '用户名称已更新')
 }
 
 function saveWorkspaceName() {
   const clean = nameDraft.value.trim()
   if (!clean) return
   emit('update:identity', { ...props.identity, displayName: clean })
-  emit('saved-feedback', t('settings.workspaceNameUpdated'))
+  emit('saved-feedback', '工作区名称已更新')
+}
+
+function toggleGridSnap() {
+  emit('update:canvasSettings', {
+    ...props.canvasSettings,
+    gridSnap: !props.canvasSettings.gridSnap
+  })
 }
 
 function toggleSwapMobileActions() {
@@ -355,14 +366,18 @@ function toggleSwapMobileActions() {
   })
 }
 
-function setLanguage(language: AppLocale) {
-  setLocale(language)
-  emit('update:canvasSettings', { ...props.canvasSettings, language })
+function setLayoutMode(layoutMode: CanvasLayoutPreference) {
+  emit('update:canvasSettings', { ...props.canvasSettings, layoutMode })
 }
 
 function setThemeMode(themeMode: ThemeMode) {
   emit('update:canvasSettings', { ...props.canvasSettings, themeMode })
-  emit('saved-feedback', t('common.saved'))
+  emit('saved-feedback', themeMode === 'dark' ? '已切换深色外观' : themeMode === 'light' ? '已切换浅色外观' : '已设为跟随系统')
+}
+
+function stepZoom(delta: number) {
+  const next = clampZoom((props.canvasSettings.zoom || 1) + delta)
+  emit('update:canvasSettings', { ...props.canvasSettings, zoom: next })
 }
 
 function submitNewMemory() {
@@ -370,7 +385,7 @@ function submitNewMemory() {
   if (!content) return
   emit('add-memory', content)
   newMemoryDraft.value = ''
-  emit('saved-feedback', t('settings.memoryAdded'))
+  emit('saved-feedback', '已加入长期记忆')
 }
 
 function startEditMemory(memory: AgentMemory) {
@@ -384,7 +399,7 @@ function saveEditMemory(id: string) {
   emit('update-memory', { id, content })
   editingMemoryId.value = null
   editingMemoryContent.value = ''
-  emit('saved-feedback', t('settings.memoryUpdated'))
+  emit('saved-feedback', '记忆已更新')
 }
 
 function submitSource() {
@@ -394,14 +409,14 @@ function submitSource() {
     const parsed = new URL(raw)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad protocol')
   } catch {
-    sourceError.value = t('settings.invalidUrl')
+    sourceError.value = '请输入以 http:// 或 https:// 开头的有效地址。'
     return
   }
   const keywords = [...new Set(sourceKeywordsDraft.value.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean))]
   emit('add-source', { url: raw, keywords })
   sourceUrlDraft.value = ''
   sourceKeywordsDraft.value = ''
-  emit('saved-feedback', t('settings.sourceAdded'))
+  emit('saved-feedback', '已添加关注来源')
 }
 
 function handleConfirmClear() {
@@ -411,7 +426,7 @@ function handleConfirmClear() {
   }
   emit('clear-canvas')
   confirmClear.value = false
-  emit('saved-feedback', t('settings.canvasCleared'))
+  emit('saved-feedback', '画布已清空')
 }
 
 function handleHubEscape(event: KeyboardEvent) {
@@ -451,9 +466,9 @@ onBeforeUnmount(() => {
           ref="hubSectionRef"
           role="dialog"
           aria-modal="true"
-          :aria-label="t('settings.dialogLabel')"
+          aria-label="助手与工作台设置"
           data-testid="kubo-settings-hub"
-          class="kubo-glass-surface relative flex min-h-dvh w-full flex-col text-zinc-900 sm:min-h-0 sm:h-[88dvh] sm:max-h-[760px] sm:max-w-[540px] sm:overflow-y-auto sm:rounded-[34px] dark:text-zinc-100"
+          class="relative flex min-h-dvh w-full flex-col bg-[#f5f5f2] text-zinc-900 sm:min-h-0 sm:h-[88dvh] sm:max-h-[760px] sm:max-w-[540px] sm:overflow-y-auto sm:rounded-[34px] sm:bg-[#f8f8f6] sm:[--kubo-scrim-rgb:248,248,246] sm:shadow-[0_28px_72px_rgba(24,24,27,0.16)] dark:bg-[#111214] dark:text-zinc-100 dark:sm:bg-[#18191d] dark:sm:[--kubo-scrim-rgb:24,25,29] dark:sm:shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
         >
           <!-- Hidden Avatar Upload Inputs -->
           <input
@@ -483,18 +498,18 @@ onBeforeUnmount(() => {
                 v-if="activeDocEditor"
                 type="button"
                 data-testid="settings-doc-back"
-                :aria-label="t('settings.backOverview')"
+                aria-label="返回设定概览"
                 class="kubo-glass inline-flex h-10 items-center gap-1.5 rounded-full pr-3.5 pl-2.5 text-xs font-semibold text-zinc-800 transition hover:scale-[1.03] active:scale-95 dark:text-zinc-100"
                 @click="activeDocEditor = null"
               >
                 <ArrowLeft class="h-4 w-4" />
-                <span>{{ t('common.close') }}</span>
+                <span>返回</span>
               </button>
               <button
                 v-else
                 type="button"
                 data-testid="settings-close-button"
-                :aria-label="t('common.close')"
+                aria-label="关闭设置"
                 class="kubo-glass flex h-10 w-10 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 hover:text-zinc-950 active:scale-95 dark:text-zinc-200 dark:hover:text-white"
                 @click="emit('close')"
               >
@@ -504,7 +519,7 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 data-testid="settings-share-config"
-                :aria-label="t('settings.copyConfig')"
+                aria-label="复制助手配置 Markdown"
                 class="kubo-glass flex h-10 w-10 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 hover:text-[#02A3FE] active:scale-95 dark:text-zinc-200"
                 @click="copyShareConfig"
               >
@@ -540,17 +555,17 @@ onBeforeUnmount(() => {
                 <h2 class="mt-1 text-xl font-bold tracking-tight text-zinc-950 dark:text-white">
                   {{
                     activeDocEditor === 'identity'
-                      ? t('settings.identityDesc')
+                      ? '名字、角色、形象、气质与 Emoji'
                       : activeDocEditor === 'soul'
-                        ? t('settings.soulDesc')
-                        : t('settings.memoryDesc')
+                        ? '人格、价值观、行为准则与说话风格'
+                        : '长期记忆：用户信息、重要经历与持续上下文'
                   }}
                 </h2>
               </div>
 
               <div v-if="activeDocEditor === 'identity'" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label class="space-y-1 text-xs sm:col-span-2">
-                  <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('settings.assistantName') }}</span>
+                  <span class="font-medium text-zinc-500 dark:text-zinc-400">助手名字</span>
                   <input
                     v-model="agentNameDraft"
                     type="text"
@@ -560,7 +575,7 @@ onBeforeUnmount(() => {
                   />
                 </label>
                 <label class="space-y-1 text-xs">
-                  <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('settings.assistantEmoji') }}</span>
+                  <span class="font-medium text-zinc-500 dark:text-zinc-400">专属 Emoji</span>
                   <input
                     v-model="agentEmojiDraft"
                     type="text"
@@ -576,10 +591,10 @@ onBeforeUnmount(() => {
                 <label class="mb-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   {{
                     activeDocEditor === 'identity'
-                      ? t('settings.identityContent')
+                      ? 'IDENTITY.md 内容'
                       : activeDocEditor === 'soul'
-                        ? t('settings.soulContent')
-                        : t('settings.memoryContent')
+                        ? 'SOUL.md 内容'
+                        : 'MEMORY.md 内容（每行 - 开头即一条长期记忆，保存后自动同步）'
                   }}
                 </label>
                 <textarea
@@ -652,7 +667,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     data-testid="upload-agent-avatar"
-                    :aria-label="t('settings.uploadAvatar')"
+                    aria-label="上传自定义助手头像"
                     class="kubo-glass absolute right-0 bottom-0 flex h-8 w-8 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 hover:text-[#02A3FE] dark:text-zinc-200"
                     @click="triggerAvatarUpload"
                   >
@@ -666,7 +681,7 @@ onBeforeUnmount(() => {
                   class="mt-2 text-[11px] font-medium text-[#02A3FE] hover:underline"
                   @click="resetAvatarToOrb"
                 >
-                  {{ t('settings.restoreOrb') }}
+                  恢复默认 Kubor 动态形象
                 </button>
 
                 <h1 class="mt-3 text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">
@@ -678,7 +693,7 @@ onBeforeUnmount(() => {
 
                 <!-- Horizontal Liquid Glass Icon Switcher with Sliding Pill -->
                 <nav
-                  :aria-label="t('settings.title')"
+                  aria-label="设置视图切换"
                   class="kubo-glass relative mt-5 inline-flex items-center gap-1 rounded-full p-1.5"
                 >
                   <span
@@ -732,7 +747,7 @@ onBeforeUnmount(() => {
                       @click="openDocEditor('identity', $event)"
                     >
                       <Pencil class="h-3.5 w-3.5" />
-                      <span>{{ t('settings.edit') }}</span>
+                      <span>编辑</span>
                     </button>
                   </div>
 
@@ -753,7 +768,7 @@ onBeforeUnmount(() => {
                       <div class="relative z-10">
                         <h3 class="text-[15px] sm:text-base font-bold tracking-tight">SOUL.md</h3>
                         <p class="mt-1.5 text-[11px] leading-snug text-white/85">
-                          {{ t('settings.soulCardDesc') }}
+                          设置人格、价值观、行为准则和说话风格
                         </p>
                       </div>
                       <div class="relative z-10 flex items-end justify-between">
@@ -789,7 +804,7 @@ onBeforeUnmount(() => {
                       <div class="relative z-10">
                         <h3 class="text-[15px] sm:text-base font-bold tracking-tight">MEMORY.md</h3>
                         <p class="mt-1.5 text-[11px] leading-snug text-white/85">
-                          {{ t('settings.memoryCardDesc') }}
+                          长期记忆：保存用户信息、重要经历和持续性的上下文。
                         </p>
                       </div>
                       <div class="relative z-10 flex items-end justify-between">
@@ -817,13 +832,13 @@ onBeforeUnmount(() => {
             <div v-else-if="activeSection === 'memory'" key="memory" class="mt-6 space-y-6">
               <div>
                 <h2 class="border-b border-zinc-900/8 pb-2 text-xs font-semibold text-zinc-500 dark:border-white/10 dark:text-zinc-400">
-                  {{ t('settings.memories', { count: agentState.memories.length }) }}
+                  长期记忆（{{ agentState.memories.length }}）
                 </h2>
                 <form class="mt-3 flex gap-2" @submit.prevent="submitNewMemory">
                   <input
                     v-model="newMemoryDraft"
                     type="text"
-                    :placeholder="t('settings.memoryPlaceholder')"
+                    placeholder="补充一条希望助手记住的习惯、专业或目标…"
                     class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
                   />
                   <button
@@ -840,29 +855,29 @@ onBeforeUnmount(() => {
                     <template v-if="editingMemoryId === memory.id">
                       <textarea v-model="editingMemoryContent" rows="2" class="w-full rounded-xl bg-white p-2.5 text-xs focus:outline-none dark:bg-[#23252b] dark:text-zinc-100"></textarea>
                       <div class="mt-2 flex justify-end gap-2">
-                        <button type="button" class="px-2 py-1 text-zinc-500" @click="editingMemoryId = null">{{ t('common.cancel') }}</button>
-                        <button type="button" class="rounded-lg bg-[#02A3FE] px-3 py-1 text-white" @click="saveEditMemory(memory.id)">{{ t('common.save') }}</button>
+                        <button type="button" class="px-2 py-1 text-zinc-500" @click="editingMemoryId = null">取消</button>
+                        <button type="button" class="rounded-lg bg-[#02A3FE] px-3 py-1 text-white" @click="saveEditMemory(memory.id)">保存</button>
                       </div>
                     </template>
                     <template v-else>
                       <p class="text-[13px] text-zinc-800 dark:text-zinc-200">{{ memory.content }}</p>
                       <div class="mt-1 flex items-center justify-between text-[11px] text-zinc-400">
-                        <span>{{ memory.source === 'user' ? t('settings.manualMemory') : t('settings.assistantMemory') }}</span>
+                        <span>{{ memory.source === 'user' ? '手动补充' : '助手整理' }}</span>
                         <div class="flex gap-3">
-                          <button type="button" class="hover:text-zinc-800 dark:hover:text-white" @click="startEditMemory(memory)">{{ t('settings.edit') }}</button>
-                          <button type="button" class="hover:text-red-500" @click="emit('delete-memory', memory.id)">{{ t('common.delete') }}</button>
+                          <button type="button" class="hover:text-zinc-800 dark:hover:text-white" @click="startEditMemory(memory)">编辑</button>
+                          <button type="button" class="hover:text-red-500" @click="emit('delete-memory', memory.id)">删除</button>
                         </div>
                       </div>
                     </template>
                   </li>
                 </ul>
-                <p v-else class="py-4 text-xs text-zinc-400">{{ t('settings.noMemories') }}</p>
+                <p v-else class="py-4 text-xs text-zinc-400">暂无长期记忆。</p>
               </div>
 
               <div>
                 <div class="flex items-center justify-between border-b border-zinc-900/8 pb-2 dark:border-white/10">
                   <h2 class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                    {{ t('settings.followedPages', { count: agentState.sources.length }) }}
+                    持续关注的网页（{{ agentState.sources.length }}/5）
                   </h2>
                   <button
                     type="button"
@@ -870,7 +885,7 @@ onBeforeUnmount(() => {
                     class="text-xs font-medium text-[#02A3FE] hover:underline disabled:opacity-40"
                     @click="emit('scan-sources')"
                   >
-                    {{ scanning ? t('settings.checking') : t('settings.checkNow') }}
+                    {{ scanning ? '检查中…' : '立即检查' }}
                   </button>
                 </div>
 
@@ -886,10 +901,10 @@ onBeforeUnmount(() => {
                     <input
                       v-model="sourceKeywordsDraft"
                       type="text"
-                      :placeholder="t('settings.keywordsPlaceholder')"
+                      placeholder="关注关键词（可选，用逗号分隔）"
                       class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
                     />
-                    <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">{{ t('common.add') }}</button>
+                    <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">添加</button>
                   </div>
                   <p v-if="sourceError" class="text-xs text-red-500">{{ sourceError }}</p>
                 </form>
@@ -904,10 +919,10 @@ onBeforeUnmount(() => {
                       <p class="truncate font-semibold text-zinc-900 dark:text-zinc-100">{{ source.title || source.url }}</p>
                       <p class="mt-0.5 truncate text-zinc-500 dark:text-zinc-400">{{ source.url }}</p>
                     </div>
-                    <button type="button" class="shrink-0 text-zinc-400 hover:text-red-500" @click="emit('remove-source', source.id)">{{ t('settings.remove') }}</button>
+                    <button type="button" class="shrink-0 text-zinc-400 hover:text-red-500" @click="emit('remove-source', source.id)">移除</button>
                   </li>
                 </ul>
-                <p v-else class="py-3 text-xs text-zinc-400">{{ t('settings.noSources') }}</p>
+                <p v-else class="py-3 text-xs text-zinc-400">暂无关注链接。</p>
               </div>
             </div>
 
@@ -916,12 +931,12 @@ onBeforeUnmount(() => {
               <!-- Appearance (Light / Dark / System) -->
               <div class="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div>
-                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.appearance') }}</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.appearanceDesc') }}</p>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">Appearance · 外观模式</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">自由切换浅色、深色或跟随系统主题</p>
                 </div>
                 <div class="inline-flex rounded-full bg-white p-1 shadow-2xs dark:bg-[#23252b]">
                   <button
-                    v-for="opt in ([{ id: 'light', label: t('settings.light') }, { id: 'dark', label: t('settings.dark') }, { id: 'system', label: t('settings.system') }] as const)"
+                    v-for="opt in ([{ id: 'light', label: '浅色' }, { id: 'dark', label: '深色' }, { id: 'system', label: '系统' }] as const)"
                     :key="opt.id"
                     type="button"
                     :data-testid="`theme-mode-${opt.id}`"
@@ -934,36 +949,82 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
+              <div class="flex items-center justify-between gap-4 py-4">
+                <div>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">网格吸附</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">拖动桌面端卡片时自动对齐 24px 网格点阵</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  data-testid="setting-grid-snap"
+                  :aria-checked="canvasSettings.gridSnap"
+                  class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+                  :class="canvasSettings.gridSnap ? 'bg-[#02A3FE]' : 'bg-zinc-300 dark:bg-zinc-700'"
+                  @click="toggleGridSnap"
+                >
+                  <span
+                    class="inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform"
+                    :class="canvasSettings.gridSnap ? 'translate-x-5.5' : 'translate-x-1'"
+                  ></span>
+                </button>
+              </div>
+
               <div class="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div>
-                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.language') }}</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">English / 简体中文</p>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">画布缩放与视图</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">调整画布比例或回到默认中心</p>
                 </div>
-                <div class="inline-flex rounded-full bg-white p-1 shadow-2xs dark:bg-[#23252b]">
+                <div class="flex items-center gap-1.5">
                   <button
-                    v-for="option in ([{ id: 'en', label: 'English' }, { id: 'zh', label: '简体中文' }] as const)"
-                    :key="option.id"
                     type="button"
-                    :data-testid="`language-${option.id}`"
-                    class="rounded-full px-3 py-1 text-xs font-medium transition"
-                    :class="locale === option.id ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]' : 'text-zinc-600 dark:text-zinc-400'"
-                    @click="setLanguage(option.id)"
-                  >{{ option.label }}</button>
+                    aria-label="缩小画布"
+                    :disabled="canvasSettings.zoom <= KUBO_MIN_ZOOM"
+                    class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-100 disabled:opacity-40 dark:bg-[#23252b] dark:text-zinc-200 dark:hover:bg-white/10"
+                    @click="stepZoom(-0.1)"
+                  >−</button>
+                  <span class="min-w-[44px] text-center font-mono-tabular text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ zoomPercent }}%</span>
+                  <button
+                    type="button"
+                    aria-label="放大画布"
+                    :disabled="canvasSettings.zoom >= KUBO_MAX_ZOOM"
+                    class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-100 disabled:opacity-40 dark:bg-[#23252b] dark:text-zinc-200 dark:hover:bg-white/10"
+                    @click="stepZoom(0.1)"
+                  >+</button>
+                  <button
+                    type="button"
+                    data-testid="setting-reset-view"
+                    class="ml-1 inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-zinc-700 shadow-2xs hover:bg-zinc-100 dark:bg-[#23252b] dark:text-zinc-200 dark:hover:bg-white/10"
+                    @click="emit('reset-view')"
+                  >
+                    <RotateCcw class="h-3.5 w-3.5" /> 复位
+                  </button>
                 </div>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div>
-                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">Responsive Widget grid</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">6 columns on wide screens · 4 columns on tablet and phone</p>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">排列模式</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">桌面自由布置，手机端四格子网格</p>
                 </div>
-                <button type="button" data-testid="setting-reset-view" class="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-zinc-700 shadow-2xs dark:bg-[#23252b] dark:text-zinc-200" @click="emit('reset-view')"><RotateCcw class="h-3.5 w-3.5" />{{ t('settings.resetView') }}</button>
+                <div class="inline-flex rounded-full bg-white p-1 shadow-2xs dark:bg-[#23252b]">
+                  <button
+                    v-for="opt in ([{ id: 'auto', label: '自动' }, { id: 'freeform', label: '自由' }, { id: 'grid', label: '网格' }] as const)"
+                    :key="opt.id"
+                    type="button"
+                    class="rounded-full px-3 py-1 text-xs font-medium transition"
+                    :class="canvasSettings.layoutMode === opt.id ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'"
+                    @click="setLayoutMode(opt.id)"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
               </div>
 
               <div class="flex items-center justify-between gap-4 py-4">
                 <div>
-                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.swapMobile') }}</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.swapMobileDesc') }}</p>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">移动端底部按钮左右互换</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">切换底部「搜索」和「+ 添加」按钮位置</p>
                 </div>
                 <button
                   type="button"
@@ -983,8 +1044,8 @@ onBeforeUnmount(() => {
 
               <div class="flex flex-wrap items-center justify-between gap-3 py-4">
                 <div>
-                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.clearCanvas') }}</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.clearCanvasDesc', { count: cardCount }) }}</p>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">清空画布</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">当前共有 {{ cardCount }} 张卡片，可随时一键回到空白</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <button
@@ -1004,7 +1065,7 @@ onBeforeUnmount(() => {
                     @click="handleConfirmClear"
                   >
                     <Trash2 class="h-3.5 w-3.5" />
-                    {{ confirmClear ? t('settings.confirmClear') : t('settings.clearCanvas') }}
+                    {{ confirmClear ? '确认清空全部' : '清空画布' }}
                   </button>
                 </div>
               </div>
@@ -1016,15 +1077,15 @@ onBeforeUnmount(() => {
               <div class="py-4 space-y-3">
                 <div class="flex items-center justify-between">
                   <div>
-                    <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.userProfile') }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.userProfileDesc') }}</p>
+                    <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">用户头像与名称</p>
+                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">自定义您的个人显示名称和头像图片</p>
                   </div>
                   <div class="relative flex items-center gap-2">
                     <div
                       class="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-xs font-bold text-white shadow-sm"
                       :style="identity.userAvatarUrl ? {} : { backgroundColor: identity.avatarTone }"
                     >
-                      <img v-if="identity.userAvatarUrl" :src="identity.userAvatarUrl" :alt="t('profile.userAvatar')" class="h-full w-full object-cover" />
+                      <img v-if="identity.userAvatarUrl" :src="identity.userAvatarUrl" alt="用户头像" class="h-full w-full object-cover" />
                       <template v-else>{{ getAvatarInitials(identity.userName || identity.displayName) }}</template>
                     </div>
                     <button
@@ -1048,7 +1109,7 @@ onBeforeUnmount(() => {
                   <input
                     v-model="userNameDraft"
                     type="text"
-                    :placeholder="t('settings.namePlaceholder')"
+                    placeholder="您的昵称或名字"
                     class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
                   />
                   <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">
@@ -1067,7 +1128,7 @@ onBeforeUnmount(() => {
                     >
                       {{ initials }}
                     </span>
-                    <span class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.workspaceNickname') }}</span>
+                    <span class="text-sm font-medium text-zinc-900 dark:text-zinc-100">工作区昵称</span>
                   </div>
                   <button
                     type="button"
@@ -1075,7 +1136,7 @@ onBeforeUnmount(() => {
                     class="inline-flex items-center gap-1 text-xs font-medium text-[#02A3FE] hover:underline"
                     @click="emit('regenerate-username')"
                   >
-                    <RefreshCw class="h-3 w-3" /> {{ t('settings.incrementKuber') }}
+                    <RefreshCw class="h-3 w-3" /> 递增 Kuber
                   </button>
                 </div>
                 <form class="flex gap-2" @submit.prevent="saveWorkspaceName">
@@ -1094,19 +1155,12 @@ onBeforeUnmount(() => {
               <!-- Account Sync -->
               <div class="py-4 space-y-3">
                 <div>
-                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.accountSync') }}</p>
-                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.accountSyncDesc') }}</p>
-                  <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                    <span class="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
-                      {{ workspaceSyncStatus === 'synced' ? t('settings.cloudSynced') : workspaceSyncStatus === 'syncing' ? t('common.loading') : workspaceConflict ? t('error.workspaceConflict') : t('settings.localSpace', { count: cardCount }) }}
-                    </span>
-                    <button v-if="workspaceConflict || workspaceSyncStatus === 'error'" type="button" data-testid="retry-workspace-sync" class="rounded-full bg-zinc-900 px-3 py-1 text-white dark:bg-[#02A3FE]" @click="emit('sync-workspace')">{{ t('common.retry') }}</button>
-                  </div>
-                  <p v-if="workspaceError" class="mt-1 text-xs text-red-500" role="alert">{{ workspaceError }}</p>
+                  <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">账号登录与云端同步</p>
+                  <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">使用邮箱验证码在桌面端与移动端同步记忆与动态</p>
                 </div>
 
                 <form v-if="!isAuthenticated" class="space-y-2.5" @submit.prevent="emit('sign-in')">
-                  <p v-if="accountRestoring" class="text-xs text-zinc-500">{{ t('settings.restoring') }}</p>
+                  <p v-if="accountRestoring" class="text-xs text-zinc-500">正在恢复登录状态…</p>
                   <input
                     :value="accountEmail"
                     type="email"
@@ -1121,7 +1175,7 @@ onBeforeUnmount(() => {
                       type="text"
                       inputmode="numeric"
                       maxlength="6"
-                      :placeholder="t('settings.codePlaceholder')"
+                      placeholder="6 位验证码"
                       :disabled="accountBusy"
                       class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs font-mono-tabular text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
                       @input="emit('update:accountCode', ($event.target as HTMLInputElement).value)"
@@ -1132,7 +1186,7 @@ onBeforeUnmount(() => {
                       class="shrink-0 rounded-2xl bg-white px-3.5 text-xs font-medium text-zinc-800 shadow-2xs hover:bg-zinc-100 disabled:opacity-45 dark:bg-[#23252b] dark:text-zinc-200 dark:hover:bg-white/10"
                       @click="emit('send-code')"
                     >
-                      {{ accountCodeSending ? t('settings.sending') : t('settings.sendCode') }}
+                      {{ accountCodeSending ? '发送中…' : '发送验证码' }}
                     </button>
                   </div>
                   <button
@@ -1140,25 +1194,25 @@ onBeforeUnmount(() => {
                     :disabled="accountBusy || !accountEmail.trim() || accountCode.length !== 6"
                     class="min-h-[38px] w-full rounded-2xl bg-zinc-900 text-xs font-semibold text-white disabled:opacity-45 dark:bg-[#02A3FE]"
                   >
-                    {{ accountSigningIn ? t('settings.signingIn') : t('settings.signIn') }}
+                    {{ accountSigningIn ? '登录中…' : '登录并同步' }}
                   </button>
                 </form>
 
                 <div v-else class="flex items-center justify-between gap-2 text-xs">
-                  <span class="truncate text-zinc-700 dark:text-zinc-300">{{ t('settings.loggedIn', { email: accountEmail ? ` · ${accountEmail}` : '' }) }}</span>
+                  <span class="truncate text-zinc-700 dark:text-zinc-300">已登录{{ accountEmail ? ` · ${accountEmail}` : '' }}</span>
                   <div class="flex shrink-0 gap-2">
                     <button
                       type="button"
                       :disabled="accountBusy"
                       class="rounded-full bg-white px-3 py-1.5 font-medium text-zinc-800 shadow-2xs dark:bg-[#23252b] dark:text-zinc-200"
                       @click="emit('sync-now')"
-                    >{{ t('settings.sync') }}</button>
+                    >同步</button>
                     <button
                       type="button"
                       :disabled="accountBusy"
                       class="rounded-full bg-red-50 px-3 py-1.5 font-medium text-red-700 dark:bg-red-500/15 dark:text-red-400"
                       @click="emit('sign-out')"
-                    >{{ accountSigningOut ? t('settings.signingOut') : t('settings.signOut') }}</button>
+                    >{{ accountSigningOut ? '退出中…' : '退出' }}</button>
                   </div>
                 </div>
 
@@ -1169,27 +1223,27 @@ onBeforeUnmount(() => {
               <!-- Notifications & Image Understanding -->
               <div class="py-4 space-y-3">
                 <div class="flex items-center justify-between gap-3">
-                  <span class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.analysisDepth') }}</span>
+                  <span class="text-xs font-medium text-zinc-700 dark:text-zinc-300">截图与图片理解深度</span>
                   <select
                     :value="level"
                     class="rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#23252b] dark:text-zinc-200"
                     @change="emit('update:level', ($event.target as HTMLSelectElement).value as JapaneseLevel)"
                   >
-                    <option value="N5">{{ t('settings.basic') }}</option>
-                    <option value="N4">{{ t('settings.standard') }}</option>
-                    <option value="N3">{{ t('settings.advanced') }}</option>
+                    <option value="N5">基础</option>
+                    <option value="N4">标准</option>
+                    <option value="N3">进阶</option>
                   </select>
                 </div>
 
                 <div class="flex items-center justify-between gap-3">
-                  <span class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.pushNotifications') }}</span>
+                  <span class="text-xs font-medium text-zinc-700 dark:text-zinc-300">后台推送通知</span>
                   <button
                     type="button"
                     :disabled="pushBusy || !canConfigurePush"
                     class="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs disabled:opacity-45 dark:bg-[#23252b] dark:text-zinc-200"
                     @click="emit('toggle-push')"
                   >
-                    {{ pushBusy ? t('settings.processing') : pushEnabled ? t('settings.enabled') : canConfigurePush ? t('settings.enableNotifications') : t('settings.previewDisabled') }}
+                    {{ pushBusy ? '处理中…' : pushEnabled ? '已开启' : canConfigurePush ? '开启通知' : '预览未启用' }}
                   </button>
                 </div>
               </div>
@@ -1197,26 +1251,26 @@ onBeforeUnmount(() => {
                <!-- Model Connection -->
                 <div class="py-5 space-y-4">
                   <div>
-                    <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ t('settings.modelConnection') }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.modelConnectionDesc') }}</p>
+                    <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">大模型服务连接</p>
+                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">配置本地 LM Studio 或云端 DeepSeek 模型参数</p>
                   </div>
                   <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <label class="space-y-1.5 text-xs">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.modelSource') }}</span>
+                      <span class="font-medium text-zinc-600 dark:text-zinc-300">模型来源</span>
                       <div class="relative">
                         <select
                           :value="provider"
                           class="w-full appearance-none rounded-2xl bg-white px-3.5 py-2.5 pr-9 text-xs font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
                           @change="emit('update:provider', ($event.target as HTMLSelectElement).value as 'lm-studio' | 'deepseek')"
                         >
-                          <option value="deepseek">{{ t('settings.deepseekCloud') }}</option>
-                          <option value="lm-studio">{{ t('settings.lmStudioLocal') }}</option>
+                          <option value="deepseek">DeepSeek（云端）</option>
+                          <option value="lm-studio">LM Studio（本地）</option>
                         </select>
                         <ChevronDown class="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
                       </div>
                     </label>
                     <label class="space-y-1.5 text-xs">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.modelId') }}</span>
+                      <span class="font-medium text-zinc-600 dark:text-zinc-300">模型 ID</span>
                       <input
                         :value="modelId"
                         type="text"
@@ -1225,7 +1279,7 @@ onBeforeUnmount(() => {
                       />
                     </label>
                     <label class="space-y-1.5 text-xs sm:col-span-2">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.serviceUrl') }}</span>
+                      <span class="font-medium text-zinc-600 dark:text-zinc-300">服务地址</span>
                       <input
                         :value="baseUrl"
                         type="text"
@@ -1234,7 +1288,7 @@ onBeforeUnmount(() => {
                       />
                     </label>
                     <label class="space-y-1.5 text-xs sm:col-span-2">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.apiKeySession') }}</span>
+                      <span class="font-medium text-zinc-600 dark:text-zinc-300">API Key（当前会话）</span>
                       <input
                         :value="apiKey"
                         type="password"

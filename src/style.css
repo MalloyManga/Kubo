@@ -1,97 +1,65 @@
 @import "tailwindcss";
-
-@theme inline {
-  --color-canvas: var(--bg);
-  --color-surface: var(--surface);
-  --color-raised: var(--surface-raised);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-content: var(--text);
-  --color-muted: var(--muted);
-  --color-subtle: var(--subtle);
-  --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-success: var(--success);
-  --color-danger: var(--danger);
-  --color-on-accent: var(--site-on-accent);
-  --radius-site: var(--site-radius, 12px);
-}
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #e8edf4;
-  background: #0d1117;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  color-scheme: dark;
-  --site-bg: #0d1117;
-  --site-surface: #141a22;
-  --site-fg: #e8edf4;
-  --site-muted: #8f9bad;
-  --site-border: #27313d;
-  --site-accent: #72a7ff;
-  --site-on-accent: #08111e;
-  --site-font: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --site-radius: 12px;
-  --site-space: 1;
-  --site-type: 1;
-  --site-motion: 1;
-  --bg: var(--site-bg);
-  --surface: var(--site-surface);
-  --surface-raised: #19212b;
-  --line: var(--site-border);
-  --line-strong: #3a4655;
-  --text: var(--site-fg);
-  --muted: var(--site-muted);
-  --subtle: #647184;
-  --accent: var(--site-accent);
-  --accent-soft: rgb(114 167 255 / 9%);
-  --success: #72d3ac;
-  --danger: #ff9494;
-  --glass-bg: rgb(255 255 255 / 74%);
-  --glass-bg-fallback: #f8f8f6;
-  --glass-control-bg: rgb(255 255 255 / 62%);
-  --glass-control-fallback: #ffffff;
-  --glass-border: rgb(255 255 255 / 66%);
-  --glass-border-strong: rgb(24 24 27 / 11%);
-  --glass-highlight: rgb(255 255 255 / 78%);
-  --glass-shadow: 0 20px 55px rgb(24 24 27 / 14%), 0 2px 10px rgb(24 24 27 / 8%);
-  --glass-control-shadow: 0 6px 18px rgb(24 24 27 / 7%);
-  --glass-inset: inset 0 1px 0 var(--glass-highlight);
-  --glass-blur: 18px;
-  --glass-saturate: 1.35;
+  --kubo-bg: #f5f5f2;
+  --kubo-surface: #ffffff;
+  --kubo-surface-elevated: #ffffff;
+  --kubo-surface-muted: #efefeb;
+  --kubo-ink: #18181b;
+  --kubo-muted: #71717a;
+  --kubo-subtle: #a1a1aa;
+  --kubo-border: rgba(24, 24, 27, 0.09);
+  --kubo-border-strong: rgba(24, 24, 27, 0.16);
+  --kubo-accent: #02a3fe;
+  --kubo-accent-hover: #0091e4;
+  --kubo-accent-soft: rgba(2, 163, 254, 0.12);
+  --kubo-success: #16a34a;
+  --kubo-danger: #dc2626;
+  --font-sans: "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Compatibility aliases for preserved capture/crop overlays */
+  --bg: var(--kubo-bg);
+  --surface: var(--kubo-surface);
+  --surface-raised: var(--kubo-surface-elevated);
+  --line: var(--kubo-border);
+  --line-strong: var(--kubo-border-strong);
+  --text: var(--kubo-ink);
+  --muted: var(--kubo-muted);
+  --subtle: var(--kubo-subtle);
+  --accent: var(--kubo-accent);
+  --accent-soft: var(--kubo-accent-soft);
+  --success: var(--kubo-success);
+  --danger: var(--kubo-danger);
+  color-scheme: light;
 }
 
 .dark {
-  --glass-bg: rgb(24 25 29 / 78%);
-  --glass-bg-fallback: #18191d;
-  --glass-control-bg: rgb(255 255 255 / 8%);
-  --glass-control-fallback: #23252b;
-  --glass-border: rgb(255 255 255 / 13%);
-  --glass-border-strong: rgb(255 255 255 / 16%);
-  --glass-highlight: rgb(255 255 255 / 10%);
-  --glass-shadow: 0 24px 64px rgb(0 0 0 / 48%), 0 2px 12px rgb(0 0 0 / 32%);
-  --glass-control-shadow: 0 6px 18px rgb(0 0 0 / 22%);
-  --glass-inset: inset 0 1px 0 rgb(255 255 255 / 9%);
+  --kubo-bg: #111214;
+  --kubo-surface: #1b1c20;
+  --kubo-surface-elevated: #23252b;
+  --kubo-surface-muted: #27282e;
+  --kubo-ink: #f4f4f5;
+  --kubo-muted: #a1a1aa;
+  --kubo-subtle: #71717a;
+  --kubo-border: rgba(255, 255, 255, 0.1);
+  --kubo-border-strong: rgba(255, 255, 255, 0.18);
+  color-scheme: dark;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html {
-  min-width: 320px;
-  min-height: 100%;
-  background: var(--bg);
-}
-
+html,
 body {
   margin: 0;
+  padding: 0;
   min-width: 320px;
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--text);
+  min-height: 100%;
+  background: var(--kubo-bg);
+  color: var(--kubo-ink);
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 body.is-electron {
@@ -99,85 +67,175 @@ body.is-electron {
 }
 
 #app {
-  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 button,
 input,
-select {
-  font: inherit;
+select,
+textarea {
+  font-family: inherit;
 }
 
 button {
-  min-height: 44px;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-button:disabled {
-  cursor: default;
-}
-
-input,
-select {
-  min-height: 44px;
-}
-
-input::placeholder {
-  color: var(--subtle);
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+@layer base {
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--kubo-accent);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {
-  background: rgb(114 167 255 / 28%);
-  color: var(--text);
+  background: rgba(2, 163, 254, 0.24);
+  color: var(--kubo-ink);
 }
 
+/* Tactile infinite canvas grid on light & dark surfaces */
+.kubo-dot-grid {
+  background-color: var(--kubo-bg);
+  background-image:
+    radial-gradient(rgba(24, 24, 27, 0.28) 1.45px, transparent 1.45px),
+    linear-gradient(to right, rgba(24, 24, 27, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(24, 24, 27, 0.032) 1px, transparent 1px);
+  background-size: 24px 24px, 120px 120px, 120px 120px;
+}
+
+.dark .kubo-dot-grid {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.22) 1.45px, transparent 1.45px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+}
+
+.kubo-soft-grid {
+  background-color: var(--kubo-bg);
+  background-image:
+    radial-gradient(rgba(24, 24, 27, 0.18) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+}
+
+.dark .kubo-soft-grid {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.14) 1.25px, transparent 1.25px);
+}
+
+/* Apple Liquid Glass in Light & Dark Mode */
 .kubo-glass {
-  background: var(--glass-control-fallback);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-control-shadow), var(--glass-inset);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.42),
+    0 10px 30px rgba(24, 24, 27, 0.08),
+    0 1px 4px rgba(24, 24, 27, 0.04);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
 }
 
-.kubo-glass-surface {
-  background: var(--glass-bg-fallback);
-  border: 1px solid var(--glass-border-strong);
-  box-shadow: var(--glass-shadow), var(--glass-inset);
+.dark .kubo-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(39, 41, 48, 0.82) 0%,
+    rgba(28, 29, 34, 0.72) 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.12),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.32),
+    0 12px 32px rgba(0, 0, 0, 0.36),
+    0 1px 4px rgba(0, 0, 0, 0.24);
 }
 
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .kubo-glass {
-    background: var(--glass-control-bg);
-  }
-
-  .kubo-glass-surface {
-    background: var(--glass-bg);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  }
+/* Progressive edge blur under top & bottom bars */
+:root {
+  --kubo-scrim-rgb: 245, 245, 242;
 }
 
+.dark {
+  --kubo-scrim-rgb: 17, 18, 20;
+}
+
+.kubo-progressive-blur-top {
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--kubo-scrim-rgb), 0.92) 0%,
+    rgba(var(--kubo-scrim-rgb), 0.5) 52%,
+    rgba(var(--kubo-scrim-rgb), 0) 100%
+  );
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 34%, rgba(0, 0, 0, 0.45) 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 34%, rgba(0, 0, 0, 0.45) 68%, transparent 100%);
+}
+
+.kubo-progressive-blur-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(var(--kubo-scrim-rgb), 0.92) 0%,
+    rgba(var(--kubo-scrim-rgb), 0.52) 54%,
+    rgba(var(--kubo-scrim-rgb), 0) 100%
+  );
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 34%, rgba(0, 0, 0, 0.45) 68%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 34%, rgba(0, 0, 0, 0.45) 68%, transparent 100%);
+}
+
+/* Directional horizontal slide transitions for Settings tabs */
+.kubo-tab-next-enter-active,
+.kubo-tab-next-leave-active,
+.kubo-tab-prev-enter-active,
+.kubo-tab-prev-leave-active {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+.kubo-tab-next-enter-from {
+  opacity: 0;
+  transform: translateX(18px);
+}
+.kubo-tab-next-leave-to {
+  opacity: 0;
+  transform: translateX(-18px);
+}
+
+.kubo-tab-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-18px);
+}
+.kubo-tab-prev-leave-to {
+  opacity: 0;
+  transform: translateX(18px);
+}
+
+/* Globally hide all scrollbars across every platform while keeping scrollability */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 *::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-*::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 8px;
-  background: var(--line-strong);
-  background-clip: padding-box;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

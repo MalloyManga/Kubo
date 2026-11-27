@@ -14,17 +14,9 @@ import {
   Sparkles
 } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
-import type { ActivityGroup } from '../../core/activity'
-import { t } from '../../core/i18n'
-import {
-  clampSidebarWidth,
-  MAX_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
-  type DesktopChatMode
-} from '../../core/kubo-canvas'
+import type { DesktopChatMode } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import KuboOrb from './KuboOrb.vue'
-import ActivityGroupView from './ActivityGroup.vue'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -34,17 +26,9 @@ const props = withDefaults(defineProps<{
   sending: boolean
   error: string
   orbMood: KuboOrbState
-  activities?: Record<string, ActivityGroup>
-  liveActivity?: ActivityGroup | null
-  failedActivity?: ActivityGroup | null
-  sidebarWidth?: number
   agentName?: string
 }>(), {
-  agentName: 'Kubor',
-  sidebarWidth: 390,
-  activities: () => ({}),
-  liveActivity: null,
-  failedActivity: null
+  agentName: 'Kubor'
 })
 
 const emit = defineEmits<{
@@ -52,8 +36,6 @@ const emit = defineEmits<{
   'update:mode': [mode: DesktopChatMode]
   send: [message: string]
   'mark-notification-read': [id: string]
-  'retry-activity': [groupId: string]
-  'update:sidebarWidth': [width: number]
 }>()
 
 const draft = ref('')
@@ -61,14 +43,12 @@ const showModeMenu = ref(false)
 const listRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
-const resizeState = ref<{ startX: number; startWidth: number } | null>(null)
-const sidebarStyle = computed(() => props.mode === 'sidebar' ? { width: `${props.sidebarWidth}px` } : undefined)
 
 const quickActions = [
-  { label: t('chat.quickOrganize'), icon: ListChecks },
-  { label: t('chat.quickPlan'), icon: Sparkles },
-  { label: t('chat.quickGoal'), icon: Plus },
-  { label: t('chat.quickSummarize'), icon: FileText }
+  { label: '整理画布上的对象', icon: ListChecks },
+  { label: '根据课表规划今日学习', icon: Sparkles },
+  { label: '添加目标：完成本周核心复盘', icon: Plus },
+  { label: '总结画布里的学习材料', icon: FileText }
 ] as const
 
 const unreadNotifications = computed(() => (
@@ -109,38 +89,6 @@ function setMode(next: DesktopChatMode) {
   showModeMenu.value = false
 }
 
-function startSidebarResize(event: PointerEvent) {
-  if (props.mode !== 'sidebar') return
-  event.preventDefault()
-  resizeState.value = { startX: event.clientX, startWidth: props.sidebarWidth }
-  window.addEventListener('pointermove', handleSidebarResize)
-  window.addEventListener('pointerup', stopSidebarResize)
-}
-
-function handleSidebarResize(event: PointerEvent) {
-  if (!resizeState.value) return
-  const nextWidth = clampSidebarWidth(resizeState.value.startWidth - (event.clientX - resizeState.value.startX))
-  emit('update:sidebarWidth', nextWidth)
-}
-
-function stopSidebarResize() {
-  resizeState.value = null
-  window.removeEventListener('pointermove', handleSidebarResize)
-  window.removeEventListener('pointerup', stopSidebarResize)
-}
-
-function handleSidebarResizeKeydown(event: KeyboardEvent) {
-  const step = event.shiftKey ? 48 : 16
-  let nextWidth = props.sidebarWidth
-  if (event.key === 'ArrowLeft') nextWidth += step
-  else if (event.key === 'ArrowRight') nextWidth -= step
-  else if (event.key === 'Home') nextWidth = MIN_SIDEBAR_WIDTH
-  else if (event.key === 'End') nextWidth = MAX_SIDEBAR_WIDTH
-  else return
-  event.preventDefault()
-  emit('update:sidebarWidth', clampSidebarWidth(nextWidth))
-}
-
 function handleDocumentClick(event: MouseEvent) {
   if (!showModeMenu.value) return
   const target = event.target as Node | null
@@ -168,7 +116,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('keydown', handleEscape)
-  stopSidebarResize()
 })
 
 function formatTime(iso: string): string {
@@ -191,33 +138,18 @@ function formatTime(iso: string): string {
     <aside
       v-if="open"
       role="region"
-      :aria-label="t('chat.title')"
+      aria-label="Kubor 学习对话"
       data-testid="kubo-desktop-chat"
       :data-chat-mode="mode"
-      :style="sidebarStyle"
-      class="flex flex-col overflow-hidden text-zinc-900 transition-all duration-200 dark:text-zinc-100"
+      class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-all duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
       :class="[
         mode === 'sidebar'
-          ? 'kubo-glass kubo-glass-surface relative z-30 h-dvh shrink-0'
+          ? 'relative z-30 h-dvh w-[390px] shrink-0 shadow-[-10px_0_30px_rgba(24,24,27,0.06)] dark:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
           : mode === 'floating'
-            ? 'kubo-glass kubo-glass-surface fixed right-6 bottom-6 z-40 h-[560px] max-h-[82dvh] w-[400px] rounded-2xl'
+            ? 'fixed right-6 bottom-6 z-40 h-[560px] max-h-[82dvh] w-[400px] rounded-2xl shadow-[0_24px_64px_rgba(24,24,27,0.16)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]'
             : 'fixed inset-0 z-40 h-dvh w-full bg-[#f9f9f7] dark:bg-[#111214]'
       ]"
     >
-      <button
-        v-if="mode === 'sidebar'"
-        type="button"
-        role="separator"
-        data-testid="desktop-chat-resize-handle"
-        aria-label="Resize chat sidebar"
-        aria-orientation="vertical"
-        aria-valuemin="320"
-        aria-valuemax="560"
-        :aria-valuenow="sidebarWidth"
-        class="absolute inset-y-0 left-0 z-50 w-2 cursor-col-resize bg-transparent transition-colors hover:bg-[#02A3FE]/25 focus-visible:bg-[#02A3FE]/35 focus-visible:outline-none"
-        @pointerdown.stop.prevent="startSidebarResize"
-        @keydown="handleSidebarResizeKeydown"
-      ></button>
       <!-- Clean Borderless Header -->
       <header class="flex h-12 shrink-0 items-center justify-between px-4">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -225,7 +157,7 @@ function formatTime(iso: string): string {
           <div class="flex items-baseline gap-2 min-w-0">
             <h2 class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ agentName }}</h2>
             <span class="hidden sm:inline text-xs text-zinc-400">
-              {{ cardCount > 0 ? t('chat.linkedCards', { count: cardCount }) : t('chat.canvasEmpty') }}
+              {{ cardCount > 0 ? `已关联 ${cardCount} 张卡片` : '画布空白' }}
             </span>
           </div>
         </div>
@@ -236,8 +168,8 @@ function formatTime(iso: string): string {
             <button
               type="button"
               data-testid="desktop-chat-mode-menu"
-              :title="t('chat.changeMode')"
-              :aria-label="t('chat.changeMode')"
+              title="切换窗口模式"
+              aria-label="切换对话显示模式"
               :aria-expanded="showModeMenu"
               class="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               @click="showModeMenu = !showModeMenu"
@@ -255,7 +187,7 @@ function formatTime(iso: string): string {
             >
               <div
                 v-if="showModeMenu"
-                class="kubo-glass kubo-glass-surface absolute top-full right-0 z-50 mt-1.5 w-48 rounded-2xl p-1.5"
+                class="kubo-glass absolute top-full right-0 z-50 mt-1.5 w-48 rounded-2xl p-1.5"
               >
                 <button
                   type="button"
@@ -264,7 +196,7 @@ function formatTime(iso: string): string {
                   :class="mode === 'sidebar' ? 'text-zinc-950 bg-white/75 dark:text-white dark:bg-white/12' : 'text-zinc-700 dark:text-zinc-300'"
                   @click="setMode('sidebar')"
                 >
-                  <span class="inline-flex items-center gap-2"><PanelRight class="h-3.5 w-3.5" /> {{ t('chat.sidebarLabel') }}</span>
+                  <span class="inline-flex items-center gap-2"><PanelRight class="h-3.5 w-3.5" /> Sidebar · 侧边栏</span>
                   <Check v-if="mode === 'sidebar'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 </button>
                 <button
@@ -274,7 +206,7 @@ function formatTime(iso: string): string {
                   :class="mode === 'floating' ? 'text-zinc-950 bg-white/75 dark:text-white dark:bg-white/12' : 'text-zinc-700 dark:text-zinc-300'"
                   @click="setMode('floating')"
                 >
-                  <span class="inline-flex items-center gap-2"><PictureInPicture2 class="h-3.5 w-3.5" /> {{ t('chat.floatingLabel') }}</span>
+                  <span class="inline-flex items-center gap-2"><PictureInPicture2 class="h-3.5 w-3.5" /> Floating · 悬浮窗</span>
                   <Check v-if="mode === 'floating'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 </button>
                 <button
@@ -284,7 +216,7 @@ function formatTime(iso: string): string {
                   :class="mode === 'fullscreen' ? 'text-zinc-950 bg-white/75 dark:text-white dark:bg-white/12' : 'text-zinc-700 dark:text-zinc-300'"
                   @click="setMode('fullscreen')"
                 >
-                  <span class="inline-flex items-center gap-2"><Maximize2 class="h-3.5 w-3.5" /> {{ t('chat.fullscreenLabelShort') }}</span>
+                  <span class="inline-flex items-center gap-2"><Maximize2 class="h-3.5 w-3.5" /> Full screen · 全屏</span>
                   <Check v-if="mode === 'fullscreen'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 </button>
               </div>
@@ -294,8 +226,8 @@ function formatTime(iso: string): string {
           <button
             type="button"
             data-testid="desktop-chat-minimize"
-            :title="t('chat.minimizeTitle')"
-            :aria-label="t('chat.minimize')"
+            title="收起为右下角 Kubor 球"
+            aria-label="收起对话"
             class="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
             @click="emit('close')"
           >
@@ -342,7 +274,7 @@ function formatTime(iso: string): string {
             How can I help you today?
           </h3>
           <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            {{ t('chat.contextBody') }}
+            Kubor 能直接读取画布上的课表、目标与材料，帮你整理节奏。
           </p>
 
           <div
@@ -365,7 +297,7 @@ function formatTime(iso: string): string {
         <!-- Message Stream -->
         <div v-else class="space-y-3 py-2">
           <article
-            v-for="(msg, index) in state.messages"
+            v-for="msg in state.messages"
             :key="msg.id"
             class="flex flex-col"
             :class="msg.role === 'user' ? 'items-end' : 'items-start'"
@@ -381,20 +313,13 @@ function formatTime(iso: string): string {
             <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
               {{ formatTime(msg.createdAt) }}
             </time>
-            <ActivityGroupView
-              v-if="msg.role === 'agent' && activities[msg.id]"
-              :group="activities[msg.id]"
-              class="self-start"
-              @retry="emit('retry-activity', $event)"
-            />
-            <ActivityGroupView
-              v-else-if="msg.role === 'user' && index === state.messages.length - 1 && (liveActivity || failedActivity)"
-              :group="liveActivity ?? failedActivity!"
-              class="self-start"
-              @retry="emit('retry-activity', $event)"
-            />
           </article>
 
+          <div v-if="sending" class="flex items-start">
+            <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
+              {{ agentName }} 正在思考…
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -416,13 +341,13 @@ function formatTime(iso: string): string {
           @keydown="handleInputKeydown"
         ></textarea>
         <div class="mt-1.5 flex items-center justify-between px-1">
-          <span class="text-[11px] font-medium text-zinc-400">{{ t('chat.contextSynced') }}</span>
+          <span class="text-[11px] font-medium text-zinc-400">画布上下文已自动同步</span>
           <div class="flex items-center gap-2">
             <span class="text-xs font-medium text-zinc-400">Auto</span>
             <button
               type="submit"
               data-testid="desktop-chat-send"
-              :aria-label="t('chat.send')"
+              aria-label="发送给 Kubor"
               :disabled="sending || !draft.trim()"
               class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 disabled:text-white dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
             >

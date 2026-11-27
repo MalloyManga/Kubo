@@ -1,0 +1,243 @@
+import { describe, expect, it } from 'vitest'
+import {
+  applyCardSizePreset,
+  arrangeCardsIntoCleanCanvas,
+  buildCanvasContextSummary,
+  CARD_SIZE_PRESETS,
+  clampCardDimensions,
+  clampZoom,
+  createCanvasCard,
+  createDefaultCanvasSettings,
+  filterCanvasCards,
+  findNearestCardSizePreset,
+  getMatchingCardIds,
+  getScheduleWidgetView,
+  interpretLocalCanvasCommand,
+  reorderCards,
+  resolveCardSizePresetId,
+  resolveCurrentAndNextCourse,
+  resolveEffectiveLayout,
+  resolveIsDarkTheme,
+  snapCardPosition
+} from './kubo-canvas'
+import {
+  getBundledOrbLottieData,
+  getSegmentForState,
+  getSettledFrameForState,
+  KUBO_EXPRESSION_BLOCK_LENGTH,
+  mapOrbStateToMood,
+  prepareOrbLottieData
+} from './kubo-lottie'
+import {
+  createDefaultIdentity,
+  DEFAULT_AGENT_EMOJI,
+  DEFAULT_AGENT_NAME,
+  DEFAULT_IDENTITY_MD,
+  deriveUsernameFromEmail,
+  formatIdentityDate,
+  generateDefaultUsername,
+  getAvatarInitials,
+  KUBO_APP_VERSION,
+  loadKuboIdentity,
+  nextSequentialUsername,
+  saveKuboIdentity
+} from './kubo-username'
+
+describe('kubo-username', () => {
+  it('generates Kuber123 by default and increments sequentially in storage', () => {
+    const map = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => { map.set(key, value) }
+    }
+
+    expect(generateDefaultUsername()).toBe('Kuber123')
+    expect(nextSequentialUsername(storage)).toBe('Kuber123')
+    expect(nextSequentialUsername(storage)).toBe('Kuber124')
+    expect(getAvatarInitials('Kuber124')).toBe('K4')
+    expect(deriveUsernameFromEmail('malloy@example.com')).toMatch(/^Kuber\d{3}$/)
+
+    const identity = createDefaultIdentity()
+    expect(identity.userId).toMatch(/^usr_/)
+    expect(identity.spaceId).toMatch(/^spc_/)
+    expect(identity.agentName).toBe(DEFAULT_AGENT_NAME)
+    expect(identity.agentEmoji).toBe(DEFAULT_AGENT_EMOJI)
+    expect(identity.identityMd).toBe(DEFAULT_IDENTITY_MD)
+    expect(formatIdentityDate('2026-10-23T08:00:00.000Z')).toBe('10.23.26')
+    saveKuboIdentity({ ...identity, agentName: 'KuboBuddy', agentEmoji: '✨' }, storage)
+    expect(loadKuboIdentity(storage).agentName).toBe('KuboBuddy')
+    expect(loadKuboIdentity(storage).agentEmoji).toBe('✨')
+    expect(KUBO_APP_VERSION).toBe('0.2.0')
+  })
+})
+
+describe('kubo-lottie', () => {
+  it('filters out background solid and bottom English text labels without mutating input', () => {
+    const raw = {
+      layers: [
+        { nm: 'Pre-comp 1', refId: '1', ind: 1 },
+        { nm: 'Shape Layer 1', ind: 2 },
+        { nm: 'Pre-comp 2', refId: '2', ind: 3 },
+        { nm: 'White Solid 2', ind: 4 }
+      ],
+      assets: [
+        { id: '1', nm: 'Pre-comp 1' },
+        { id: '2', nm: 'Pre-comp 2' }
+      ]
+    }
+
+    const cleaned = prepareOrbLottieData(raw)
+    expect(raw.layers).toHaveLength(4)
+    expect(cleaned.layers?.map((l) => l.nm)).toEqual(['Shape Layer 1', 'Pre-comp 2'])
+    expect(cleaned.assets?.map((a) => a.id)).toEqual(['2'])
+    expect(mapOrbStateToMood('thinking')).toBe('confused')
+    expect(getSegmentForState('alert')).toEqual([384, 479])
+    expect(getSettledFrameForState('idle')).toBe(0)
+  })
+
+  it('directly bundles Expressions.json and aligns all 8 Pre-comp 2 blocks for seamless looping', () => {
+    const bundled = getBundledOrbLottieData()
+    expect(bundled.layers?.map((l) => l.nm)).toEqual(['Shape Layer 1', 'Pre-comp 2'])
+
+    const precomp2 = bundled.assets?.find((a) => a.nm === 'Pre-comp 2' || a.id === '2')
+    expect(precomp2).toBeDefined()
+
+    const bounceLayer = precomp2?.layers?.find((l) => l.nm === 'Face Bounce')
+    const bouncePos = bounceLayer?.ks?.p?.k as Array<{ t: number; s?: number[] }>
+    expect(Array.isArray(bouncePos)).toBe(true)
+    expect(bouncePos[0]?.s).toEqual([0, 0, 0])
+
+    for (const eyeName of ['Eye R', 'Eye L']) {
+      const eyeLayer = precomp2?.layers?.find((l) => l.nm === eyeName)
+      expect(eyeLayer).toBeDefined()
+      const maskKfs = eyeLayer?.masksProperties?.[0]?.pt?.k as Array<{ t: number; s?: unknown }>
+      expect(Array.isArray(maskKfs)).toBe(true)
+      for (let b = 0; b < 8; b++) {
+        const start = b * KUBO_EXPRESSION_BLOCK_LENGTH
+        const end = start + 95
+        const startKf = maskKfs.find((kf) => kf.t === start)
+        const endKf = maskKfs.find((kf) => kf.t === end)
+        expect(startKf).toBeDefined()
+        expect(endKf).toBeDefined()
+        expect(startKf?.s).toEqual(endKf?.s)
+      }
+    }
+  })
+})
+
+describe('kubo-canvas', () => {
+  it('resolves layout mode cleanly by viewport width, exposes defaults, and resolves theme mode', () => {
+    const defaults = createDefaultCanvasSettings()
+    expect(defaults.desktopChatMode).toBe('floating')
+    expect(defaults.swapMobileActions).toBe(false)
+    expect(defaults.themeMode).toBe('light')
+    expect(resolveIsDarkTheme('light', true)).toBe(false)
+    expect(resolveIsDarkTheme('dark', false)).toBe(true)
+    expect(resolveIsDarkTheme('system', true)).toBe(true)
+    expect(resolveIsDarkTheme('system', false)).toBe(false)
+    expect(resolveEffectiveLayout('auto', 1440)).toBe('freeform')
+    expect(resolveEffectiveLayout('auto', 768)).toBe('grid')
+    expect(resolveEffectiveLayout('auto', 390)).toBe('grid')
+    expect(resolveEffectiveLayout('grid', 1440)).toBe('grid')
+    expect(resolveEffectiveLayout('freeform', 390)).toBe('freeform')
+  })
+
+  it('snaps coordinates, clamps zoom and card resize bounds, and applies fixed presets', () => {
+    expect(snapCardPosition(103, 138, true)).toEqual({ x: 96, y: 144 })
+    expect(snapCardPosition(103, 138, false)).toEqual({ x: 103, y: 138 })
+    expect(clampZoom(2.5)).toBe(1.6)
+    expect(clampZoom(0.2)).toBe(0.6)
+    expect(clampCardDimensions(120, 90)).toEqual({ width: 240, height: 156 })
+    expect(clampCardDimensions(900, 800)).toEqual({ width: 640, height: 620 })
+
+    expect(CARD_SIZE_PRESETS).toHaveLength(6)
+    expect(CARD_SIZE_PRESETS.find((p) => p.id === 'sm')).toMatchObject({ mobileCols: 2, mobileRows: 2 })
+    expect(CARD_SIZE_PRESETS.find((p) => p.id === 'strip')).toMatchObject({ mobileCols: 4, mobileRows: 1 })
+    expect(CARD_SIZE_PRESETS.find((p) => p.id === 'lg')).toMatchObject({ mobileCols: 4, mobileRows: 4 })
+    expect(findNearestCardSizePreset(440, 270).id).toBe('md')
+    expect(findNearestCardSizePreset(250, 165).id).toBe('xs')
+    const goal = createCanvasCard('goal', { mobileColStart: 2 })
+    const resized = applyCardSizePreset(goal, 'lg')
+    expect(resized.width).toBe(432)
+    expect(resized.height).toBe(408)
+    expect(resized.colSpan).toBe(2)
+    expect(resized.mobileColStart).toBeUndefined()
+    expect(resolveCardSizePresetId(resized)).toBe('lg')
+  })
+
+  it('slices schedule entries adaptively per widget preset size', () => {
+    const wed = new Date(2026, 10, 25, 10, 15, 0)
+    const card = createCanvasCard('schedule', {
+      scheduleEntries: [
+        { id: 'c1', dayOfWeek: 3, startTime: '10:00', endTime: '11:30', title: '人机交互设计', location: 'B201' },
+        { id: 'c2', dayOfWeek: 3, startTime: '14:00', endTime: '15:30', title: '认知心理学', location: 'A102' },
+        { id: 'c3', dayOfWeek: 4, startTime: '09:00', endTime: '10:30', title: '学术英语', location: 'C301' },
+        { id: 'c4', dayOfWeek: 5, startTime: '13:30', endTime: '15:00', title: '视觉传达', location: 'D105' },
+        { id: 'c5', dayOfWeek: 1, startTime: '08:30', endTime: '10:00', title: '日语精读', location: 'E201' }
+      ]
+    }, wed)
+
+    const entries = card.scheduleEntries ?? []
+    const xs = getScheduleWidgetView(entries, 'xs', wed)
+    expect(xs.visibleEntries).toHaveLength(1)
+    expect(xs.visibleEntries[0]?.title).toBe('人机交互设计')
+    expect(xs.overflowCount).toBe(4)
+
+    const strip = getScheduleWidgetView(entries, 'strip', wed)
+    expect(strip.visibleEntries).toHaveLength(2)
+    expect(strip.visibleEntries.map((e) => e.title)).toEqual(['人机交互设计', '认知心理学'])
+
+    const tall = getScheduleWidgetView(entries, 'tall', wed)
+    expect(tall.visibleEntries).toHaveLength(5)
+    expect(tall.overflowCount).toBe(0)
+  })
+
+  it('filters canvas cards, matches IDs non-destructively, and reorders cards cleanly', () => {
+    const schedule = createCanvasCard('schedule')
+    const goal = createCanvasCard('goal', { title: '准备 JLPT N2 阅读' })
+    const note = createCanvasCard('material', { title: '课堂速记', material: { kind: 'note', summary: '认知负荷理论' } })
+
+    expect(filterCanvasCards([schedule, goal, note], '')).toHaveLength(3)
+    expect(filterCanvasCards([schedule, goal, note], 'jlpt')).toEqual([goal])
+    expect(filterCanvasCards([schedule, goal, note], '认知负荷')).toEqual([note])
+    expect(filterCanvasCards([schedule, goal, note], '人机交互')).toEqual([schedule])
+    expect(getMatchingCardIds([schedule, goal, note], '')).toEqual([])
+    expect(getMatchingCardIds([schedule, goal, note], '课堂')).toEqual([goal.id, note.id])
+
+    const reordered = reorderCards([schedule, goal, note], schedule.id, note.id)
+    expect(reordered.map((c) => c.id)).toEqual([goal.id, note.id, schedule.id])
+  })
+
+  it('resolves active and upcoming class from schedule entries', () => {
+    const wednesday = new Date(2026, 10, 25, 10, 15, 0)
+    const schedule = createCanvasCard('schedule', {
+      scheduleEntries: [
+        { id: 'c1', dayOfWeek: 3, startTime: '10:00', endTime: '11:30', title: '人机交互设计', location: 'B201' },
+        { id: 'c2', dayOfWeek: 3, startTime: '14:00', endTime: '15:30', title: '认知心理学', location: 'A102' }
+      ]
+    }, wednesday)
+
+    const resolution = resolveCurrentAndNextCourse([schedule], wednesday)
+    expect(resolution.status).toBe('in-class')
+    expect(resolution.current?.title).toBe('人机交互设计')
+    expect(resolution.next?.title).toBe('认知心理学')
+  })
+
+  it('supports natural language goal/arrange/link canvas commands and context summary', () => {
+    const goalRes = interpretLocalCanvasCommand('添加目标：准备 JLPT N2 阅读', [])
+    expect(goalRes.handledLocally).toBe(true)
+    expect(goalRes.cards).toHaveLength(1)
+    expect(goalRes.cards[0].type).toBe('goal')
+
+    const linkRes = interpretLocalCanvasCommand('https://developer.mozilla.org/zh-CN/', goalRes.cards)
+    expect(linkRes.handledLocally).toBe(true)
+    expect(linkRes.suggestFollowUrl).toBe('https://developer.mozilla.org/zh-CN/')
+
+    const arranged = arrangeCardsIntoCleanCanvas(linkRes.cards)
+    expect(arranged[0].x).toBe(96)
+    expect(arranged[1].x).toBe(432)
+
+    const summary = buildCanvasContextSummary(arranged, '# Kubo Soul')
+    expect(summary).toContain('准备 JLPT N2 阅读')
+  })
+})

@@ -7,7 +7,36 @@ import type {
   ScanResponse,
   WebPushSubscriptionInput
 } from './agent-types'
-import type { AppLocale, WorkspaceState } from './kubo-canvas'
+
+export type AppLocale = 'en' | 'zh'
+
+export interface WorkspaceWidget {
+  id: string
+  type: string
+  title: string
+  cols: 2 | 4
+  rows: 1 | 2 | 4
+  wide: { colStart: number; rowStart: number }
+  compact: { colStart: number; rowStart: number }
+  createdAt: string
+  updatedAt: string
+  status: 'draft' | 'processing' | 'ready' | 'error' | 'archived'
+  creator: 'user' | 'agent'
+  pinned: boolean
+  content: Record<string, unknown>
+}
+
+export interface WorkspaceState {
+  widgets: WorkspaceWidget[]
+  settings: {
+    themeMode: 'light' | 'dark' | 'system'
+    desktopChatMode: 'sidebar' | 'floating' | 'fullscreen'
+    onboardingDismissed: boolean
+    swapMobileActions: boolean
+    language: AppLocale
+    sidebarWidth: number
+  }
+}
 
 const API_BASE_PATH = '/functions/v1/app'
 const DEFAULT_MAX_REQUEST_BYTES = 64 * 1024
@@ -360,6 +389,7 @@ export function putApiJson<T>(
 export class AgentClient {
   private readonly config: AgentApiConfig
   private readonly authConfig: AgentApiConfig
+  private remoteStateRevision = 0
 
   constructor(config: AgentApiConfig = {}) {
     this.config = config
@@ -384,11 +414,18 @@ export class AgentClient {
     return postApiJson('/scan/now', undefined, scanResponseSchema, this.config)
   }
 
-  async getRemoteState(): Promise<RemoteAgentState> {
-    return getApiJson('/state', remoteStateResponseSchema, this.config)
+  async getRemoteStateWithRevision(): Promise<RemoteAgentState> {
+    const response = await getApiJson('/state', remoteStateResponseSchema, this.config)
+    this.remoteStateRevision = response.revision
+    return response
   }
 
-  async saveRemoteState(state: AgentState, revision: number): Promise<SaveAgentStateResult> {
+  async getRemoteState(): Promise<AgentState | null> {
+    const remote = await this.getRemoteStateWithRevision()
+    return remote.state
+  }
+
+  async saveRemoteStateWithRevision(state: AgentState, revision: number): Promise<SaveAgentStateResult> {
     const parsed = agentStateSchema.safeParse(state)
     if (!parsed.success || !revisionSchema.safeParse(revision).success) throw new AgentApiError('invalid_input')
 
@@ -401,7 +438,15 @@ export class AgentClient {
       saveStateResponseSchema,
       { ...this.config, maxRequestBytes: Math.min(configuredMax, MAX_REMOTE_STATE_BYTES) }
     )
+    this.remoteStateRevision = response.result.revision
     return response.result
+  }
+
+  async saveRemoteState(state: AgentState): Promise<void>
+  async saveRemoteState(state: AgentState, revision: number): Promise<SaveAgentStateResult>
+  async saveRemoteState(state: AgentState, revision?: number): Promise<void | SaveAgentStateResult> {
+    if (revision !== undefined) return this.saveRemoteStateWithRevision(state, revision)
+    await this.saveRemoteStateWithRevision(state, this.remoteStateRevision)
   }
 
   async getWorkspace(): Promise<RemoteWorkspace> {
