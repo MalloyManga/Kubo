@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ArrowUp, FileText, ImagePlus, Link2, Plus, Square, X } from 'lucide-vue-next'
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
+import { Capacitor } from '@capacitor/core'
+import { ArrowUp, Camera as CameraIcon, FileText, ImagePlus, Link2, Plus, Square, X } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { KuboOrbState } from '../../core/kubo-lottie'
@@ -58,6 +60,7 @@ const showAttachMenu = ref(false)
 const showLinkComposer = ref(false)
 const linkDraft = ref('')
 const pendingAttachments = ref<ChatAttachment[]>([])
+const attachmentError = ref('')
 const activityText = ref('')
 let activityTimer: number | undefined
 const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
@@ -150,6 +153,37 @@ function submitMessage(text?: string) {
   showLinkComposer.value = false
   pendingAttachments.value = []
   if (!text) draft.value = ''
+}
+
+async function takePhoto() {
+  showAttachMenu.value = false
+  attachmentError.value = ''
+  if (!Capacitor.isNativePlatform()) {
+    imageInputRef.value?.click()
+    return
+  }
+  try {
+    const photo = await Camera.getPhoto({
+      source: CameraSource.Camera,
+      resultType: CameraResultType.DataUrl,
+      quality: 85,
+      allowEditing: false,
+      saveToGallery: false
+    })
+    if (!photo.dataUrl) return
+    pendingAttachments.value = [
+      ...pendingAttachments.value,
+      {
+        id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+        kind: 'image',
+        name: `camera-${Date.now()}.jpg`,
+        dataUrl: photo.dataUrl
+      }
+    ]
+  } catch (error) {
+    if (error instanceof Error && /cancel/i.test(error.message)) return
+    attachmentError.value = '无法打开相机，请在系统设置中允许 Kubo 使用相机。'
+  }
 }
 
 function handleImageSelected(files: FileList | null) {
@@ -462,6 +496,9 @@ function formatTime(iso: string): string {
           </Transition>
 
           <div class="relative mx-auto max-w-md">
+            <p v-if="attachmentError" class="mb-2 px-1 text-xs text-red-500" role="alert">
+              {{ attachmentError }}
+            </p>
             <Transition
               enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
               enter-from-class="opacity-0 translate-y-2 scale-95"
@@ -477,12 +514,21 @@ function formatTime(iso: string): string {
               >
                 <button
                   type="button"
+                  data-testid="attach-camera-btn"
+                  class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                  @click="takePhoto"
+                >
+                  <CameraIcon class="h-4 w-4 text-[#02A3FE]" />
+                  <span>拍照</span>
+                </button>
+                <button
+                  type="button"
                   data-testid="attach-image-btn"
                   class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
                   @click="imageInputRef?.click()"
                 >
                   <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
-                  <span>照片图片</span>
+                  <span>相册图片</span>
                 </button>
                 <button
                   type="button"

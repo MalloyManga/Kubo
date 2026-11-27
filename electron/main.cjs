@@ -1,30 +1,15 @@
 const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, Menu, screen, Tray } = require('electron')
 const path = require('node:path')
 
-const DEFAULT_SITE_URL = 'https://studylens-i68p2x8jx2u.qoder.zone'
 const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+L'
+const DIST_INDEX = path.join(__dirname, '../dist/index.html')
+const DEV_APP_URL = 'http://127.0.0.1:5173'
 
 let captureWindow = null
 let agentWindow = null
 let agentContext = null
 let tray = null
 let quitting = false
-
-function resolveSiteUrl(configuredUrl) {
-  const value = configuredUrl?.trim() || DEFAULT_SITE_URL
-
-  try {
-    const parsed = new URL(value)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('Unsupported protocol')
-    }
-    return parsed.toString()
-  } catch {
-    throw new Error('STUDYLENS_SITE_URL must be a valid HTTP(S) URL.')
-  }
-}
-
-const SITE_URL = resolveSiteUrl(process.env.STUDYLENS_SITE_URL)
 
 function createTray() {
   try {
@@ -45,10 +30,22 @@ function createTray() {
 
 function isAllowedNavigation(target) {
   try {
-    return new URL(target).origin === new URL(app.isPackaged ? SITE_URL : 'http://127.0.0.1:5173').origin
+    const url = new URL(target)
+    if (app.isPackaged) {
+      return url.protocol === 'file:' && url.pathname === DIST_INDEX
+    }
+    return url.origin === new URL(DEV_APP_URL).origin
   } catch {
     return false
   }
+}
+
+function loadApp(window, hash = '') {
+  if (app.isPackaged) {
+    void window.loadFile(DIST_INDEX, { hash })
+    return
+  }
+  void window.loadURL(`${DEV_APP_URL}${hash}`)
 }
 
 function isTrustedCaptureSender(event) {
@@ -95,11 +92,7 @@ function createCaptureWindow() {
     console.warn('Kubo 已阻止外部页面导航。')
   })
 
-  if (!app.isPackaged) {
-    void captureWindow.loadURL('http://127.0.0.1:5173')
-  } else {
-    void captureWindow.loadURL(SITE_URL)
-  }
+  loadApp(captureWindow)
 
   captureWindow.on('close', (event) => {
     if (quitting) return
@@ -156,8 +149,7 @@ function createAgentWindow() {
     agentWindow?.hide()
   })
 
-  const url = app.isPackaged ? SITE_URL : 'http://127.0.0.1:5173'
-  void agentWindow.loadURL(`${url}#agent`)
+  loadApp(agentWindow, '#agent')
 }
 
 function showAgent() {
