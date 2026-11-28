@@ -8,8 +8,8 @@
 
 - 产品名：**Kubo**；默认吉祥物/Agent：**Kubor**。
 - 当前分支：`feat/operate-widgets-mode`。
-- 当前 HEAD（功能提交）：`cb3fcc6 docs: rename product surfaces and refresh support page`。
-- 2026-11-28 已按功能完成 7 个本地原子提交，尚未推送：
+- 最近功能 HEAD：`8f19d85 chore: remove competition-specific placeholder copy`；本次交接日志单独提交。
+- 2026-11-28 已按功能完成 16 个本地原子提交，尚未推送：
   1. `894a247 chore: add i18n and haptics dependencies`
   2. `d557484 refactor: modularize app shell and add bilingual UI`
   3. `b416f98 feat: bound freeform canvas and add edge glow`
@@ -17,8 +17,19 @@
   5. `166422d feat: add desktop snake easter egg`
   6. `a9931eb feat: add locked Kubor compass and profile theming`
   7. `cb3fcc6 docs: rename product surfaces and refresh support page`
-- 提交前完整验收：类型检查、24 个测试文件/163 项测试、生产构建和 `git diff --check` 均通过。
+  8. `39a43ba docs: record atomic feature commits and current handoff`
+  9. `a453090 feat: add compact avatar actions menu`
+  10. `dd42445 feat: localize pricing page copy`
+  11. `c2ad7b4 feat: add local first-run login components`
+  12. `c6e13d4 feat: add widget review matrix component`
+  13. `8f9209c feat: add Windows search and workspace context`
+  14. `e1d25b0 feat: expose widget review matrix route`
+  15. `6ac0a40 fix: align snake idle avatar with canvas grid`
+  16. `8f19d85 chore: remove competition-specific placeholder copy`
+- 提交前完整验收：类型检查、26 个测试文件/183 项测试、生产构建和 `git diff --check` 通过。
+- 本轮贪吃蛇定向测试：12/12 通过；按 Malloy 要求，本轮不核验学生 Session 的 Workspace 等功能。
 - Malloy 已明确要求提交但**不要推送**；`main` 仍在 `ea257e6`，上述提交尚未合并。
+- 本次日志提交后，工作区应清空；后续由学生 Session 作为主要执行 Session，本对话转为只读参考。
 
 ## 2. 已完成后台 Session
 
@@ -216,7 +227,7 @@ Agent 与形状/颜色/方向：
 
 ## 12. Git、部署与安全边界
 
-- 当前不提交、不推送、不部署，等待 Malloy 审查。
+- 已按 Malloy 明确要求完成 10 个本地原子提交；当前后续改动仍未提交。所有提交均未推送，`main` 未合并。
 - 默认先创建功能分支，只暂存明确文件，不使用 `git add -A` / `git add .`。
 - 不强制推送，不修改已发布提交，不跳过 hooks。
 - `.qoder/`、`.StudyLens.qoder.site`、`agent-site/.StudyLens Agent.qoder.site`、密钥、`google-services.json`、service-account JSON、用户数据不得误提交或泄露。
@@ -231,3 +242,103 @@ Agent 与形状/颜色/方向：
 4. 按顺序创建后续 Session：Kubo 改名 → 多 Kubor 身份页 → 桌面贪吃蛇 → 搜索边框。
 5. 每个 Session 完成后都由主 Session 核验实际文件和验证证据，不接受“已完成”口头结论。
 6. 在 Malloy 明确批准前，不提交、不推送、不合并、不部署。
+
+## 14. 2026-11-28 晚间讨论、修订与交接
+
+### 14.1 协作方式与文档边界
+
+- Malloy 会直接查看学生 Session 的回答并直接回复；主 Session 不再读取或转述学生 Session 的内容。
+- 讨论、调研、方案不等于实现授权；必须等 Malloy 明确说“开始”再委派或修改。
+- 不能因为状态检查就停止 Session；只有 Malloy 明确要求才停止。
+- 产品文案禁止“演示 / Demo / 比赛 / 重置演示”等面向比赛或原型的措辞。
+- 主 Session 只用大白话解释，不堆术语；必须区分已实现、半成品、待真实验收。
+
+### 14.2 桌面画布讨论过程
+
+- 早期实现是 `panX` 取模循环；Malloy 在 Windows 实测后认为体验不好。
+- 已改为大有限 Freeform 画布：卡片包围盒 + 1600/1200 留白，相机到边界钳制，不循环、不回弹、不跳景。
+- 继续向边界外推时对应边缘出现 `#02A3FE` 光晕，停止推动或向内移动后淡出。
+- 明确不做 Windows minimap，不做 wheel zoom。
+
+### 14.3 多 Kubor 讨论过程与最终范围
+
+- 原始长期愿景：每个 Kubor 有独立外观、System Prompt、Skill、Memory、专业方向和生活节奏，未来可拥有不同 Workspace。
+- 当前阶段收窄为：Kubor 唯一 Active；其他四个锁定、只读预览；点击锁定项进入 Pricing。
+- 只有身份与人格独立：Agent 名、头像、Emoji、IDENTITY.md、SOUL.md、Energy。
+- Memory/关注、Canvas/View、Account/Model、用户资料、语言、主题、卡片保持共享。
+- 底部罗盘 + 手机整页横滑；锁定项无动态 Orb、恢复按钮、头像铅笔或上传入口。
+- 角色配色跟随图片：Kubor 蓝、Kubi 绿、Kubo? 黄、Kube 粉、Kumo 紫。
+- 未解锁文案：Kube「在GitHub走丢了」、Kubi「在稿纸上找灵感」、Kubo?「在云端做白日梦」、Kumo「在资料海里睡着了」。
+- 顶部大头像最终改为单铅笔菜单：动态形象 / 上传图片；桌面锚定浮层，手机底部面板。
+
+### 14.4 卡片信息层级与预览矩阵讨论过程
+
+- Malloy 认为卡片信息冗余与大量留白同时存在，要求“信息克制但不空壳”。
+- 最初预览矩阵是 5 类 × 6 尺寸，包含 Agent 更新和 3 个自创装饰方向；Malloy 明确否定。
+- 最终预览矩阵改为 4 类 × 6 尺寸，共 24 张：课表、当前课程、待办、材料。
+- 课表按真实时间每分钟更新：今天有未结束课程且未到 19:00 显示今天；否则显示明天。
+- 学习目标改为 Todo，每条任务有独立截止时间。
+- 材料改为真实课程讲义案例；删除“已读取”胶囊，已读取时仅图标变蓝。
+- 装饰 Widget 在没有明确需求前不自创方向。
+- 正式卡片后续建议采用“每类 Widget 一个 ViewModel + 每个尺寸一份 Layout Recipe”，目前尚未实施。
+
+### 14.5 首次加载登录讨论与实现边界
+
+- 最初讨论预设用户名/密码登录；Malloy 强调产品 UI 不能出现 Demo/比赛措辞。
+- 当前方案是本地预设登录，不做真实后端密码认证。
+- 预设账号当前为 `Malloy / kubo2026`，表单预填。
+- 左侧伙伴插图，右侧 Kubo 风格表单；手机端上下堆叠。
+- 必须勾选用户协议与隐私政策，协议使用本地弹层。
+- 登录后只保存 `kubo.local-session.v1`：`signedIn`、`agreementVersion`、`agreedAt`；不保存密码。
+- 协议版本当前为 `2026-11-28`，版本变化需重新同意。
+- 已提供 `clearKuboLocalSession()`，供以后“退出登录”使用。
+- 最后打包时的用户名分流：Qoder Site 用 `Maloy`，Electron/APK 用 `Xiaoming`；本轮不实施。
+
+### 14.6 Windows 搜索胶囊
+
+- 早期只有手机/平板底部搜索入口，Windows 桌面没有可见搜索胶囊。
+- 已实现 `KuboWindowsSearch.vue`：位于左上角个人胶囊下方，默认折叠圆形，展开固定 240px。
+- 支持输入、清除、上一条/下一条命中；复用现有 `canvasSearchQuery`、`matchedCardIds`、`stepSearchMatch`。
+- Settings 可关闭 Windows 搜索；平板保持原逻辑。
+- 开发机是 macOS，产品代码按 Windows 门控；新增仅开发环境有效的 `?windowsPreview=1` 供 Mac 测试，正式打包忽略该参数。
+
+### 14.7 贪吃蛇最终契约与修订过程
+
+- 只允许 Windows 桌面；开发预览可用 `?windowsPreview=1`。
+- 背景点阵是 24px；贪吃蛇网格同步为 24px，头像中心严格落在背景点阵中心。
+- 空闲触发时间当前为 `IDLE_AVATAR_MS = 1_000`，这是 Malloy 为实测调整的值，正式发布时间待定。
+- 头像随机选择当前可见画布内的空闲背景点，空画布也会出现。
+- 空闲头像使用发光 Kubor 静态头像，20px；蛇身 16px；食物 12px。
+- 头像缩放出现、缩放消失，不突然闪现。
+- **鼠标移动不隐藏**；点击其他区域、点击卡片、拖动画布、按任意键才隐藏并重新计时。
+- 点击头像开始游戏；方向键/WASD 控制；Escape 或点击游戏外区域退出。
+- 单个食物逐个刷新；吃食物增长一节；撞可见画布边界或卡片变灰消失。
+- 页面隐藏时暂停；减少动态效果偏好关闭待机动画。
+- 已放弃 Angry Expression 作为蛇头，也放弃上下漂浮动画。
+
+### 14.8 拟人化与 Windows Workspace 设计结论
+
+- 拟人化不采用“Skill 或 System Prompt 二选一”。
+- 推荐：System Prompt 管稳定人格与边界；客户端 Presence Context 管时间/活动状态；Memory 管共同经历；Skill runtime 等真实 Agent API 和复杂流程后再做。
+- 生活感只出现在开场、长时间未互动回归、用户主动关心状态；紧急任务、报错、焦虑表达时抑制。
+- Windows Workspace 定位为 Agent 上下文范围，不是安全沙箱。
+- 推荐跨平台最小数据模型、Windows-only 交互；区域内自动进入上下文，区域外默认不进入，用户显式提问时单轮附加只读快照。
+- 卡片按中心点归属；首次开启边界包住全部现有卡片；隐藏边界不等于停用范围。
+- 不做 `ownerKuborId`、多工作区、多 Agent、区域级独立 Memory。
+- 学生 Session 已完成相关功能；按 Malloy 要求，主 Session 本轮不核验其功能。
+
+### 14.9 提交与验证状态
+
+- Windows 搜索、本地登录、24 卡预览矩阵、Windows Workspace、贪吃蛇交互修正、双语文案均已按功能提交。
+- 提交前完整验收：类型检查、26 个测试文件/183 项测试、生产构建、`git diff --check` 通过。
+- 本轮贪吃蛇定向测试：12/12 通过。
+- Windows Electron 真机、Android 真机、真实后端/API、邮件、推送、云同步仍未验收。
+- 当前不推送、不部署、不改 Secrets、不执行线上迁移。
+
+### 14.10 下一步
+
+1. 本对话逐渐转为只读参考，学生 Session 成为主要执行 Session。
+2. Malloy 在学生 Session 中直接查看回答、直接回复，不再由主 Session 转述。
+3. Windows 实测搜索胶囊、贪吃蛇、有限画布和 Workspace。
+4. 最后打包时再处理 Qoder Site `Maloy` 与 Electron/APK `Xiaoming` 的用户名分流。
+5. 真实 Agent API、Skill runtime、独立 Memory、Workspace 归属管理留到后续明确授权阶段。
