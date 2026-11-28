@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Check, ImagePlus, Plus, Trash2, X } from 'lucide-vue-next'
 import {
-  applyCardSizePreset,
-  CARD_SIZE_PRESETS,
   createCardId,
-  resolveCardSizePresetId,
   type CanvasCard,
-  type CardSizePresetId,
-  type GoalChecklistItem,
+  type TodoItem,
   type ScheduleEntry
 } from '../../core/kubo-canvas'
 
@@ -21,32 +18,28 @@ const emit = defineEmits<{
   save: [card: CanvasCard]
 }>()
 
-const sizePresetDraft = ref<CardSizePresetId>('sm')
+const { t } = useI18n()
+
 const titleDraft = ref('')
 const scheduleDraft = ref<ScheduleEntry[]>([])
-const goalTargetDraft = ref('')
-const goalItemsDraft = ref<GoalChecklistItem[]>([])
-const materialKindDraft = ref<'link' | 'image' | 'note'>('note')
-const materialUrlDraft = ref('')
-const materialImageDraft = ref<string | undefined>(undefined)
-const materialSummaryDraft = ref('')
-const agentBodyDraft = ref('')
-const sourceUrlDraft = ref('')
+const todoNoteDraft = ref('')
+const todoItemsDraft = ref<TodoItem[]>([])
+const noteTextDraft = ref('')
+const linkUrlDraft = ref('')
+const imageDataDraft = ref<string | undefined>(undefined)
+const summaryDraft = ref('')
 const imageInputRef = ref<HTMLInputElement | null>(null)
 
 function syncFromCard(card: CanvasCard | null) {
   if (!card) return
-  sizePresetDraft.value = resolveCardSizePresetId(card)
   titleDraft.value = card.title
   scheduleDraft.value = (card.scheduleEntries ?? []).map((e) => ({ ...e }))
-  goalTargetDraft.value = card.goalTarget ?? ''
-  goalItemsDraft.value = (card.goalItems ?? []).map((i) => ({ ...i }))
-  materialKindDraft.value = card.material?.kind ?? 'note'
-  materialUrlDraft.value = card.material?.url ?? ''
-  materialImageDraft.value = card.material?.imageDataUrl
-  materialSummaryDraft.value = card.material?.summary ?? ''
-  agentBodyDraft.value = card.agentBody ?? ''
-  sourceUrlDraft.value = card.sourceUrl ?? ''
+  todoNoteDraft.value = card.todoNote ?? ''
+  todoItemsDraft.value = (card.todoItems ?? []).map((i) => ({ ...i }))
+  noteTextDraft.value = card.noteText ?? ''
+  linkUrlDraft.value = card.linkUrl ?? ''
+  imageDataDraft.value = card.imageDataUrl
+  summaryDraft.value = card.summary ?? ''
 }
 
 watch(() => props.card, (next) => {
@@ -69,15 +62,15 @@ function removeScheduleRow(id: string) {
 }
 
 function addGoalRow() {
-  goalItemsDraft.value.push({
+  todoItemsDraft.value.push({
     id: createCardId('item'),
-    text: '新的学习步骤',
+    text: '新的待办',
     done: false
   })
 }
 
 function removeGoalRow(id: string) {
-  goalItemsDraft.value = goalItemsDraft.value.filter((i) => i.id !== id)
+  todoItemsDraft.value = todoItemsDraft.value.filter((i) => i.id !== id)
 }
 
 function handleImagePick(files: FileList | null) {
@@ -87,20 +80,28 @@ function handleImagePick(files: FileList | null) {
   const reader = new FileReader()
   reader.onload = () => {
     const res = typeof reader.result === 'string' ? reader.result : undefined
-    if (res) {
-      materialImageDraft.value = res
-      materialKindDraft.value = 'image'
-    }
+    if (res) imageDataDraft.value = res
   }
   reader.readAsDataURL(file)
+}
+
+function formatDueAtInput(value?: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return ''
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+function updateGoalItemDueAt(item: TodoItem, value: string) {
+  item.dueAt = value ? new Date(value).toISOString() : undefined
 }
 
 function handleSave() {
   if (!props.card) return
   const now = new Date()
-  const sized = applyCardSizePreset(props.card, sizePresetDraft.value, now)
   const updated: CanvasCard = {
-    ...sized,
+    ...props.card,
     title: titleDraft.value.trim() || props.card.title,
     updatedAt: now.toISOString()
   }
@@ -112,23 +113,20 @@ function handleSave() {
         title: entry.title.trim() || '未命名课程',
         location: entry.location?.trim() || undefined
       }))
-  } else if (props.card.type === 'goal') {
-    updated.goalTarget = goalTargetDraft.value.trim() || undefined
-    updated.goalItems = goalItemsDraft.value
+  } else if (props.card.type === 'todo') {
+    updated.todoNote = todoNoteDraft.value.trim() || undefined
+    updated.todoItems = todoItemsDraft.value
       .filter((item) => item.text.trim().length > 0)
       .map((item) => ({ ...item, text: item.text.trim() }))
-  } else if (props.card.type === 'material') {
-    const cleanUrl = materialUrlDraft.value.trim()
-    updated.material = {
-      ...(props.card.material ?? { kind: materialKindDraft.value }),
-      kind: materialImageDraft.value ? 'image' : cleanUrl ? 'link' : 'note',
-      url: cleanUrl || undefined,
-      imageDataUrl: materialImageDraft.value,
-      summary: materialSummaryDraft.value
-    }
-  } else if (props.card.type === 'agent-update') {
-    updated.agentBody = agentBodyDraft.value
-    updated.sourceUrl = sourceUrlDraft.value.trim() || undefined
+  } else if (props.card.type === 'note') {
+    updated.noteText = noteTextDraft.value
+    updated.summary = summaryDraft.value
+  } else if (props.card.type === 'link') {
+    updated.linkUrl = linkUrlDraft.value.trim()
+    updated.summary = summaryDraft.value
+  } else if (props.card.type === 'image') {
+    updated.imageDataUrl = imageDataDraft.value
+    updated.summary = summaryDraft.value
   }
 
   emit('save', updated)
@@ -174,7 +172,7 @@ onBeforeUnmount(() => {
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-4 dark:border-white/10">
             <div>
               <p class="text-[11px] font-semibold tracking-wider text-[#02A3FE]">CARD DETAILS</p>
-              <h2 class="text-base font-bold text-zinc-950 dark:text-white">编辑卡片内容</h2>
+              <h2 class="text-base font-bold text-zinc-950 dark:text-white">{{ card.title }}</h2>
             </div>
             <button
               type="button"
@@ -188,25 +186,6 @@ onBeforeUnmount(() => {
           </header>
 
           <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-            <div class="space-y-1.5 text-xs">
-              <span class="font-medium text-zinc-500 dark:text-zinc-400">卡片尺寸</span>
-              <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                <button
-                  v-for="preset in CARD_SIZE_PRESETS"
-                  :key="preset.id"
-                  type="button"
-                  :data-testid="`editor-size-${preset.id}`"
-                  class="rounded-xl px-2 py-1.5 text-[11px] font-medium transition"
-                  :class="sizePresetDraft === preset.id
-                    ? 'bg-[#02A3FE] text-white shadow-2xs'
-                    : 'bg-white text-zinc-600 hover:text-zinc-950 dark:bg-[#27282e] dark:text-zinc-300 dark:hover:text-white'"
-                  @click="sizePresetDraft = preset.id"
-                >
-                  {{ preset.label.split(' ')[0] }}
-                </button>
-              </div>
-            </div>
-
             <label class="block space-y-1 text-xs">
               <span class="font-medium text-zinc-500 dark:text-zinc-400">卡片标题</span>
               <input
@@ -290,11 +269,11 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Goal Items Editor -->
-            <div v-else-if="card.type === 'goal'" class="space-y-3">
+            <div v-else-if="card.type === 'todo'" class="space-y-3">
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">目标备注 / 截止说明</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">备注 / 截止说明</span>
                 <input
-                  v-model="goalTargetDraft"
+                  v-model="todoNoteDraft"
                   type="text"
                   placeholder="例如：本周五前完成 3 章精读"
                   class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
@@ -302,78 +281,111 @@ onBeforeUnmount(() => {
               </label>
 
               <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">拆分步骤（{{ goalItemsDraft.length }}）</span>
+                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">待办事项（{{ todoItemsDraft.length }}）</span>
                 <button
                   type="button"
                   class="inline-flex items-center gap-1 rounded-full bg-[#02A3FE]/12 px-3 py-1 text-xs font-semibold text-[#02A3FE]"
                   @click="addGoalRow"
                 >
-                  <Plus class="h-3.5 w-3.5" /> 添加步骤
+                  <Plus class="h-3.5 w-3.5" /> 添加待办
                 </button>
               </div>
 
               <div
-                v-for="item in goalItemsDraft"
+                v-for="item in todoItemsDraft"
                 :key="item.id"
-                class="flex items-center gap-2 rounded-2xl bg-white p-2.5 shadow-2xs dark:bg-[#27282e]"
+                class="space-y-2 rounded-2xl bg-white p-2.5 shadow-2xs dark:bg-[#27282e]"
               >
-                <input
-                  v-model="item.done"
-                  type="checkbox"
-                  class="h-4 w-4 accent-[#02A3FE]"
-                />
-                <input
-                  v-model="item.text"
-                  type="text"
-                  class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 focus:outline-none dark:text-zinc-100"
-                />
-                <button
-                  type="button"
-                  aria-label="删除步骤"
-                  class="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 hover:text-red-500"
-                  @click="removeGoalRow(item.id)"
-                >
-                  <Trash2 class="h-3.5 w-3.5" />
-                </button>
+                <div class="flex items-center gap-2">
+                  <input
+                    v-model="item.done"
+                    type="checkbox"
+                    class="h-4 w-4 accent-[#02A3FE]"
+                  />
+                  <input
+                    v-model="item.text"
+                    type="text"
+                    class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 focus:outline-none dark:text-zinc-100"
+                  />
+                  <button
+                    type="button"
+                    aria-label="删除待办"
+                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:text-red-500"
+                    @click="removeGoalRow(item.id)"
+                  >
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <label class="block space-y-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span>{{ t('card.dueAtOptional') }}</span>
+                  <input
+                    :value="formatDueAtInput(item.dueAt)"
+                    type="datetime-local"
+                    class="w-full rounded-xl bg-[#f5f5f2] px-2.5 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-200"
+                    @input="updateGoalItemDueAt(item, ($event.target as HTMLInputElement).value)"
+                  />
+                </label>
               </div>
             </div>
 
-            <!-- Material Editor -->
-            <div v-else-if="card.type === 'material'" class="space-y-3">
+            <div v-else-if="card.type === 'note'" class="space-y-3">
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">关联链接（可选）</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">笔记正文</span>
+                <textarea
+                  v-model="noteTextDraft"
+                  rows="8"
+                  placeholder="写下重点、想法或课堂速记…"
+                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
+                ></textarea>
+              </label>
+            </div>
+
+            <div v-else-if="card.type === 'link'" class="space-y-3">
+              <label class="block space-y-1 text-xs">
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">链接地址</span>
                 <input
-                  v-model="materialUrlDraft"
+                  v-model="linkUrlDraft"
                   type="url"
                   placeholder="https://..."
                   class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
                 />
               </label>
+              <label class="block space-y-1 text-xs">
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">链接说明（可选）</span>
+                <textarea
+                  v-model="summaryDraft"
+                  rows="5"
+                  placeholder="写下这个链接的重点…"
+                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
+                ></textarea>
+              </label>
+            </div>
 
+            <div v-else-if="card.type === 'image'" class="space-y-3">
               <div class="space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="font-medium text-zinc-500 dark:text-zinc-400">图片附件</span>
+                  <span class="font-medium text-zinc-500 dark:text-zinc-400">图片</span>
                   <div class="flex gap-2">
                     <button
                       type="button"
                       class="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-zinc-700 shadow-2xs dark:bg-[#27282e] dark:text-zinc-200"
                       @click="imageInputRef?.click()"
                     >
-                      <ImagePlus class="h-3.5 w-3.5" /> {{ materialImageDraft ? '更换图片' : '上传图片' }}
+                      <ImagePlus class="h-3.5 w-3.5" /> {{ imageDataDraft ? '更换图片' : '上传图片' }}
                     </button>
                     <button
-                      v-if="materialImageDraft"
+                      v-if="imageDataDraft"
                       type="button"
                       class="rounded-full px-2.5 py-1 text-xs text-red-500 hover:bg-red-500/10"
-                      @click="materialImageDraft = undefined"
+                      @click="imageDataDraft = undefined"
                     >
                       移除
                     </button>
                   </div>
                 </div>
                 <img
-                  v-if="materialImageDraft"
-                  :src="materialImageDraft"
+                  v-if="imageDataDraft"
+                  :src="imageDataDraft"
                   :alt="titleDraft"
                   class="max-h-44 w-full rounded-2xl object-cover"
                 />
@@ -385,36 +397,14 @@ onBeforeUnmount(() => {
                   @change="handleImagePick(($event.target as HTMLInputElement).files)"
                 />
               </div>
-
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">摘要 / 笔记正文</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">图片说明（可选）</span>
                 <textarea
-                  v-model="materialSummaryDraft"
+                  v-model="summaryDraft"
                   rows="5"
-                  placeholder="写下重点、笔记或待办…"
+                  placeholder="写下图片的重点…"
                   class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
                 ></textarea>
-              </label>
-            </div>
-
-            <!-- Agent Update Editor -->
-            <div v-else-if="card.type === 'agent-update'" class="space-y-3">
-              <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">内容正文</span>
-                <textarea
-                  v-model="agentBodyDraft"
-                  rows="5"
-                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
-                ></textarea>
-              </label>
-              <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">来源链接（可选）</span>
-                <input
-                  v-model="sourceUrlDraft"
-                  type="url"
-                  placeholder="https://..."
-                  class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
-                />
               </label>
             </div>
 

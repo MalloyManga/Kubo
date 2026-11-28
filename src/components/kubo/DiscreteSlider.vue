@@ -7,9 +7,15 @@ const props = withDefaults(defineProps<{
   description?: string
   options: readonly string[]
   testId?: string
+  color?: string
+  avatarUrl?: string
+  disabled?: boolean
 }>(), {
   description: '',
-  testId: undefined
+  testId: undefined,
+  color: '#02A3FE',
+  avatarUrl: '',
+  disabled: false
 })
 
 const emit = defineEmits<{
@@ -46,6 +52,7 @@ function ratioFromEvent(event: PointerEvent): number {
 }
 
 function startDrag(event: PointerEvent) {
+  if (props.disabled) return
   event.preventDefault()
   isDragging.value = true
   isSnapping.value = false
@@ -72,6 +79,7 @@ function endDrag() {
 }
 
 function snapTo(step: number) {
+  if (props.disabled) return
   const next = Math.max(0, Math.min(maxStep.value, step))
   emit('update:modelValue', next)
   animateTo(next / maxStep.value)
@@ -86,13 +94,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="py-4" :data-testid="testId">
+  <div class="py-4" :data-testid="testId" :style="{ '--slider-color': props.color }">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ label }}</p>
         <p v-if="description" class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ description }}</p>
       </div>
-      <span class="rounded-full bg-[#02A3FE]/10 px-3 py-1 text-xs font-semibold text-[#02A3FE] dark:bg-[#02A3FE]/15">
+      <span class="rounded-full px-3 py-1 text-xs font-semibold" :style="{ color: props.color, backgroundColor: `${props.color}18` }">
         {{ options[modelValue] }}
       </span>
     </div>
@@ -106,16 +114,18 @@ onBeforeUnmount(() => {
         :aria-valuemax="maxStep"
         :aria-valuenow="modelValue"
         :aria-valuetext="options[modelValue]"
-        tabindex="0"
-        class="relative h-3 w-full cursor-pointer touch-none rounded-full bg-zinc-200/90 select-none dark:bg-white/12"
+        :aria-disabled="disabled"
+        :tabindex="disabled ? -1 : 0"
+        class="relative h-3 w-full select-none rounded-full bg-zinc-200/90 dark:bg-white/12"
+        :class="disabled ? 'cursor-default opacity-55' : 'cursor-pointer touch-none'"
         @pointerdown="startDrag"
         @keydown.left.prevent="snapTo(modelValue - 1)"
         @keydown.right.prevent="snapTo(modelValue + 1)"
       >
         <div
-          class="absolute inset-y-0 left-0 rounded-full bg-[#02A3FE]"
+          class="absolute inset-y-0 left-0 rounded-full"
           :class="isSnapping ? 'transition-[width] duration-[350ms] ease-[cubic-bezier(0.16,1,0.3,1)]' : ''"
-          :style="{ width: `${displayRatio * 100}%` }"
+          :style="{ width: `${displayRatio * 100}%`, backgroundColor: props.color }"
         ></div>
 
         <div class="pointer-events-none absolute inset-0 flex items-center justify-between px-1.5">
@@ -128,14 +138,15 @@ onBeforeUnmount(() => {
         </div>
 
         <div
-          class="pointer-events-none absolute top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[3.5px] border-[#02A3FE] bg-white shadow-[0_4px_14px_rgba(2,163,254,0.35)]"
+          class="pointer-events-none absolute top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-full border-[3.5px] bg-white"
           :class="[
             isDragging ? 'scale-125' : '',
             isSnapping ? 'transition-[left,transform] duration-[350ms] ease-[cubic-bezier(0.34,1.56,0.64,1)]' : ''
           ]"
-          :style="{ left: `${displayRatio * 100}%` }"
+          :style="{ left: `${displayRatio * 100}%`, borderColor: props.color, boxShadow: `0 4px 14px ${props.color}55` }"
         >
-          <span class="h-2 w-2 rounded-full bg-[#02A3FE]"></span>
+          <img v-if="avatarUrl" :src="avatarUrl" alt="" class="h-full w-full object-cover" />
+          <span v-else class="h-2 w-2 rounded-full" :style="{ backgroundColor: props.color }"></span>
         </div>
       </div>
 
@@ -144,8 +155,10 @@ onBeforeUnmount(() => {
           v-for="(option, index) in options"
           :key="option"
           type="button"
-          class="text-xs font-medium transition-colors"
-          :class="index === modelValue ? 'text-[#02A3FE]' : 'text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300'"
+          :disabled="disabled"
+          class="text-xs font-medium transition-colors disabled:cursor-default"
+          :class="index === modelValue ? '' : 'text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300'"
+          :style="index === modelValue ? { color: props.color } : undefined"
           @click="snapTo(index)"
         >
           {{ option }}

@@ -7,6 +7,7 @@ import {
   getSettledFrameForState,
   type KuboOrbState
 } from '../../core/kubo-lottie'
+import KuboOrbShellIcon from './icons/KuboOrbShellIcon.vue'
 
 const props = withDefaults(defineProps<{
   mood?: KuboOrbState
@@ -137,13 +138,7 @@ onBeforeUnmount(() => {
         :class="frameless ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#23252b]'"
         aria-hidden="true"
       >
-        <svg viewBox="0 0 40 40" class="h-full w-full">
-          <rect x="6" y="8" width="28" height="24" rx="12" fill="#02A3FE" />
-          <circle cx="15" cy="19" r="3.4" fill="#ffffff" />
-          <circle cx="25" cy="19" r="3.4" fill="#ffffff" />
-          <circle cx="15.6" cy="19" r="1.7" fill="#18181b" />
-          <circle cx="25.6" cy="19" r="1.7" fill="#18181b" />
-        </svg>
+        <KuboOrbShellIcon />
       </div>
     </div>
 

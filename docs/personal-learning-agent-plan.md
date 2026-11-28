@@ -19,9 +19,9 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 5. 用户添加 3–5 个关注来源。
 6. 后台或打开 App 时检查来源变化。
 7. 站内主动动态。
-8. Android 原生通知、Windows/Web Notification API 与 Web Push。
+8. Android 原生通知、网页端 Notification API 与 Web Push。
 9. 主动邮件通知作为可关闭选项，默认关闭；邮箱仍用于登录验证码。
-10. Windows、Android 平板、Android 手机共享账号与数据。
+10. 网页端、Electron 桌面端、Android 平板和 Android 手机共享同一套前端。
 
 ## 3. V1 明确不做
 
@@ -37,13 +37,13 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 
 - 前端：Qoder Sites。
 - API：Qoder Sites Functions。
-- 数据库：新建 Qoder Site（当前平台记录名仍为 `StudyLens Agent`），使用 `function_backend`；Project `01a212b4-d17f-7d9b-9914-5cb1b41e92cc`，Site `01a212b4-d183-7961-b02f-6f7e5f2ce4d1`。数据库仅 Function 内访问，应用登录验证 `owner_id`，不开放匿名 CRUD。
+- 数据库：新建 Qoder Site（平台显示名已改为 Kubo），使用 `function_backend`；Project `01a212b4-d17f-7d9b-9914-5cb1b41e92cc`，Site `01a212b4-d183-7961-b02f-6f7e5f2ce4d1`。数据库仅 Function 内访问，应用登录验证 `owner_id`，不开放匿名 CRUD。
 - 模型：DeepSeek，沿用服务端 Secret。
 - 定时检查：GitHub Actions 或等价托管 Cron 使用独立 `SCAN_CRON_SECRET` 调用服务端 `/scan`；用户手动检查调用 `/scan/now`。
-- Web/Windows 通知：Notification API + Web Push + Service Worker；配置 VAPID。
+- 网页端通知：Notification API + Web Push + Service Worker；配置 VAPID。
 - Android 通知：FCM 原生通知（Vivo 等有 Google Play 服务设备），华为 Push Kit 作为后续兼容分支。
 - 邮件：默认关闭，用户可主动开启；验证码邮件复用同一邮件服务商。
-- 登录：邮箱验证码；访问 Token 24 小时，HttpOnly 刷新 Cookie 30 天；支持自动续期、轮换、重放检测和注销。
+- 当前产品登录：本地预设登录，只保存会话标记、协议版本和同意时间，不保存密码。下列邮箱验证码接口仅保留为后端代码契约，不是当前产品登录流程。
 
 ## 5. 共享数据契约
 
@@ -260,7 +260,7 @@ emits: {
 要求：
 
 - 对话框不显示“正在使用哪些记忆”等技术信息。
-- 顶部显示主动动态卡片。
+- 顶部显示 Agent 主动动态；不创建特殊画布卡片类型。
 - 中部为对话流。
 - 底部为输入框和“关注来源”“记忆与目标”入口。
 - 记忆编辑放在设置区域，不污染对话。
@@ -302,9 +302,9 @@ emits: {
 - 用户可查看、修改、删除记忆。
 - 用户添加来源后能手动或自动检查更新。
 - 页面关闭后，托管定时任务可以生成主动动态。
-- Android 收到原生通知；Windows/Web 收到 Notification API 通知。
+- Android 收到原生通知；网页端收到 Notification API 通知。
 - 主动邮件默认关闭，用户可手动开启。
-- Windows 与 Android 登录同一账号后可读取相同任务和记忆。
+- 本地预设登录在网页端、Electron 桌面端和 Android 设备上均可用。
 - 不出现自动报名、付款、对外发消息能力。
 
 ## 11. 第二版路线

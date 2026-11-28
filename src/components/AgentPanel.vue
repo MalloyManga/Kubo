@@ -6,6 +6,12 @@ import type {
   AgentPanelNotification,
   AgentPanelState
 } from './agent-panel-types'
+import AgentBellIcon from './icons/AgentBellIcon.vue'
+import AgentChatIcon from './icons/AgentChatIcon.vue'
+import AgentLinkIcon from './icons/AgentLinkIcon.vue'
+import AgentSendIcon from './icons/AgentSendIcon.vue'
+import AgentSettingsIcon from './icons/AgentSettingsIcon.vue'
+import AgentSparkIcon from './icons/AgentSparkIcon.vue'
 
 type PanelView = 'chat' | 'sources' | 'settings'
 
@@ -244,12 +250,10 @@ function deleteMemory(id: string) {
         <header class="agent-panel-header">
           <div class="agent-panel-brand">
             <span class="agent-panel-brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M12 3 14.2 9.8 21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
-              </svg>
+              <AgentSparkIcon />
             </span>
             <div>
-              <p class="agent-panel-kicker">STUDYLENS AGENT</p>
+              <p class="agent-panel-kicker">KUBO AGENT</p>
               <h2 id="agent-panel-title">{{ levelLabel }}</h2>
             </div>
           </div>
@@ -271,9 +275,7 @@ function deleteMemory(id: string) {
               <template v-if="latestNotification">
                 <div class="agent-notification-heading">
                   <span class="agent-notification-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-                    </svg>
+                    <AgentBellIcon />
                   </span>
                   <div>
                     <p class="agent-panel-kicker">主动动态</p>
@@ -320,9 +322,7 @@ function deleteMemory(id: string) {
             >
               <div v-if="state.messages.length === 0" class="agent-chat-empty">
                 <span class="agent-chat-empty-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M21 11.5a8.4 8.4 0 0 1-9 8.5 9.5 9.5 0 0 1-4-.9L3 21l1.8-4.7A8.4 8.4 0 1 1 21 11.5Z" />
-                  </svg>
+                  <AgentChatIcon />
                 </span>
                 <h3>从眼前的内容开始</h3>
                 <p>你可以继续追问、整理重点，或把下一步变成任务。</p>
@@ -383,7 +383,7 @@ function deleteMemory(id: string) {
                 <input
                   v-model="sourceKeywords"
                   type="text"
-                  placeholder="比赛, TypeScript"
+                  placeholder="课程, TypeScript"
                   :disabled="sourceLimitReached || scanning"
                 />
               </label>
@@ -534,9 +534,7 @@ function deleteMemory(id: string) {
               :aria-pressed="activeView === 'sources'"
               @click="toggleView('sources')"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1" />
-              </svg>
+              <AgentLinkIcon />
               关注来源
               <span v-if="state.sources.length > 0">{{ state.sources.length }}</span>
             </button>
@@ -546,9 +544,7 @@ function deleteMemory(id: string) {
               :aria-pressed="activeView === 'settings'"
               @click="toggleView('settings')"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2 3.4-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2-3.4.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 4.6 14H4.4v-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2-3.4.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 2 3.4-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4h-.2a1.7 1.7 0 0 0-1.6 1Z" />
-              </svg>
+              <AgentSettingsIcon />
               记忆与目标
             </button>
           </div>
@@ -570,9 +566,7 @@ function deleteMemory(id: string) {
               :disabled="sending || !messageDraft.trim()"
               aria-label="发送消息"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m4 4 17 8-17 8 3-8-3-8Zm3 8h14" />
-              </svg>
+              <AgentSendIcon />
             </button>
           </form>
           <p v-else class="agent-manage-hint">完成后返回对话，继续推进你的学习。</p>

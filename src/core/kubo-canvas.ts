@@ -1,108 +1,86 @@
-import { DEFAULT_KUBO_PERSONALITY, normalizeKuboPersonality, type KuboPersonality } from './kubo-personality'
+import { DEFAULT_KUBO_PERSONALITY, normalizeKuboPersonality } from './kubo-personality'
+import { normalizeLanguagePreference } from './locale'
+import { CARD_SIZE_PRESETS, getCardSizePreset } from './kubo-card-presets'
+import {
+  KUBO_GRID_SIZE,
+  KUBO_MAX_CARD_HEIGHT,
+  KUBO_MAX_CARD_WIDTH,
+  KUBO_MAX_ZOOM,
+  KUBO_MIN_CARD_HEIGHT,
+  KUBO_MIN_CARD_WIDTH,
+  KUBO_MIN_ZOOM,
+  KUBO_WORKSPACE_STORAGE_KEY,
+  resolveCardSizePresetId,
+  snapCoordinate,
+  snapCardPosition,
+  type CanvasCard,
+  type CanvasCardType,
+  type CanvasLayoutPreference,
+  type CanvasSettings,
+  type CardSizePreset,
+  type CardSizePresetId,
+  type EffectiveCanvasLayout,
+  type KuboWorkspaceState,
+  type ScheduleEntry,
+  type ThemeMode
+} from './kubo-canvas-types'
+import {
+  clampCanvasPanToBounds,
+  findFreeCardPosition,
+  FREEFORM_HORIZONTAL_PADDING,
+  FREEFORM_VERTICAL_PADDING,
+  getFreeformPanBounds,
+  normalizeFreeformCards,
+  reflowFreeformCardsAfterMove,
+  reflowFreeformCardsAfterResize,
+  reflowFreeformCardsAfterResizePreview
+} from './kubo-freeform'
+import { findGridDropTarget, packMobileGridCards } from './kubo-grid'
+import { normalizeKuboWorkspaceRegion } from './kubo-workspace'
 
-export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
-export const KUBO_GRID_SIZE = 24
-export const KUBO_MIN_ZOOM = 0.6
-export const KUBO_MAX_ZOOM = 1.6
-export const KUBO_MIN_CARD_WIDTH = 240
-export const KUBO_MAX_CARD_WIDTH = 640
-export const KUBO_MIN_CARD_HEIGHT = 156
-export const KUBO_MAX_CARD_HEIGHT = 620
-
-export type CanvasCardType =
-  | 'schedule'
-  | 'clock-course'
-  | 'goal'
-  | 'material'
-  | 'agent-update'
-
-export type CanvasLayoutPreference = 'auto' | 'freeform' | 'grid'
-export type EffectiveCanvasLayout = 'freeform' | 'grid'
-export type DesktopChatMode = 'sidebar' | 'floating' | 'fullscreen'
-export type CardSizePresetId = 'xs' | 'sm' | 'strip' | 'md' | 'tall' | 'lg'
-export type ThemeMode = 'light' | 'dark' | 'system'
-
-export interface CardSizePreset {
-  id: CardSizePresetId
-  label: string
-  width: number
-  height: number
-  colSpan: 1 | 2
-  mobileCols: 2 | 4
-  mobileRows: 1 | 2 | 3 | 4
+export {
+  CARD_SIZE_PRESETS,
+  clampCanvasPanToBounds,
+  FREEFORM_HORIZONTAL_PADDING,
+  FREEFORM_VERTICAL_PADDING,
+  getCardSizePreset,
+  getFreeformPanBounds,
+  KUBO_GRID_SIZE,
+  KUBO_MAX_CARD_HEIGHT,
+  KUBO_MAX_CARD_WIDTH,
+  KUBO_MAX_ZOOM,
+  KUBO_MIN_CARD_HEIGHT,
+  KUBO_MIN_CARD_WIDTH,
+  KUBO_MIN_ZOOM,
+  KUBO_WORKSPACE_STORAGE_KEY,
+  findFreeCardPosition,
+  findGridDropTarget,
+  normalizeFreeformCards,
+  packMobileGridCards,
+  reflowFreeformCardsAfterMove,
+  reflowFreeformCardsAfterResize,
+  reflowFreeformCardsAfterResizePreview,
+  resolveCardSizePresetId,
+  snapCardPosition,
+  snapCoordinate
 }
-
-export const CARD_SIZE_PRESETS: readonly CardSizePreset[] = [
-  { id: 'xs', label: '2×1 小卡', width: 240, height: 168, colSpan: 1, mobileCols: 2, mobileRows: 1 },
-  { id: 'sm', label: '2×2 方卡', width: 288, height: 264, colSpan: 1, mobileCols: 2, mobileRows: 2 },
-  { id: 'strip', label: '4×1 横条', width: 432, height: 168, colSpan: 2, mobileCols: 4, mobileRows: 1 },
-  { id: 'md', label: '4×2 宽卡', width: 432, height: 264, colSpan: 2, mobileCols: 4, mobileRows: 2 },
-  { id: 'tall', label: '2×3 竖卡', width: 288, height: 408, colSpan: 1, mobileCols: 2, mobileRows: 3 },
-  { id: 'lg', label: '4×4 大卡', width: 432, height: 408, colSpan: 2, mobileCols: 4, mobileRows: 4 }
-] as const
-
-export interface ScheduleEntry {
-  id: string
-  dayOfWeek: number // 1 (Mon) .. 7 (Sun)
-  startTime: string // HH:MM
-  endTime: string // HH:MM
-  title: string
-  location?: string
-}
-
-export interface GoalChecklistItem {
-  id: string
-  text: string
-  done: boolean
-}
-
-export interface MaterialPayload {
-  kind: 'link' | 'image' | 'note'
-  url?: string
-  imageDataUrl?: string
-  summary?: string
-  monitoringRequested?: boolean
-  monitoringActive?: boolean
-}
-
-export interface CanvasCard {
-  id: string
-  type: CanvasCardType
-  title: string
-  x: number
-  y: number
-  width: number
-  height?: number
-  colSpan?: 1 | 2
-  mobileColStart?: 1 | 2 | 3
-  sizePreset?: CardSizePresetId
-  createdAt: string
-  updatedAt: string
-  scheduleEntries?: ScheduleEntry[]
-  goalTarget?: string
-  goalItems?: GoalChecklistItem[]
-  material?: MaterialPayload
-  agentBody?: string
-  sourceUrl?: string
-}
-
-export interface CanvasSettings {
-  gridSnap: boolean
-  layoutMode: CanvasLayoutPreference
-  zoom: number
-  panX: number
-  panY: number
-  onboardingDismissed: boolean
-  swapMobileActions: boolean
-  desktopChatMode: DesktopChatMode
-  themeMode: ThemeMode
-  personality: KuboPersonality
-}
-
-export interface KuboWorkspaceState {
-  cards: CanvasCard[]
-  settings: CanvasSettings
-}
+export type { FreeformBoundaryState, FreeformPanBounds, FreeformPanClampResult } from './kubo-freeform'
+export type {
+  CanvasCard,
+  CanvasCardType,
+  CanvasLayoutPreference,
+  CanvasSettings,
+  CardSizePresetId,
+  DesktopChatMode,
+  EffectiveCanvasLayout,
+  KuboWorkspaceRegion,
+  KuboWorkspaceState,
+  LanguagePreference,
+  ScheduleEntry,
+  ThemeMode,
+  TodoItem
+} from './kubo-canvas-types'
+export type { GridDropRect, MobileGridPackResult, MobileGridSlot } from './kubo-grid'
 
 export interface CurrentCourseResolution {
   status: 'in-class' | 'upcoming' | 'free' | 'no-schedule'
@@ -134,8 +112,10 @@ export function createDefaultCanvasSettings(): CanvasSettings {
     panY: 0,
     onboardingDismissed: false,
     swapMobileActions: false,
+    showWindowsSearch: true,
     desktopChatMode: 'floating',
     themeMode: 'light',
+    language: 'auto',
     personality: { ...DEFAULT_KUBO_PERSONALITY }
   }
 }
@@ -149,7 +129,8 @@ export function resolveIsDarkTheme(themeMode: ThemeMode, systemPrefersDark: bool
 export function createDefaultWorkspace(): KuboWorkspaceState {
   return {
     cards: [],
-    settings: createDefaultCanvasSettings()
+    settings: createDefaultCanvasSettings(),
+    kuborWorkspace: null
   }
 }
 
@@ -178,10 +159,6 @@ export function clampCardDimensions(width: number, height?: number): { width: nu
   return { width: safeWidth, height: safeHeight }
 }
 
-export function getCardSizePreset(presetId: CardSizePresetId): CardSizePreset {
-  return CARD_SIZE_PRESETS.find((p) => p.id === presetId) ?? CARD_SIZE_PRESETS[1]
-}
-
 export function findNearestCardSizePreset(width: number, height?: number): CardSizePreset {
   const targetH = height ?? 264
   let best = CARD_SIZE_PRESETS[1]
@@ -196,13 +173,6 @@ export function findNearestCardSizePreset(width: number, height?: number): CardS
     }
   }
   return best
-}
-
-export function resolveCardSizePresetId(card: Pick<CanvasCard, 'sizePreset' | 'width' | 'height'>): CardSizePresetId {
-  if (card.sizePreset && CARD_SIZE_PRESETS.some((p) => p.id === card.sizePreset)) {
-    return card.sizePreset
-  }
-  return findNearestCardSizePreset(card.width, card.height).id
 }
 
 export function applyCardSizePreset(card: CanvasCard, presetId: CardSizePresetId, now = new Date()): CanvasCard {
@@ -230,202 +200,14 @@ export function reorderCards(cards: CanvasCard[], fromId: string, toId: string):
   return next
 }
 
-export interface MobileGridSlot {
-  cardId: string
-  x: number
-  y: number
-  width: number
-  height: number
-  colStart: number // 0-indexed (0..3)
-  rowStart: number // 0-indexed
-  cols: 2 | 4
-  rows: 1 | 2 | 3 | 4
-}
-
-export interface MobileGridPackResult {
-  slotsById: Record<string, MobileGridSlot>
-  orderedIds: string[]
-  unitSize: number
-  gap: number
-  containerHeight: number
-}
-
-function isAreaFree(
-  occupancy: boolean[][],
-  rowStart: number,
-  colStart: number,
-  rows: number,
-  cols: number
-): boolean {
-  if (colStart < 0 || colStart + cols > 4) return false
-  for (let r = rowStart; r < rowStart + rows; r += 1) {
-    const row = occupancy[r]
-    if (!row) continue
-    for (let c = colStart; c < colStart + cols; c += 1) {
-      if (row[c]) return false
-    }
-  }
-  return true
-}
-
-function occupyArea(
-  occupancy: boolean[][],
-  rowStart: number,
-  colStart: number,
-  rows: number,
-  cols: number
-) {
-  for (let r = rowStart; r < rowStart + rows; r += 1) {
-    if (!occupancy[r]) occupancy[r] = [false, false, false, false]
-    for (let c = colStart; c < colStart + cols; c += 1) {
-      occupancy[r][c] = true
-    }
-  }
-}
-
-export function packMobileGridCards(
-  cards: CanvasCard[],
-  containerWidth: number,
-  gap = 10
-): MobileGridPackResult {
-  const safeWidth = Number.isFinite(containerWidth) && containerWidth > 0 ? containerWidth : 358
-  const unitSize = Math.max(64, (safeWidth - gap * 3) / 4)
-  const occupancy: boolean[][] = []
-  const slotsById: Record<string, MobileGridSlot> = {}
-  const orderedIds: string[] = []
-  let maxBottom = 0
-
-  for (const card of cards) {
-    const preset = getCardSizePreset(resolveCardSizePresetId(card))
-    const cols: 2 | 4 = preset.mobileCols
-    const rows: 1 | 2 | 3 | 4 = preset.mobileRows
-    const preferredCol = cols === 2 && card.mobileColStart ? card.mobileColStart - 1 : null
-
-    let placedRow = 0
-    let placedCol = 0
-    let found = false
-
-    for (let r = 0; !found && r < 200; r += 1) {
-      const candidateCols = cols === 4
-        ? [0]
-        : preferredCol !== null
-          ? [preferredCol]
-          : [0, 2, 1]
-
-      for (const c of candidateCols) {
-        if (isAreaFree(occupancy, r, c, rows, cols)) {
-          placedRow = r
-          placedCol = c
-          found = true
-          break
-        }
-      }
-    }
-
-    occupyArea(occupancy, placedRow, placedCol, rows, cols)
-
-    const x = Math.round(placedCol * (unitSize + gap))
-    const y = Math.round(placedRow * (unitSize + gap))
-    const width = Math.round(cols * unitSize + (cols - 1) * gap)
-    const height = Math.round(rows * unitSize + (rows - 1) * gap)
-
-    slotsById[card.id] = {
-      cardId: card.id,
-      x,
-      y,
-      width,
-      height,
-      colStart: placedCol,
-      rowStart: placedRow,
-      cols,
-      rows
-    }
-    orderedIds.push(card.id)
-    maxBottom = Math.max(maxBottom, y + height)
-  }
-
-  return {
-    slotsById,
-    orderedIds,
-    unitSize,
-    gap,
-    containerHeight: maxBottom
-  }
-}
-
-export function reflowFreeformCardsAfterResize(
-  cards: CanvasCard[],
-  resizedCardId: string,
-  gap = 24,
-  gridSnap = true
-): CanvasCard[] {
-  const anchor = cards.find((c) => c.id === resizedCardId)
-  if (!anchor) return cards
-
-  const next = cards.map((card) => ({ ...card }))
-  const getBox = (card: CanvasCard) => {
-    const preset = getCardSizePreset(resolveCardSizePresetId(card))
-    return {
-      x: card.x,
-      y: card.y,
-      w: card.width || preset.width,
-      h: card.height ?? preset.height
-    }
-  }
-
-  const queue: string[] = [resizedCardId]
-  const iterations = new Map<string, number>()
-
-  while (queue.length > 0) {
-    const moverId = queue.shift()!
-    const mover = next.find((c) => c.id === moverId)
-    if (!mover) continue
-    const mBox = getBox(mover)
-
-    for (const other of next) {
-      if (other.id === mover.id) continue
-      const oBox = getBox(other)
-      const overlapX = mBox.x < oBox.x + oBox.w + gap && mBox.x + mBox.w + gap > oBox.x
-      const overlapY = mBox.y < oBox.y + oBox.h + gap && mBox.y + mBox.h + gap > oBox.y
-      if (!overlapX || !overlapY) continue
-
-      const count = iterations.get(other.id) ?? 0
-      if (count >= 12) continue
-      iterations.set(other.id, count + 1)
-
-      const mCenterX = mBox.x + mBox.w / 2
-      const oCenterX = oBox.x + oBox.w / 2
-      const horizontalBias = oCenterX >= mCenterX && Math.abs(oBox.y - mBox.y) < mBox.h * 0.65
-
-      if (horizontalBias) {
-        other.x = snapCoordinate(mBox.x + mBox.w + gap, gridSnap)
-      } else {
-        other.y = snapCoordinate(mBox.y + mBox.h + gap, gridSnap)
-      }
-      other.updatedAt = new Date().toISOString()
-      queue.push(other.id)
-    }
-  }
-
+export function moveCardToIndex(cards: CanvasCard[], cardId: string, targetIndex: number): CanvasCard[] {
+  const fromIndex = cards.findIndex((card) => card.id === cardId)
+  if (fromIndex < 0) return cards
+  const next = [...cards]
+  const [moved] = next.splice(fromIndex, 1)
+  if (!moved) return cards
+  next.splice(Math.max(0, Math.min(next.length, targetIndex)), 0, moved)
   return next
-}
-
-export function snapCoordinate(value: number, enabled: boolean, gridSize = KUBO_GRID_SIZE): number {
-  if (!Number.isFinite(value)) return 0
-  if (!enabled || gridSize <= 0) return Math.round(value)
-  return Math.round(value / gridSize) * gridSize
-}
-
-export function snapCardPosition(
-  x: number,
-  y: number,
-  gridSnap: boolean,
-  gridSize = KUBO_GRID_SIZE
-): { x: number; y: number } {
-  return {
-    x: snapCoordinate(x, gridSnap, gridSize),
-    y: snapCoordinate(y, gridSnap, gridSize)
-  }
 }
 
 export function createSampleScheduleEntries(): ScheduleEntry[] {
@@ -576,7 +358,7 @@ export function getScheduleWidgetView(
       if (!picked.some((e) => e.id === entry.id)) picked.push(entry)
     }
     visibleEntries = picked.slice(0, 2)
-    modeLabel = todayEntries.length > 0 ? '今日与近期' : '近期安排'
+    modeLabel = todayEntries.length > 0 ? '' : '近期安排'
   } else if (presetId === 'md') {
     const picked = [...todayEntries]
     for (const entry of upcomingOrdered) {
@@ -584,7 +366,7 @@ export function getScheduleWidgetView(
       if (!picked.some((e) => e.id === entry.id)) picked.push(entry)
     }
     visibleEntries = picked.slice(0, 4)
-    modeLabel = todayEntries.length > 0 ? '今日与近期' : '近期课程'
+    modeLabel = todayEntries.length > 0 ? '' : '近期课程'
   } else if (presetId === 'tall') {
     visibleEntries = upcomingOrdered.slice(0, 5)
     modeLabel = '近期课表'
@@ -614,9 +396,10 @@ export function createCanvasCard(
   const defaults: Record<CanvasCardType, { x: number; y: number; preset: CardSizePresetId; title: string }> = {
     'schedule': { x: 96, y: 120, preset: 'tall', title: '本周课表' },
     'clock-course': { x: 408, y: 120, preset: 'sm', title: '时间与当前课程' },
-    'goal': { x: 96, y: 552, preset: 'sm', title: '本周学习目标' },
-    'material': { x: 408, y: 408, preset: 'sm', title: '学习材料' },
-    'agent-update': { x: 720, y: 120, preset: 'sm', title: 'Kubor 整理卡片' }
+    'todo': { x: 96, y: 552, preset: 'sm', title: '待办' },
+    'note': { x: 408, y: 408, preset: 'sm', title: '随手笔记' },
+    'link': { x: 720, y: 408, preset: 'sm', title: '链接' },
+    'image': { x: 408, y: 720, preset: 'sm', title: '图片' }
   }
   const meta = defaults[type]
   const preset = getCardSizePreset(overrides.sizePreset ?? meta.preset)
@@ -639,15 +422,15 @@ export function createCanvasCard(
   if (type === 'schedule' && !base.scheduleEntries) {
     base.scheduleEntries = createSampleScheduleEntries()
   }
-  if (type === 'goal' && !base.goalItems) {
-    base.goalItems = [
+  if (type === 'todo' && !base.todoItems) {
+    base.todoItems = [
       { id: createCardId('item'), text: '完成核心概念梳理', done: false },
       { id: createCardId('item'), text: '整理 1 份课堂笔记', done: false }
     ]
   }
-  if (type === 'material' && !base.material) {
-    base.material = { kind: 'note', summary: '' }
-  }
+  if (type === 'note' && base.noteText === undefined) base.noteText = ''
+  if (type === 'link' && base.linkUrl === undefined) base.linkUrl = ''
+  if (type === 'image' && base.imageDataUrl === undefined) base.imageDataUrl = ''
   return base
 }
 
@@ -656,10 +439,10 @@ export function filterCanvasCards(cards: CanvasCard[], query: string): CanvasCar
   if (!q) return cards
   return cards.filter((card) => {
     if (card.title.toLowerCase().includes(q)) return true
-    if (card.agentBody?.toLowerCase().includes(q)) return true
-    if (card.material?.url?.toLowerCase().includes(q)) return true
-    if (card.material?.summary?.toLowerCase().includes(q)) return true
-    if (card.goalItems?.some((item) => item.text.toLowerCase().includes(q))) return true
+    if (card.noteText?.toLowerCase().includes(q)) return true
+    if (card.linkUrl?.toLowerCase().includes(q)) return true
+    if (card.summary?.toLowerCase().includes(q)) return true
+    if (card.todoItems?.some((item) => item.text.toLowerCase().includes(q))) return true
     if (card.scheduleEntries?.some((entry) => (
       entry.title.toLowerCase().includes(q) || (entry.location ?? '').toLowerCase().includes(q)
     ))) return true
@@ -723,16 +506,18 @@ export function buildCanvasContextSummary(
     const addedAt = card.createdAt.slice(0, 16).replace('T', ' ')
     if (card.type === 'schedule') {
       lines.push(`- [课表] ${card.title} (添加于 ${addedAt})：共 ${card.scheduleEntries?.length ?? 0} 门课`)
-    } else if (card.type === 'goal') {
-      const done = (card.goalItems ?? []).filter((i) => i.done).length
-      const total = (card.goalItems ?? []).length
-      lines.push(`- [学习目标] ${card.title} (进度 ${done}/${total}, 添加于 ${addedAt})`)
-    } else if (card.type === 'material') {
-      lines.push(`- [材料] ${card.title} (${card.material?.kind ?? 'note'}, ${card.material?.url ?? card.material?.summary ?? ''})`)
-    } else if (card.type === 'agent-update') {
-      lines.push(`- [Kubor动态] ${card.title}: ${card.agentBody ?? ''}`)
+    } else if (card.type === 'todo') {
+      const done = (card.todoItems ?? []).filter((i) => i.done).length
+      const total = (card.todoItems ?? []).length
+      lines.push(`- [待办] ${card.title} (进度 ${done}/${total}, 添加于 ${addedAt})`)
+    } else if (card.type === 'note') {
+      lines.push(`- [随手笔记] ${card.title}: ${card.noteText ?? card.summary ?? ''}`)
+    } else if (card.type === 'link') {
+      lines.push(`- [链接] ${card.title}: ${card.linkUrl ?? ''} ${card.summary ?? ''}`)
+    } else if (card.type === 'image') {
+      lines.push(`- [图片] ${card.title}: ${card.summary ?? ''}`)
     } else {
-      lines.push(`- [时间卡片] ${card.title}`)
+      lines.push(`- [时间与当前课程] ${card.title}`)
     }
   }
 
@@ -747,6 +532,16 @@ export interface LocalCanvasActionResult {
   cards: CanvasCard[]
   reply?: string
   suggestFollowUrl?: string
+}
+
+function parseLocalDueAt(value: string): string | null {
+  const trimmed = value.trim()
+  const iso = Date.parse(trimmed)
+  if (Number.isFinite(iso)) return new Date(iso).toISOString()
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(trimmed)
+  if (!match) return null
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]))
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
 
 export function interpretLocalCanvasCommand(
@@ -768,22 +563,55 @@ export function interpretLocalCanvasCommand(
     }
   }
 
-  const goalMatch = /(?:添加|加一个|新增|创建)?(?:学习)?目标[:：\s]+(.+)/i.exec(clean)
-  if (goalMatch && goalMatch[1]?.trim()) {
-    const title = goalMatch[1].trim().slice(0, 80)
-    const nextCard = createCanvasCard('goal', {
+  const todoMatch = /(?:添加|加一个|新增|创建)?(?:待办|任务|todo)[:：\s]+(.+)/i.exec(clean)
+  if (todoMatch && todoMatch[1]?.trim()) {
+    const title = todoMatch[1].trim().slice(0, 80)
+    const nextCard = createCanvasCard('todo', {
       title,
-      x: 96 + (cards.length % 3) * 48,
-      y: 144 + (cards.length % 3) * 48,
-      goalItems: [
+      x: 96,
+      y: 144,
+      todoItems: [
         { id: createCardId('item'), text: `拆解「${title}」关键步骤`, done: false },
         { id: createCardId('item'), text: '完成第一次阶段复盘', done: false }
       ]
     }, now)
+    const position = findFreeCardPosition(cards, nextCard.width, nextCard.height ?? 264, 96, 144)
+    nextCard.x = position.x
+    nextCard.y = position.y
     return {
       handledLocally: true,
       cards: [...cards, nextCard],
-      reply: `已经把学习目标「${title}」放到画布上了。需要我再帮你细化具体时间安排吗？`
+      reply: `已添加待办「${title}」。`
+    }
+  }
+
+  const dueMatch = /(?:把|将)?\s*[「"'](.+?)[」"']\s*的(?:截止时间|截止日期)\s*(设为|改成|调整为|清除|清空)?\s*(.*)$/i.exec(clean)
+  if (dueMatch) {
+    const itemText = dueMatch[1]?.trim()
+    const action = dueMatch[2] ?? ''
+    const dueAt = action === '清除' || action === '清空' ? null : parseLocalDueAt(dueMatch[3] ?? '')
+    if (itemText && (dueAt || action === '清除' || action === '清空')) {
+      let matched = false
+      const nextCards = cards.map((card) => {
+        if (card.type !== 'todo') return card
+        const todoItems = (card.todoItems ?? []).map((item) => {
+          if (item.text.trim() !== itemText) return item
+          matched = true
+          return { ...item, dueAt }
+        })
+        return todoItems.some((item, index) => item !== card.todoItems?.[index])
+          ? { ...card, todoItems, updatedAt: now.toISOString() }
+          : card
+      })
+      if (matched) {
+        return {
+          handledLocally: true,
+          cards: nextCards,
+          reply: dueAt
+            ? `已把「${itemText}」的截止时间设为 ${dueAt}。`
+            : `已清除「${itemText}」的截止时间。`
+        }
+      }
     }
   }
 
@@ -797,7 +625,19 @@ export function interpretLocalCanvasCommand(
       }
     }
     const scheduleCard = createCanvasCard('schedule', {}, now)
+    const schedulePosition = findFreeCardPosition(cards, scheduleCard.width, scheduleCard.height ?? 264, 96, 120)
+    scheduleCard.x = schedulePosition.x
+    scheduleCard.y = schedulePosition.y
     const clockCard = createCanvasCard('clock-course', {}, now)
+    const clockPosition = findFreeCardPosition(
+      [...cards, scheduleCard],
+      clockCard.width,
+      clockCard.height ?? 264,
+      408,
+      120
+    )
+    clockCard.x = clockPosition.x
+    clockCard.y = clockPosition.y
     return {
       handledLocally: true,
       cards: [...cards, scheduleCard, clockCard],
@@ -808,20 +648,20 @@ export function interpretLocalCanvasCommand(
   const urlMatch = /(https?:\/\/[^\s]+)/i.exec(clean)
   if (urlMatch && urlMatch[1]) {
     const url = urlMatch[1]
-    const materialCard = createCanvasCard('material', {
+    const linkCard = createCanvasCard('link', {
       title: extractHostname(url),
-      material: {
-        kind: 'link',
-        url,
-        summary: '已加入画布，等待进一步阅读或持续追踪。',
-        monitoringRequested: true
-      }
+      linkUrl: url,
+      summary: '已加入画布，等待进一步阅读或持续追踪。',
+      monitoringRequested: true
     }, now)
+    const position = findFreeCardPosition(cards, linkCard.width, linkCard.height ?? 264, 96, 120)
+    linkCard.x = position.x
+    linkCard.y = position.y
     return {
       handledLocally: true,
-      cards: [...cards, materialCard],
+      cards: [...cards, linkCard],
       suggestFollowUrl: url,
-      reply: `我已经把 ${extractHostname(url)} 放到画布上了。如果这是一个会更新的课程或比赛页面，需要我帮你持续关注并在有新变动时提醒你吗？`
+      reply: `我已经把 ${extractHostname(url)} 放到画布上了。如果这是一个会更新的课程或项目页面，需要我帮你持续关注并在有新变动时提醒你吗？`
     }
   }
 
@@ -838,6 +678,16 @@ export function extractHostname(rawUrl: string): string {
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
+const CANVAS_CARD_TYPES: readonly CanvasCardType[] = ['schedule', 'clock-course', 'todo', 'note', 'link', 'image']
+
+function isStoredCanvasCard(value: unknown): value is CanvasCard {
+  if (!value || typeof value !== 'object') return false
+  const card = value as Partial<CanvasCard>
+  return typeof card.id === 'string'
+    && typeof card.type === 'string'
+    && CANVAS_CARD_TYPES.includes(card.type)
+}
+
 export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
   const target = storage ?? globalThis.localStorage
   try {
@@ -847,11 +697,20 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
     const settings = {
       ...createDefaultCanvasSettings(),
       ...(parsed.settings ?? {}),
+      // Merge defaults field-by-field so workspaces saved before language support keep following the system.
       zoom: clampZoom(parsed.settings?.zoom ?? 1),
-      personality: normalizeKuboPersonality(parsed.settings?.personality)
+      language: normalizeLanguagePreference(parsed.settings?.language),
+      personality: normalizeKuboPersonality(parsed.settings?.personality),
+      showWindowsSearch: parsed.settings?.showWindowsSearch !== false
     }
-    const cards = Array.isArray(parsed.cards) ? parsed.cards : []
-    return { cards, settings }
+    const cards = Array.isArray(parsed.cards)
+      ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard))
+      : []
+    return {
+      cards,
+      settings,
+      kuborWorkspace: normalizeKuboWorkspaceRegion(parsed.kuborWorkspace, cards)
+    }
   } catch {
     return createDefaultWorkspace()
   }

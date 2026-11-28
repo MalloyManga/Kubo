@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useAppLanguage } from './composables/use-app-language'
+import { useAccountController } from './composables/use-account-controller'
+import { useCaptureController } from './composables/use-capture-controller'
 import { Capacitor } from '@capacitor/core'
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import CaptureOverlay from './components/CaptureOverlay.vue'
 import ImageCropOverlay from './components/ImageCropOverlay.vue'
 import ResultPanel from './components/ResultPanel.vue'
+import KuboAuthGate from './components/kubo/KuboAuthGate.vue'
 import KuboCanvas from './components/kubo/KuboCanvas.vue'
 import KuboChatDialog from './components/kubo/KuboChatDialog.vue'
 import KuboDesktopChat from './components/kubo/KuboDesktopChat.vue'
@@ -16,31 +20,33 @@ import KuboMobileInboxPage from './components/kubo/KuboMobileInboxPage.vue'
 import KuboOrb from './components/kubo/KuboOrb.vue'
 import KuboPricingPage from './components/kubo/KuboPricingPage.vue'
 import KuboProfileSettingsHub, { type SettingsSection } from './components/kubo/KuboProfileSettingsHub.vue'
+import KuboWidgetMatrixPreview from './components/kubo/KuboWidgetMatrixPreview.vue'
+import KuboSnakeEasterEgg from './components/kubo/KuboSnakeEasterEgg.vue'
 import KuboTopLeftProfile from './components/kubo/KuboTopLeftProfile.vue'
+import KuboWindowsSearch from './components/kubo/KuboWindowsSearch.vue'
+import { getKuboWorkspaceCardIds } from './core/kubo-workspace'
+import { loadKuboLocalSession, type KuboLocalSession } from './core/kubo-demo-auth'
 import { AnalysisService } from './core/analysis-service'
 import { AgentClient } from './core/agent-client'
 import { createSessionTokenStorage } from './core/auth-client'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
-  AGENT_STORAGE_KEY,
   deleteAgentMemory as deleteAgentMemoryFromState,
   getUnreadNotificationCount,
   loadAgentState,
   markAgentNotificationRead as markAgentNotificationReadInState,
   mergeAgentReply,
   removeAgentSource as removeAgentSourceFromState,
-  saveAgentState,
   syncMemoriesFromMarkdown,
+  saveAgentState,
   updateAgentMemory as updateAgentMemoryInState
 } from './core/agent-store'
 import type { AgentState } from './core/agent-types'
 import { MemoryAnalysisCache } from './core/cache'
 import { DeepSeekProvider } from './core/deepseek-provider'
-import { filterAnalysis } from './core/filter'
 import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
 import {
-  createCanvasCard,
   createDefaultCanvasSettings,
   getMatchingCardIds,
   interpretLocalCanvasCommand,
@@ -52,12 +58,24 @@ import {
   type CanvasCardType,
   type CanvasSettings,
   type DesktopChatMode,
+  type LocalCanvasActionResult,
+  type KuboWorkspaceRegion,
   type KuboWorkspaceState
 } from './core/kubo-canvas'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
+import {
+  focusKuboAgentPreset,
+  getActiveKuboAgentPreset,
+  getKuboAgentPresetDefinition,
+  loadKuboAgentPresets,
+  mapKuboAgentPresetToIdentity,
+  saveKuboAgentPresets,
+  updateKuboAgentPreset,
+  type KuboAgentPresetId,
+  type KuboAgentPresetsState
+} from './core/kubo-agent-presets'
 import { createKuboReplyPlan, type KuboReplyPlan } from './core/kubo-personality'
 import {
-  deriveUsernameFromEmail,
   loadKuboIdentity,
   nextSequentialUsername,
   pickAvatarTone,
@@ -73,23 +91,15 @@ import {
   subscribeWebPush,
   unsubscribeWebPush
 } from './core/notifications'
-import {
-  addWordToReview,
-  createDefaultProfile,
-  markWordKnown,
-  parseUserProfile
-} from './core/profile'
+import { createDefaultProfile, parseUserProfile } from './core/profile'
 import type {
   AnalysisResult,
-  CaptureRect,
-  ImagePayload,
   JapaneseLevel,
   UserProfile,
-  WordAnalysis
 } from './core/types'
 
-type ViewMode = 'idle' | 'selecting' | 'loading' | 'result' | 'error'
 type ProviderChoice = 'lm-studio' | 'deepseek'
+const { t } = useI18n()
 
 const PROFILE_KEY = 'studylens.profile'
 const MODEL_KEY = 'studylens.model'
@@ -104,15 +114,31 @@ const HOSTED_API_URL = '/functions/v1/app'
 const AGENT_API_ORIGIN = ''
 const PUSH_ENDPOINT_KEY = 'studylens.agent.pushEndpoint.v1'
 const ANDROID_PUSH_TOKEN_KEY = 'studylens.agent.androidPushToken.v1'
-const REMOTE_SNAPSHOT_KEY = 'studylens.agent.remoteSnapshot.v1'
-const REMOTE_SAVE_DEBOUNCE_MS = 800
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
 const AGENT_STATE_EVENT = 'studylens:agent-state'
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
 // Viewport & Theme tracking
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
-const isDesktop = computed(() => viewportWidth.value >= 1024)
+const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
+const locationHash = ref(typeof window !== 'undefined' ? window.location.hash : '')
+const isWidgetMatrixPreview = computed(() => locationHash.value === '#widget-matrix')
+const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
+const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
+const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+type DeviceKind = 'desktop' | 'tablet' | 'phone'
+const deviceKind = computed<DeviceKind>(() => {
+  if (isElectron.value) return 'desktop'
+  const shortestSide = Math.min(viewportWidth.value, viewportHeight.value)
+  if ((isAndroid.value || isTouchDevice) && shortestSide >= 600) return 'tablet'
+  return viewportWidth.value >= 1024 ? 'desktop' : 'phone'
+})
+const isDesktop = computed(() => deviceKind.value === 'desktop')
+const isTablet = computed(() => deviceKind.value === 'tablet')
+const canvasGridColumns = computed(() => {
+  if (!isTablet.value) return 4
+  return viewportWidth.value > viewportHeight.value ? 12 : 6
+})
 const systemPrefersDark = ref(
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -130,21 +156,86 @@ function applyThemeClass() {
 
 // Workspace & Identity state
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
-const identity = ref<KuboIdentity>(loadKuboIdentity())
+const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
+const sharedIdentity = ref<KuboIdentity>(loadKuboIdentity())
+const agentPresets = ref<KuboAgentPresetsState>(loadKuboAgentPresets(
+  sharedIdentity.value,
+  workspace.value.settings.personality
+))
+workspace.value = {
+  ...workspace.value,
+  settings: {
+    ...workspace.value.settings,
+    personality: getActiveKuboAgentPreset(agentPresets.value).personality
+  }
+}
+const identity = computed<KuboIdentity>({
+  get: () => mapKuboAgentPresetToIdentity(
+    sharedIdentity.value,
+    getActiveKuboAgentPreset(agentPresets.value)
+  ),
+  set: (next) => {
+    sharedIdentity.value = {
+      ...sharedIdentity.value,
+      displayName: next.displayName,
+      userName: next.userName,
+      userAvatarUrl: next.userAvatarUrl,
+      avatarTone: next.avatarTone,
+      userId: next.userId,
+      spaceId: next.spaceId
+    }
+    agentPresets.value = updateKuboAgentPreset(agentPresets.value, agentPresets.value.activePresetId, {
+      agentName: next.agentName,
+      agentEmoji: next.agentEmoji,
+      agentAvatarUrl: next.agentAvatarUrl,
+      avatarMode: next.agentAvatarUrl ? 'image' : 'orb',
+      identityMd: next.identityMd,
+      soulMd: next.soulMd,
+      identityUpdatedAt: next.identityUpdatedAt,
+      soulUpdatedAt: next.soulUpdatedAt
+    })
+  }
+})
+const customAgentAvatarUrl = computed(() => {
+  const avatarUrl = getActiveKuboAgentPreset(agentPresets.value).agentAvatarUrl ?? ''
+  return avatarUrl.startsWith('data:image/') ? avatarUrl : ''
+})
+const chatAgentAvatarUrl = computed(() => (
+  customAgentAvatarUrl.value || getKuboAgentPresetDefinition('kubor').avatarUrl
+))
+const { languagePreference } = useAppLanguage(computed({
+  get: () => workspace.value.settings,
+  set: (settings) => { workspace.value = { ...workspace.value, settings } }
+}))
 const isHubOpen = ref(false)
 const isSupportOpen = ref(false)
 const isPricingOpen = ref(false)
 const hubInitialSection = ref<SettingsSection>('persona')
 const mobilePage = ref<'home' | 'inbox'>('home')
 const isEditingCards = ref(false)
+const canvasDirty = ref(false)
+const operatePaletteCloseSignal = ref(0)
+const resizeDockOpen = ref(false)
+function handleCardOperation() {
+  operatePaletteCloseSignal.value += 1
+}
+function setResizeDockOpen(open: boolean) {
+  resizeDockOpen.value = open
+}
+watch(isEditingCards, (editing, previous) => {
+  if (editing !== previous) canvasDirty.value = false
+})
 const canvasSearchQuery = ref('')
 const activeMatchIndex = ref(0)
+const readingCardIds = ref<ReadonlySet<string>>(new Set())
 const canvasRef = ref<InstanceType<typeof KuboCanvas> | null>(null)
 const feedbackStatus = ref<'idle' | 'loading' | 'saved'>('idle')
 const feedbackLabel = ref('')
 let feedbackLoadingTimer: number | undefined
 let feedbackTimer: number | undefined
-let mobileTouchStart: { x: number; y: number; ignore: boolean } | null = null
+let mobileTouchStart: { x: number; y: number; ignore: boolean; width: number } | null = null
+const mobileSwipeActive = ref(false)
+const mobileSwipeOffset = ref(0)
 
 const matchedCardIds = computed(() => getMatchingCardIds(workspace.value.cards, canvasSearchQuery.value))
 const activeMatchId = computed(() => matchedCardIds.value[activeMatchIndex.value] ?? null)
@@ -162,23 +253,10 @@ watch(matchedCardIds, (ids) => {
 })
 
 const effectiveLayout = computed(() => (
-  resolveEffectiveLayout(workspace.value.settings.layoutMode, viewportWidth.value)
+  deviceKind.value === 'desktop'
+    ? resolveEffectiveLayout(workspace.value.settings.layoutMode, viewportWidth.value)
+    : 'grid'
 ))
-
-// Preserved Electron / Android / Analysis state
-const mode = ref<ViewMode>('idle')
-const result = ref<AnalysisResult | null>(null)
-const selectionRect = ref<CaptureRect | null>(null)
-const androidImage = ref('')
-const isCropping = ref(false)
-const fromCache = ref(false)
-const errorMessage = ref('')
-const notice = ref('')
-const isElectron = computed(() => Boolean(window.studyLens))
-const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
-const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
-const isAgentOpen = ref(false)
-const standaloneAgentContext = ref<AnalysisResult | null>(null)
 
 // Agent state & sync
 const agentState = ref<AgentState>(loadAgentState())
@@ -198,31 +276,17 @@ const agentClient = new AgentClient({
   getToken: () => agentTokenStorage.get(),
   credentials: 'same-origin'
 })
-
-// Account state
+const account = useAccountController(agentState, agentClient, agentTokenStorage, identity, t)
+const {
+  accountBusy, accountCode, accountCodeSending, accountEmail, accountError, accountNotice,
+  accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing,
+  cancelRemoteSave, handleWindowFocus, isAuthenticated, refreshRemoteState,
+  restoreSession, sendAccountCode, signInWithCode, signOut, syncAgentState
+} = account
 const pushEnabled = ref(false)
 const pushBusy = ref(false)
-const accountEmail = ref('')
-const accountCode = ref('')
-const accountToken = ref(agentTokenStorage.get())
-const accountCodeSending = ref(false)
-const accountSigningIn = ref(false)
-const accountRestoring = ref(false)
-const accountSyncing = ref(false)
-const accountSigningOut = ref(false)
-const accountError = ref('')
-const accountNotice = ref('')
-const accountSyncStatus = ref<'idle' | 'syncing' | 'synced' | 'error'>('idle')
-const isAuthenticated = computed(() => Boolean(accountToken.value))
-const accountBusy = computed(() => (
-  accountCodeSending.value || accountSigningIn.value || accountRestoring.value || accountSyncing.value || accountSigningOut.value
-))
 const canConfigurePush = computed(() => isAndroid.value || (isWebPushSupported() && Boolean(VAPID_PUBLIC_KEY)))
 const notifiedNotificationIds = new Set(agentState.value.notifications.map((item) => item.id))
-let applyingRemoteState = false
-let lastRemoteSnapshot = ''
-let remoteSaveTimer: number | undefined
-let remoteSyncQueue: Promise<unknown> = Promise.resolve()
 
 // Provider & Analysis preferences
 function readPreference(key: string): string | null {
@@ -253,6 +317,9 @@ const apiKey = ref(sessionApiKey)
 const level = ref<JapaneseLevel>('N5')
 const profile = ref<UserProfile>(loadProfile())
 const cache = new MemoryAnalysisCache()
+const isAgentOpen = ref(false)
+const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
+const standaloneAgentContext = ref<AnalysisResult | null>(null)
 
 const service = computed(() => new AnalysisService(
   provider.value === 'deepseek'
@@ -269,6 +336,24 @@ const service = computed(() => new AnalysisService(
       }),
   cache
 ))
+
+const capture = useCaptureController(
+  service,
+  profile,
+  workspace,
+  isElectron,
+  isAndroid,
+  updateCards,
+  showSavedFeedback,
+  () => { feedbackStatus.value = 'idle' },
+  closeAgent,
+  t
+)
+const {
+  addReview, androidImage, cancelAndroidCrop, closeResult, fromCache,
+  handleAndroidCrop, handleCancel, handleCapture, isCropping, markKnown, mode, result,
+  selectionRect, startCapture
+} = capture
 
 const reviewCount = computed(() => profile.value.reviewItems.length)
 
@@ -298,12 +383,12 @@ function flashAnswered() {
   }, 1200)
 }
 
-function showSavedFeedback(label = '已保存', withLoading = true) {
+function showSavedFeedback(label = t('common.saved'), withLoading = true) {
   if (feedbackLoadingTimer !== undefined) window.clearTimeout(feedbackLoadingTimer)
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
   if (withLoading) {
     feedbackStatus.value = 'loading'
-    feedbackLabel.value = 'Kubor 正在处理…'
+    feedbackLabel.value = t('feedback.processing')
     feedbackLoadingTimer = window.setTimeout(() => {
       feedbackLoadingTimer = undefined
       feedbackStatus.value = 'saved'
@@ -322,11 +407,35 @@ function showSavedFeedback(label = '已保存', withLoading = true) {
 }
 
 function updateCards(cards: CanvasCard[]) {
+  if (isEditingCards.value) canvasDirty.value = true
   workspace.value = { ...workspace.value, cards }
 }
 
+function updateKuboWorkspaceRegion(region: KuboWorkspaceRegion | null) {
+  if (isEditingCards.value) canvasDirty.value = true
+  workspace.value = { ...workspace.value, kuborWorkspace: region }
+}
+
 function updateCanvasSettings(settings: CanvasSettings) {
-  workspace.value = { ...workspace.value, settings }
+  agentPresets.value = updateKuboAgentPreset(agentPresets.value, agentPresets.value.activePresetId, {
+    personality: settings.personality
+  })
+  workspace.value = {
+    ...workspace.value,
+    settings: {
+      ...settings,
+      personality: getActiveKuboAgentPreset(agentPresets.value).personality
+    }
+  }
+}
+
+function focusAgentPreset(id: KuboAgentPresetId) {
+  agentPresets.value = focusKuboAgentPreset(agentPresets.value, id)
+}
+
+function openAgentPricing() {
+  isHubOpen.value = false
+  isPricingOpen.value = true
 }
 
 function updateDesktopChatMode(modeValue: DesktopChatMode) {
@@ -347,7 +456,7 @@ function resetCanvasView() {
       panY: defaults.panY
     }
   }
-  showSavedFeedback('已回到默认视图')
+  showSavedFeedback(t('canvas.resetView'))
 }
 
 function clearCanvas() {
@@ -369,10 +478,10 @@ function updateIdentity(next: KuboIdentity) {
 function updateAgentProfile(payload: { agentName: string; instructions: string }) {
   identity.value = {
     ...identity.value,
-    agentName: payload.agentName.trim() || 'Kubor',
+    agentName: payload.agentName.trim() || getActiveKuboAgentPreset(agentPresets.value).agentName,
     soulMd: payload.instructions
   }
-  showSavedFeedback('已更新助手设定')
+  showSavedFeedback(t('settings.profileUpdated'))
 }
 
 function stepSearchMatch(delta: -1 | 1) {
@@ -391,11 +500,15 @@ function regenerateUsername() {
     displayName: nextName,
     avatarTone: pickAvatarTone(nextName)
   }
-  showSavedFeedback(`已切换为 ${nextName}`)
+  showSavedFeedback(t('settings.switchedName', { name: nextName }))
 }
 
 watch(workspace, (next) => {
   saveKuboWorkspace(next)
+}, { deep: true })
+
+watch(agentPresets, (next) => {
+  saveKuboAgentPresets(next)
 }, { deep: true })
 
 watch(identity, (next) => {
@@ -465,201 +578,6 @@ function commitAgentState(next: AgentState) {
   window.dispatchEvent(new CustomEvent(AGENT_STATE_EVENT, { detail: next }))
 }
 
-function serializeAgentState(state: AgentState) {
-  return JSON.stringify(state)
-}
-
-function rememberRemoteSnapshot(snapshot: string) {
-  lastRemoteSnapshot = snapshot
-  try { localStorage.setItem(REMOTE_SNAPSHOT_KEY, snapshot) } catch { return }
-}
-
-async function replaceAgentState(next: AgentState, fromRemote = false) {
-  const snapshot = serializeAgentState(next)
-  if (fromRemote) {
-    rememberRemoteSnapshot(snapshot)
-    for (const notification of next.notifications) notifiedNotificationIds.add(notification.id)
-  }
-  applyingRemoteState = true
-  agentState.value = next
-  saveAgentState(next)
-  await nextTick()
-  applyingRemoteState = false
-  if (!fromRemote) scheduleRemoteSave()
-}
-
-function enqueueRemoteSync<T>(task: () => Promise<T>): Promise<T> {
-  const res = remoteSyncQueue.then(task, task)
-  remoteSyncQueue = res.then(() => undefined, () => undefined)
-  return res
-}
-
-function cancelRemoteSave() {
-  if (remoteSaveTimer !== undefined) window.clearTimeout(remoteSaveTimer)
-  remoteSaveTimer = undefined
-}
-
-function scheduleRemoteSave() {
-  if (!accountToken.value || applyingRemoteState) return
-  if (serializeAgentState(agentState.value) === lastRemoteSnapshot) return
-  cancelRemoteSave()
-  remoteSaveTimer = window.setTimeout(() => {
-    remoteSaveTimer = undefined
-    void saveRemoteStateNow()
-  }, REMOTE_SAVE_DEBOUNCE_MS)
-}
-
-async function saveRemoteStateNow(): Promise<boolean> {
-  const token = accountToken.value
-  if (!token) return false
-  accountSyncStatus.value = 'syncing'
-  try {
-    await enqueueRemoteSync(async () => {
-      if (accountToken.value !== token) return
-      const snapshot = agentState.value
-      await agentClient.saveRemoteState(snapshot)
-      if (accountToken.value === token) lastRemoteSnapshot = serializeAgentState(snapshot)
-    })
-    if (accountToken.value !== token) return false
-    accountSyncStatus.value = 'synced'
-    return true
-  } catch (error) {
-    if (accountToken.value === token) {
-      accountSyncStatus.value = 'error'
-      accountError.value = error instanceof Error ? error.message : '数据同步失败，请稍后重试。'
-    }
-    return false
-  }
-}
-
-async function refreshRemoteState(): Promise<boolean> {
-  const token = accountToken.value
-  if (!token) return false
-  accountSyncing.value = true
-  accountSyncStatus.value = 'syncing'
-  accountError.value = ''
-  try {
-    const remote = await enqueueRemoteSync(() => agentClient.getRemoteState())
-    if (accountToken.value !== token) return false
-    if (remote) {
-      if (serializeAgentState(remote) !== serializeAgentState(agentState.value)) {
-        await replaceAgentState(remote, true)
-      } else {
-        rememberRemoteSnapshot(serializeAgentState(remote))
-      }
-    } else {
-      const saved = await saveRemoteStateNow()
-      if (!saved) return false
-    }
-    if (accountToken.value !== token) return false
-    accountSyncStatus.value = 'synced'
-    return true
-  } catch (error) {
-    if (accountToken.value === token) {
-      accountSyncStatus.value = 'error'
-      accountError.value = error instanceof Error ? error.message : '无法同步账号数据，本地使用不受影响。'
-    }
-    return false
-  } finally {
-    if (accountToken.value === token) accountSyncing.value = false
-  }
-}
-
-async function sendAccountCode() {
-  if (accountCodeSending.value) return
-  accountCodeSending.value = true
-  accountError.value = ''
-  accountNotice.value = ''
-  try {
-    await agentClient.requestCode(accountEmail.value.trim())
-    accountNotice.value = '验证码已发送，请查看邮箱。'
-  } catch (error) {
-    accountError.value = error instanceof Error ? error.message : '验证码发送失败，请稍后重试。'
-  } finally {
-    accountCodeSending.value = false
-  }
-}
-
-const SESSION_HINT_KEY = 'kubo.auth.sessionHint.v1'
-
-async function restoreSession() {
-  if (accountToken.value) {
-    try { localStorage.setItem(SESSION_HINT_KEY, '1') } catch { /* noop */ }
-    void refreshRemoteState()
-    return
-  }
-  if (!readPreference(SESSION_HINT_KEY)) {
-    return
-  }
-  accountRestoring.value = true
-  try {
-    const session = await agentClient.refreshSession()
-    agentTokenStorage.set(session.token)
-    accountToken.value = session.token
-    await refreshRemoteState()
-  } catch {
-    try { localStorage.removeItem(SESSION_HINT_KEY) } catch { /* noop */ }
-    agentTokenStorage.clear()
-    accountToken.value = ''
-    accountError.value = ''
-  } finally {
-    accountRestoring.value = false
-  }
-}
-
-async function signInWithCode() {
-  if (accountSigningIn.value) return
-  accountSigningIn.value = true
-  accountError.value = ''
-  accountNotice.value = ''
-  try {
-    const session = await agentClient.verifyCode(accountEmail.value.trim(), accountCode.value.trim())
-    agentTokenStorage.set(session.token)
-    try { localStorage.setItem(SESSION_HINT_KEY, '1') } catch { /* noop */ }
-    accountToken.value = session.token
-    accountCode.value = ''
-    if (identity.value.displayName === 'Kuber123') {
-      const derived = deriveUsernameFromEmail(accountEmail.value.trim())
-      identity.value = {
-        ...identity.value,
-        displayName: derived,
-        avatarTone: pickAvatarTone(derived)
-      }
-    }
-    cancelRemoteSave()
-    const synced = await refreshRemoteState()
-    accountNotice.value = synced ? '登录成功，学习数据已同步。' : '登录成功，本地使用不受影响。'
-  } catch (error) {
-    accountError.value = error instanceof Error ? error.message : '登录失败，请检查验证码后重试。'
-  } finally {
-    accountSigningIn.value = false
-  }
-}
-
-async function signOut() {
-  if (accountSigningOut.value) return
-  accountSigningOut.value = true
-  accountError.value = ''
-  accountNotice.value = ''
-  cancelRemoteSave()
-  await saveRemoteStateNow()
-  try {
-    await agentClient.logout()
-  } catch {
-    // ignore remote failure on signout
-  } finally {
-    try { localStorage.removeItem(SESSION_HINT_KEY) } catch { /* noop */ }
-    agentTokenStorage.clear()
-    accountToken.value = ''
-    accountCode.value = ''
-    accountSyncStatus.value = 'idle'
-    accountSigningOut.value = false
-    accountNotice.value = '已退出登录，本地画布与记忆仍保留。'
-  }
-}
-
-watch(agentState, () => scheduleRemoteSave(), { deep: true })
-
 function openHubAtSection(section: SettingsSection = 'persona') {
   hubInitialSection.value = section
   isHubOpen.value = true
@@ -678,6 +596,8 @@ function handleMobileOpenHub(section?: 'persona' | 'support') {
 }
 
 function onMobileTouchStart(event: TouchEvent) {
+  mobileSwipeActive.value = false
+  mobileSwipeOffset.value = 0
   if (isDesktop.value || isEditingCards.value || isAgentOpen.value || isHubOpen.value || isSupportOpen.value) {
     mobileTouchStart = null
     return
@@ -686,22 +606,43 @@ function onMobileTouchStart(event: TouchEvent) {
   if (!touch) return
   const target = event.target as HTMLElement | null
   const ignore = Boolean(target?.closest('[data-card-id], button, input, textarea, select'))
-  mobileTouchStart = { x: touch.clientX, y: touch.clientY, ignore }
+  const width = (event.currentTarget as HTMLElement | null)?.clientWidth ?? window.innerWidth
+  mobileTouchStart = { x: touch.clientX, y: touch.clientY, ignore, width }
 }
 
-function onMobileTouchEnd(event: TouchEvent) {
-  if (!mobileTouchStart || mobileTouchStart.ignore) {
-    mobileTouchStart = null
-    return
-  }
-  const touch = event.changedTouches[0]
+function onMobileTouchMove(event: TouchEvent) {
+  if (!mobileTouchStart || mobileTouchStart.ignore) return
+  const touch = event.touches[0]
   if (!touch) return
   const dx = touch.clientX - mobileTouchStart.x
   const dy = touch.clientY - mobileTouchStart.y
-  mobileTouchStart = null
-  if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-    mobilePage.value = dx < 0 ? 'inbox' : 'home'
+  if (!mobileSwipeActive.value) {
+    if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy) * 1.2) return
+    mobileSwipeActive.value = true
   }
+  event.preventDefault()
+  const base = mobilePage.value === 'inbox' ? -mobileTouchStart.width : 0
+  const raw = base + dx
+  mobileSwipeOffset.value = raw > 0
+    ? raw * 0.22
+    : raw < -mobileTouchStart.width
+      ? -mobileTouchStart.width + (raw + mobileTouchStart.width) * 0.22
+      : raw
+}
+
+function settleMobileSwipe() {
+  if (!mobileTouchStart) return
+  const width = mobileTouchStart.width
+  if (mobileSwipeActive.value) {
+    mobilePage.value = mobileSwipeOffset.value < -width * 0.5 ? 'inbox' : 'home'
+  }
+  mobileTouchStart = null
+  mobileSwipeActive.value = false
+  mobileSwipeOffset.value = 0
+}
+
+function onMobileTouchEnd() {
+  settleMobileSwipe()
 }
 
 async function openAgent() {
@@ -749,6 +690,13 @@ async function playReplyPlan(plan: KuboReplyPlan, runId: number): Promise<boolea
   return true
 }
 
+async function callWorkspaceCardIdsTool(): Promise<string[]> {
+  const ids = getKuboWorkspaceCardIds(workspace.value.cards, workspace.value.kuborWorkspace)
+  readingCardIds.value = new Set(ids)
+  await Promise.resolve()
+  return ids
+}
+
 async function sendAgentMessage(message: string) {
   const content = message.trim()
   if (!content || agentSending.value) return
@@ -759,23 +707,34 @@ async function sendAgentMessage(message: string) {
   try {
     commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
 
-    const localAction = interpretLocalCanvasCommand(content, workspace.value.cards)
+    const scopedIds = await callWorkspaceCardIdsTool()
+    const scopedIdSet = new Set(scopedIds)
+    const scopedCards = workspace.value.cards.filter((card) => scopedIdSet.has(card.id))
+    let localAction: LocalCanvasActionResult
+    try {
+      localAction = scopedCards.length > 0
+        ? interpretLocalCanvasCommand(content, scopedCards)
+        : { handledLocally: false, cards: scopedCards }
+    } finally {
+      readingCardIds.value = new Set()
+    }
     let primaryReply: string
     if (localAction.handledLocally && localAction.reply) {
+      const outsideCards = workspace.value.cards.filter((card) => !scopedIdSet.has(card.id))
       workspace.value = {
         ...workspace.value,
-        cards: localAction.cards,
+        cards: [...outsideCards, ...localAction.cards],
         settings: { ...workspace.value.settings, onboardingDismissed: true }
       }
       primaryReply = localAction.reply
-      showSavedFeedback('画布已更新')
+      showSavedFeedback(t('canvas.updated'))
     } else {
       const preview = content.length > 60 ? `${content.slice(0, 60)}…` : content
-      primaryReply = `本地演示：我收到「${preview}」。当前对话尚未连接 Agent API。`
+      primaryReply = `我收到「${preview}」。当前对话尚未连接 Agent API。`
     }
 
     const plan = createKuboReplyPlan({
-      personality: workspace.value.settings.personality,
+      personality: getActiveKuboAgentPreset(agentPresets.value).personality,
       primaryReply,
       cardCount: workspace.value.cards.length
     })
@@ -796,12 +755,12 @@ function handleFollowLink(payload: { url: string; title: string }) {
   workspace.value = {
     ...workspace.value,
     cards: workspace.value.cards.map((card) => (
-      card.type === 'material' && card.material?.url === payload.url
-        ? { ...card, material: { ...card.material, monitoringActive: true } }
+      card.type === 'link' && card.linkUrl === payload.url
+        ? { ...card, monitoringActive: true }
         : card
     ))
   }
-  showSavedFeedback(`已持续关注 ${payload.title}`)
+  showSavedFeedback(t('canvas.followTitle', { title: payload.title }))
 }
 
 function addManualMemory(content: string) {
@@ -828,7 +787,7 @@ function addAgentSource(payload: { url: string; keywords: string[] }) {
     commitAgentState(addAgentSourceToState(loadAgentState(), payload))
     agentError.value = ''
   } catch (error) {
-    agentError.value = error instanceof Error ? error.message : '无法添加来源。'
+    agentError.value = error instanceof Error ? error.message : t('errors.addSourceFailed')
   }
 }
 
@@ -860,15 +819,8 @@ async function scanAgentSources(automatic = false) {
         : source
     })
     commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, response.result))
-    if (response.result.notification) {
-      const updateCard = createCanvasCard('agent-update', {
-        title: response.result.notification.title,
-        agentBody: response.result.notification.body
-      })
-      updateCards([...workspace.value.cards, updateCard])
-    }
   } catch (error) {
-    if (!automatic) agentError.value = error instanceof Error ? error.message : '来源检查失败，请稍后重试。'
+    if (!automatic) agentError.value = error instanceof Error ? error.message : t('errors.scanFailed')
   } finally {
     agentScanning.value = false
   }
@@ -897,7 +849,7 @@ function markAllAgentNotificationsRead() {
     ...current,
     notifications: current.notifications.map((n) => ({ ...n, read: true }))
   })
-  showSavedFeedback('已全部标为已读')
+  showSavedFeedback(t('errors.allRead'))
 }
 
 // Push notifications
@@ -996,145 +948,13 @@ watch(() => agentState.value.notifications.map((item) => item.id), (ids) => {
   }
 })
 
-// Preserved Electron/Android capture & analysis handlers
-async function startCapture() {
-  if (mode.value === 'loading') return
-  isAgentOpen.value = false
-  if (isAndroid.value) {
-    await pickAndroidPhoto()
-    return
-  }
-  errorMessage.value = ''
-  notice.value = ''
-  result.value = null
-  selectionRect.value = null
-  mode.value = 'selecting'
-  if (window.studyLens) {
-    try {
-      await window.studyLens.setInteractive(true)
-      await window.studyLens.showCapture()
-    } catch {
-      mode.value = 'error'
-      errorMessage.value = '无法启动屏幕截取。'
-    }
-  }
-}
-
-async function pickAndroidPhoto() {
-  try {
-    const photo = await Camera.getPhoto({
-      source: CameraSource.Photos,
-      resultType: CameraResultType.DataUrl,
-      quality: 85
-    })
-    if (!photo.dataUrl) return
-    androidImage.value = photo.dataUrl
-    isCropping.value = true
-  } catch {
-    return
-  }
-}
-
-async function handleCapture(rect: CaptureRect) {
-  if (!window.studyLens) {
-    mode.value = 'idle'
-    return
-  }
-  selectionRect.value = rect
-  mode.value = 'loading'
-  try {
-    await analyzeImage(await window.studyLens.captureScreen(rect))
-  } catch {
-    mode.value = 'error'
-    errorMessage.value = '屏幕截取失败。'
-  }
-}
-
-async function handleAndroidCrop(payload: { dataUrl: string; rect: CaptureRect }) {
-  isCropping.value = false
-  androidImage.value = ''
-  await analyzeImage({
-    dataUrl: payload.dataUrl,
-    mimeType: 'image/png',
-    width: payload.rect.width,
-    height: payload.rect.height
-  })
-}
-
-function cancelAndroidCrop() {
-  isCropping.value = false
-  androidImage.value = ''
-}
-
-async function analyzeImage(image: ImagePayload) {
-  mode.value = 'loading'
-  feedbackStatus.value = 'loading'
-  feedbackLabel.value = 'Kubor 正在理解图片…'
-  try {
-    const outcome = await service.value.analyze(image, profile.value)
-    result.value = outcome.result
-    fromCache.value = outcome.fromCache
-    mode.value = 'result'
-    if (!isElectron.value) {
-      const card = createCanvasCard('material', {
-        title: `${outcome.result.sourceLanguage}材料`,
-        material: {
-          kind: 'image',
-          imageDataUrl: image.dataUrl,
-          summary: `${outcome.result.summary}\n${outcome.result.translation}`
-        }
-      })
-      updateCards([...workspace.value.cards, card])
-      mode.value = 'idle'
-      showSavedFeedback('已解析并加入画布')
-    } else {
-      feedbackStatus.value = 'idle'
-    }
-  } catch (error) {
-    feedbackStatus.value = 'idle'
-    errorMessage.value = error instanceof Error ? error.message : '分析失败。'
-    mode.value = 'error'
-  }
-}
-
-function handleCancel() {
-  mode.value = 'idle'
-  if (window.studyLens) void window.studyLens.hideCapture()
-}
-
-function markKnown(word: WordAnalysis) {
-  profile.value = markWordKnown(profile.value, word)
-  if (result.value) result.value = filterAnalysis(result.value, profile.value)
-}
-
-function addReview(word: WordAnalysis) {
-  if (!result.value) return
-  profile.value = addWordToReview(profile.value, word, result.value.originalText)
-}
-
-function closeResult() {
-  isAgentOpen.value = false
-  result.value = null
-  selectionRect.value = null
-  mode.value = 'idle'
-  if (window.studyLens) void window.studyLens.hideCapture()
-}
-
-function syncAgentState(event: Event) {
-  if (event instanceof CustomEvent) return
-  if (!(event instanceof StorageEvent) || event.key !== AGENT_STORAGE_KEY) return
-  const next = loadAgentState()
-  const snapshot = serializeAgentState(next)
-  const fromRemote = readPreference(REMOTE_SNAPSHOT_KEY) === snapshot
-  void replaceAgentState(next, fromRemote)
-}
-
 function handleResize() {
   viewportWidth.value = window.innerWidth
+  viewportHeight.value = window.innerHeight
 }
 
-function handleWindowFocus() {
-  if (accountToken.value) void refreshRemoteState()
+function handleHashChange() {
+  locationHash.value = window.location.hash
 }
 
 function handleVisibilityChange() {
@@ -1166,6 +986,7 @@ onMounted(() => {
     void electronBridge()?.setAgentContext(result.value)
   }
   window.addEventListener('resize', handleResize)
+  window.addEventListener('hashchange', handleHashChange)
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.addEventListener('focus', handleWindowFocus)
@@ -1194,6 +1015,7 @@ onBeforeUnmount(() => {
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener('hashchange', handleHashChange)
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.removeEventListener('focus', handleWindowFocus)
@@ -1204,8 +1026,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- Electron Standalone Agent Window -->
-  <main v-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
+  <main v-if="isWidgetMatrixPreview" class="min-h-dvh">
+    <KuboWidgetMatrixPreview />
+  </main>
+
+  <KuboAuthGate
+    v-else-if="!localSession"
+    @authenticated="localSession = $event"
+  />
+
+  <template v-else>
+    <!-- Electron Standalone Agent Window -->
+    <main v-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
     <KuboChatDialog
       :open="true"
       :standalone="true"
@@ -1215,7 +1047,7 @@ onBeforeUnmount(() => {
       :error="agentError"
       :orb-mood="orbMood"
       :agent-name="identity.agentName"
-      :agent-avatar-url="identity.agentAvatarUrl"
+      :agent-avatar-url="chatAgentAvatarUrl"
       :user-name="identity.userName"
       :user-avatar-url="identity.userAvatarUrl"
       :avatar-tone="identity.avatarTone"
@@ -1239,18 +1071,29 @@ onBeforeUnmount(() => {
 
     <!-- Main Kubo Canvas Shell -->
     <main v-if="!isElectron" class="relative flex min-h-dvh w-full bg-[#f5f5f2] text-zinc-900 overflow-hidden dark:bg-[#111214] dark:text-zinc-100">
-      <!-- Desktop Top-Left Profile Entry + Compact Inbox -->
-      <div class="hidden lg:flex fixed top-5 left-6 z-30 items-center gap-2.5">
-        <KuboTopLeftProfile
-          :display-name="identity.displayName"
-          :user-name="identity.userName"
-          :avatar-tone="identity.avatarTone"
-          :user-avatar-url="identity.userAvatarUrl"
-          :is-authenticated="isAuthenticated"
-          @open-settings="openHubAtSection('persona')"
-          @open-pricing="openPricing"
-          @open-support="isSupportOpen = true"
-        />
+      <!-- Desktop Top-Left Profile Entry + Windows Search + Compact Inbox -->
+      <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-start gap-2.5">
+        <div class="relative min-w-0">
+          <KuboTopLeftProfile
+            :display-name="identity.displayName"
+            :user-name="identity.userName"
+            :avatar-tone="identity.avatarTone"
+            :user-avatar-url="identity.userAvatarUrl"
+            :is-authenticated="isAuthenticated"
+            @open-settings="openHubAtSection('persona')"
+            @open-pricing="openPricing"
+            @open-support="isSupportOpen = true"
+          />
+          <KuboWindowsSearch
+            v-if="isDesktop && workspace.settings.showWindowsSearch"
+            class="absolute top-full left-0 mt-2.5 w-auto"
+            :query="canvasSearchQuery"
+            :match-count="matchedCardIds.length"
+            :active-match-index="activeMatchIndex"
+            @update:query="canvasSearchQuery = $event"
+            @step-match="stepSearchMatch"
+          />
+        </div>
         <KuboDesktopInbox
           :notifications="agentState.notifications"
           :unread-count="agentUnreadCount"
@@ -1265,6 +1108,7 @@ onBeforeUnmount(() => {
         :display-name="identity.displayName"
         :user-name="identity.userName"
         :agent-name="identity.agentName"
+        :agent-avatar-url="customAgentAvatarUrl"
         :avatar-tone="identity.avatarTone"
         :user-avatar-url="identity.userAvatarUrl"
         :is-authenticated="isAuthenticated"
@@ -1274,6 +1118,9 @@ onBeforeUnmount(() => {
         :match-count="matchedCardIds.length"
         :active-match-index="activeMatchIndex"
         :is-editing="isEditingCards"
+        :operate-dirty="canvasDirty"
+        :palette-close-signal="operatePaletteCloseSignal"
+        :resize-dock-open="resizeDockOpen"
         :swap-actions="workspace.settings.swapMobileActions"
         :active-page="mobilePage"
         :can-screen-capture="isAndroid"
@@ -1300,12 +1147,21 @@ onBeforeUnmount(() => {
           :cards="workspace.cards"
           :settings="workspace.settings"
           :layout="effectiveLayout"
+          :grid-columns="canvasGridColumns"
           :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
+          :kubor-workspace="workspace.kuborWorkspace"
+          :is-desktop="isDesktop"
+          :read-locked-card-ids="readingCardIds"
           :search-query="canvasSearchQuery"
           :active-match-id="activeMatchId"
           :show-bottom-add-button="true"
+          :show-finish-button="isDesktop"
+          :resize-dock-open="resizeDockOpen"
+          :on-card-operation="handleCardOperation"
+          :on-resize-dock-open-change="setResizeDockOpen"
           @update:cards="updateCards"
+          @update:kubor-workspace="updateKuboWorkspaceRegion"
           @update:settings="updateCanvasSettings"
           @update:is-editing="isEditingCards = $event"
           @clear-search="canvasSearchQuery = ''"
@@ -1320,12 +1176,15 @@ onBeforeUnmount(() => {
         v-else
         class="min-w-0 flex-1 overflow-hidden"
         @touchstart.passive="onMobileTouchStart"
+        @touchmove="onMobileTouchMove"
         @touchend.passive="onMobileTouchEnd"
+        @touchcancel.passive="settleMobileSwipe"
       >
         <div
           data-testid="mobile-swipe-track"
-          class="flex h-full w-[200%] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          :style="{ transform: mobilePage === 'inbox' ? 'translateX(-50%)' : 'translateX(0%)' }"
+          class="flex h-full w-[200%] ease-[cubic-bezier(0.22,1,0.36,1)]"
+          :class="mobileSwipeActive ? 'transition-none' : 'transition-transform duration-300'"
+          :style="{ transform: mobileSwipeActive ? `translate3d(calc(-50% + ${mobileSwipeOffset}px), 0, 0)` : mobilePage === 'inbox' ? 'translateX(-50%)' : 'translateX(0%)' }"
         >
           <div class="w-1/2 shrink-0 min-w-0">
             <KuboCanvas
@@ -1333,11 +1192,16 @@ onBeforeUnmount(() => {
               :cards="workspace.cards"
               :settings="workspace.settings"
               :layout="effectiveLayout"
+              :grid-columns="canvasGridColumns"
               :can-screen-capture="isAndroid"
               :is-editing="isEditingCards"
               :search-query="canvasSearchQuery"
               :active-match-id="activeMatchId"
               :show-bottom-add-button="false"
+              :show-finish-button="isDesktop"
+              :resize-dock-open="resizeDockOpen"
+              :on-card-operation="handleCardOperation"
+              :on-resize-dock-open-change="setResizeDockOpen"
               @update:cards="updateCards"
               @update:settings="updateCanvasSettings"
               @update:is-editing="isEditingCards = $event"
@@ -1369,7 +1233,7 @@ onBeforeUnmount(() => {
         :error="agentError"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
-        :agent-avatar-url="identity.agentAvatarUrl"
+        :agent-avatar-url="chatAgentAvatarUrl"
         :user-name="identity.userName"
         :user-avatar-url="identity.userAvatarUrl"
         :avatar-tone="identity.avatarTone"
@@ -1385,7 +1249,24 @@ onBeforeUnmount(() => {
         v-if="isDesktop && !isAgentOpen"
         class="fixed right-6 bottom-6 z-30"
       >
+        <button
+          v-if="customAgentAvatarUrl"
+          type="button"
+          data-testid="kubo-agent-avatar-button"
+          :aria-label="t('nav.openAgent', { name: identity.agentName })"
+          class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35 sm:h-16 sm:w-16 dark:bg-[#23252b] dark:ring-white/10"
+          @click="openAgent"
+        >
+          <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
+          <span
+            v-if="agentUnreadCount > 0"
+            class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
+          >
+            {{ agentUnreadCount > 9 ? '9+' : agentUnreadCount }}
+          </span>
+        </button>
         <KuboOrb
+          v-else
           :mood="orbMood"
           :unread-count="agentUnreadCount"
           :open="isAgentOpen"
@@ -1395,6 +1276,7 @@ onBeforeUnmount(() => {
 
       <!-- Custom Rounded-Cube Loading / Save Feedback -->
       <KuboFeedbackMotion :status="feedbackStatus" :label="feedbackLabel" />
+      <KuboSnakeEasterEgg />
 
       <!-- Mobile / Tablet Fullscreen Kubor Chat View -->
       <KuboChatDialog
@@ -1406,7 +1288,7 @@ onBeforeUnmount(() => {
         :error="agentError"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
-        :agent-avatar-url="identity.agentAvatarUrl"
+        :agent-avatar-url="chatAgentAvatarUrl"
         :user-name="identity.userName"
         :user-avatar-url="identity.userAvatarUrl"
         :avatar-tone="identity.avatarTone"
@@ -1423,7 +1305,11 @@ onBeforeUnmount(() => {
         :open="isHubOpen"
         :initial-section="hubInitialSection"
         :identity="identity"
+        :agent-presets="agentPresets"
+        :is-mobile="!isDesktop"
+        :is-desktop="isDesktop"
         :canvas-settings="workspace.settings"
+        :language="languagePreference"
         :card-count="workspace.cards.length"
         :agent-state="agentState"
         :orb-mood="orbMood"
@@ -1450,8 +1336,11 @@ onBeforeUnmount(() => {
         :scanning="agentScanning"
         @close="isHubOpen = false"
         @update:identity="updateIdentity"
+        @focus-agent-preset="focusAgentPreset"
+        @unlock-agent-preset="openAgentPricing"
         @regenerate-username="regenerateUsername"
         @update:canvas-settings="updateCanvasSettings"
+        @update:language="languagePreference = $event"
         @reset-view="resetCanvasView"
         @clear-canvas="clearCanvas"
         @update:level="level = $event"
@@ -1497,7 +1386,7 @@ onBeforeUnmount(() => {
       :rect="selectionRect"
       :from-cache="fromCache"
       :review-count="reviewCount"
-      :notice="notice"
+      notice=""
       @close="closeResult"
       @mark-known="markKnown"
       @add-review="addReview"
@@ -1507,11 +1396,28 @@ onBeforeUnmount(() => {
       v-if="isElectron && mode === 'result'"
       class="fixed bottom-6 right-6 z-50"
     >
+      <button
+        v-if="customAgentAvatarUrl"
+        type="button"
+        :aria-label="t('nav.openAgent', { name: identity.agentName })"
+        class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35 sm:h-16 sm:w-16 dark:bg-[#23252b] dark:ring-white/10"
+        @click="openAgent"
+      >
+        <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
+        <span
+          v-if="agentUnreadCount > 0"
+          class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
+        >
+          {{ agentUnreadCount > 9 ? '9+' : agentUnreadCount }}
+        </span>
+      </button>
       <KuboOrb
+        v-else
         :mood="orbMood"
         :unread-count="agentUnreadCount"
         @click="openAgent"
       />
     </div>
+  </template>
   </template>
 </template>

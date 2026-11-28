@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
   >
     <header class="panel-header">
       <div>
-        <p class="eyebrow">STUDYLENS</p>
+        <p class="eyebrow">KUBO</p>
         <h2>{{ fromCache ? '缓存结果' : '分析完成' }}</h2>
       </div>
       <button class="icon-button" type="button" aria-label="关闭结果" @click="emit('close')">×</button>

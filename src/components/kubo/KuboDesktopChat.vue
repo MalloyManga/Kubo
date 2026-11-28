@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   ArrowUp,
+  Camera as CameraIcon,
   Check,
   FileText,
+  ImagePlus,
+  Link2,
   ListChecks,
   Maximize2,
   Minus,
@@ -12,14 +16,20 @@ import {
   PictureInPicture2,
   Plus,
   Sparkles,
-  Square
+  Square,
+  X
 } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { DesktopChatMode } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import { getAvatarInitials } from '../../core/kubo-username'
+import { useChatAttachments } from '../../composables/use-chat-attachments'
+import KuboInlineLinkEditor from './KuboInlineLinkEditor.vue'
 import KuboOrb from './KuboOrb.vue'
+import defaultKuborAvatar from '../../assets/kubor-avatar.png'
+
+const { t, locale } = useI18n()
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -42,6 +52,8 @@ const props = withDefaults(defineProps<{
   avatarTone: '#02A3FE'
 })
 
+const resolvedAgentAvatarUrl = computed(() => props.agentAvatarUrl || defaultKuborAvatar)
+
 const emit = defineEmits<{
   close: []
   'update:mode': [mode: DesktopChatMode]
@@ -53,11 +65,25 @@ const emit = defineEmits<{
 const draft = ref('')
 const showModeMenu = ref(false)
 const listRef = ref<HTMLElement | null>(null)
-const inputRef = ref<HTMLTextAreaElement | null>(null)
+const editorRef = ref<InstanceType<typeof KuboInlineLinkEditor> | null>(null)
+const imageInputRef = ref<HTMLInputElement | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+const composerWrapRef = ref<HTMLElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
+const showAttachMenu = ref(false)
+const showLinkComposer = ref(false)
+const linkDraft = ref('')
+const attachments = useChatAttachments(t)
+const { pendingAttachments, attachmentError } = attachments
 const activityText = ref('')
 let activityTimer: number | undefined
 const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
+const linkAttachments = computed(() => pendingAttachments.value.flatMap((attachment) => (
+  attachment.kind === 'link' && attachment.url
+    ? [{ id: attachment.id, url: attachment.url, name: attachment.name }]
+    : []
+)))
+const stackedAttachments = computed(() => pendingAttachments.value.filter((attachment) => attachment.kind !== 'link'))
 
 const quickActions = [
   { label: '整理画布上的对象', icon: ListChecks },
@@ -79,9 +105,11 @@ async function scrollBottom() {
 
 watch(() => [props.open, props.mode, props.state.messages.length, props.sending] as const, async ([isOpen]) => {
   if (isOpen) {
+    showAttachMenu.value = false
+    showLinkComposer.value = false
     await scrollBottom()
     await nextTick()
-    inputRef.value?.focus()
+    editorRef.value?.focus()
   }
 })
 
@@ -99,17 +127,30 @@ watch(() => [props.sending, props.orbMood] as const, ([sending, mood]) => {
 }, { immediate: true })
 
 function submitMessage(text?: string) {
-  const value = (text ?? draft.value).trim()
-  if (!value || props.sending) return
-  emit('send', value)
+  const composed = attachments.buildOutgoingMessage(text ?? draft.value)
+  if (!composed || props.sending) return
+  emit('send', composed)
+  showAttachMenu.value = false
+  showLinkComposer.value = false
+  attachments.clearAttachments()
   if (!text) draft.value = ''
 }
 
-function handleInputKeydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-    event.preventDefault()
-    submitMessage()
-  }
+function addLinkAttachment() {
+  const url = attachments.addLink(linkDraft.value)
+  if (!url) return
+  linkDraft.value = ''
+  showLinkComposer.value = false
+  showAttachMenu.value = false
+  editorRef.value?.insertLink(url)
+}
+
+function addInlineLink(attachment: { id: string; url: string; name: string }) {
+  pendingAttachments.value = [...pendingAttachments.value, { id: attachment.id, kind: 'link', name: attachment.name, url: attachment.url }]
+}
+
+function removeAttachment(id: string) {
+  attachments.removeAttachment(id)
 }
 
 function setMode(next: DesktopChatMode) {
@@ -125,9 +166,21 @@ function handleDocumentClick(event: MouseEvent) {
   }
 }
 
+function handleDocumentPointerDown(event: PointerEvent) {
+  if (!showAttachMenu.value && !showLinkComposer.value) return
+  const target = event.target as Node | null
+  if (composerWrapRef.value && target && !composerWrapRef.value.contains(target)) {
+    showAttachMenu.value = false
+    showLinkComposer.value = false
+  }
+}
+
 function handleEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.open && !event.isComposing) {
-    if (showModeMenu.value) {
+    if (showAttachMenu.value || showLinkComposer.value) {
+      showAttachMenu.value = false
+      showLinkComposer.value = false
+    } else if (showModeMenu.value) {
       showModeMenu.value = false
     } else {
       emit('close')
@@ -136,13 +189,16 @@ function handleEscape(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  attachments.bindInputs(imageInputRef.value, fileInputRef.value)
   document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('pointerdown', handleDocumentPointerDown)
   window.addEventListener('keydown', handleEscape)
   if (props.open) void scrollBottom()
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('pointerdown', handleDocumentPointerDown)
   window.removeEventListener('keydown', handleEscape)
   if (activityTimer !== undefined) window.clearInterval(activityTimer)
 })
@@ -150,7 +206,7 @@ onBeforeUnmount(() => {
 function formatTime(iso: string): string {
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return ''
-  return new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  return new Date(t).toLocaleTimeString(locale.value === 'zh-CN' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' })
 }
 </script>
 
@@ -167,7 +223,7 @@ function formatTime(iso: string): string {
     <aside
       v-if="open"
       role="region"
-      aria-label="Kubor 学习对话"
+      :aria-label="t('chat.desktopRegion')"
       data-testid="kubo-desktop-chat"
       :data-chat-mode="mode"
       class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-all duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
@@ -182,11 +238,16 @@ function formatTime(iso: string): string {
       <!-- Clean Borderless Header -->
       <header class="flex h-12 shrink-0 items-center justify-between px-4">
         <div class="flex items-center gap-2.5 min-w-0">
-          <KuboOrb size="sm" :interactive="false" :mood="orbMood" />
+          <KuboOrb
+            size="sm"
+            :mood="orbMood"
+            :interactive="false"
+            class="!h-9 !w-9 !shadow-none !ring-0"
+          />
           <div class="flex items-baseline gap-2 min-w-0">
             <h2 class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ agentName }}</h2>
             <span class="hidden sm:inline text-xs text-zinc-400">
-              {{ cardCount > 0 ? `已关联 ${cardCount} 张卡片` : '画布空白' }}
+              {{ cardCount > 0 ? t('chat.linkedCards', { count: cardCount }) : t('chat.emptyCanvas') }}
             </span>
           </div>
         </div>
@@ -197,8 +258,8 @@ function formatTime(iso: string): string {
             <button
               type="button"
               data-testid="desktop-chat-mode-menu"
-              title="切换窗口模式"
-              aria-label="切换对话显示模式"
+              :title="t('chat.changeMode')"
+              :aria-label="t('chat.changeMode')"
               :aria-expanded="showModeMenu"
               class="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
               @click="showModeMenu = !showModeMenu"
@@ -225,7 +286,7 @@ function formatTime(iso: string): string {
                   :class="mode === 'sidebar' ? 'text-zinc-950 bg-white/75 dark:text-white dark:bg-white/12' : 'text-zinc-700 dark:text-zinc-300'"
                   @click="setMode('sidebar')"
                 >
-                  <span class="inline-flex items-center gap-2"><PanelRight class="h-3.5 w-3.5" /> Sidebar · 侧边栏</span>
+                  <span class="inline-flex items-center gap-2"><PanelRight class="h-3.5 w-3.5" /> {{ t('chat.sidebar') }}</span>
                   <Check v-if="mode === 'sidebar'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 </button>
                 <button
@@ -235,7 +296,7 @@ function formatTime(iso: string): string {
                   :class="mode === 'floating' ? 'text-zinc-950 bg-white/75 dark:text-white dark:bg-white/12' : 'text-zinc-700 dark:text-zinc-300'"
                   @click="setMode('floating')"
                 >
-                  <span class="inline-flex items-center gap-2"><PictureInPicture2 class="h-3.5 w-3.5" /> Floating · 悬浮窗</span>
+                  <span class="inline-flex items-center gap-2"><PictureInPicture2 class="h-3.5 w-3.5" /> {{ t('chat.floating') }}</span>
                   <Check v-if="mode === 'floating'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 </button>
                 <button
@@ -245,7 +306,7 @@ function formatTime(iso: string): string {
                   :class="mode === 'fullscreen' ? 'text-zinc-950 bg-white/75 dark:text-white dark:bg-white/12' : 'text-zinc-700 dark:text-zinc-300'"
                   @click="setMode('fullscreen')"
                 >
-                  <span class="inline-flex items-center gap-2"><Maximize2 class="h-3.5 w-3.5" /> Full screen · 全屏</span>
+                  <span class="inline-flex items-center gap-2"><Maximize2 class="h-3.5 w-3.5" /> {{ t('chat.fullscreen') }}</span>
                   <Check v-if="mode === 'fullscreen'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 </button>
               </div>
@@ -255,8 +316,8 @@ function formatTime(iso: string): string {
           <button
             type="button"
             data-testid="desktop-chat-minimize"
-            title="收起为右下角 Kubor 球"
-            aria-label="收起对话"
+            :title="t('chat.minimize')"
+            :aria-label="t('chat.minimize')"
             class="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
             @click="emit('close')"
           >
@@ -275,6 +336,7 @@ function formatTime(iso: string): string {
       ref="listRef"
       class="flex-1 overflow-y-auto px-4 py-4"
       role="log"
+      :aria-label="t('chat.conversationLog')"
       aria-live="polite"
     >
       <div
@@ -298,12 +360,16 @@ function formatTime(iso: string): string {
           class="flex flex-1 flex-col justify-center"
           :class="mode === 'fullscreen' ? 'items-center text-center py-10' : 'items-start px-1 py-4'"
         >
-          <KuboOrb size="sm" :interactive="false" :mood="orbMood" />
+          <img
+            :src="resolvedAgentAvatarUrl"
+            :alt="agentName"
+            class="h-9 w-9 rounded-full bg-white object-cover ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:ring-white/10"
+          />
           <h3 class="mt-3 text-base font-semibold tracking-tight text-zinc-900 sm:text-lg dark:text-white">
-            How can I help you today?
+            {{ t('chat.welcome') }}
           </h3>
           <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Kubor 能直接读取画布上的课表、目标与材料，帮你整理节奏。
+            {{ t('chat.welcomeDescription', { name: agentName }) }}
           </p>
 
           <div
@@ -335,7 +401,7 @@ function formatTime(iso: string): string {
               <img
                 v-if="msg.role === 'user' && userAvatarUrl"
                 :src="userAvatarUrl"
-                alt="用户头像"
+                :alt="t('chat.userAvatar')"
                 class="h-full w-full object-cover"
               />
               <div
@@ -346,12 +412,11 @@ function formatTime(iso: string): string {
                 {{ userInitials }}
               </div>
               <img
-                v-else-if="agentAvatarUrl"
-                :src="agentAvatarUrl"
+                v-else
+                :src="resolvedAgentAvatarUrl"
                 :alt="agentName"
                 class="h-full w-full object-cover"
               />
-              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
             </div>
             <div
               class="flex max-w-[78%] flex-col"
@@ -374,15 +439,13 @@ function formatTime(iso: string): string {
           <div v-if="sending" class="flex items-start gap-2.5">
             <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
               <img
-                v-if="agentAvatarUrl"
-                :src="agentAvatarUrl"
+                :src="resolvedAgentAvatarUrl"
                 :alt="agentName"
                 class="h-full w-full object-cover"
               />
-              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
             </div>
             <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
-              {{ activityText || `${agentName} 正在思考…` }}
+              {{ activityText || t('chat.thinking', { name: agentName }) }}
             </div>
           </div>
         </div>
@@ -390,48 +453,196 @@ function formatTime(iso: string): string {
     </div>
 
     <!-- Bottom Notion-Style Composer -->
-    <div class="shrink-0 p-3 pt-1" :class="mode === 'fullscreen' ? 'pb-8' : ''">
-      <form
-        class="mx-auto w-full rounded-2xl bg-[#f5f5f2] p-2.5 transition focus-within:bg-[#efefeb] dark:bg-[#27282e] dark:focus-within:bg-[#2e3038]"
-        :class="mode === 'fullscreen' ? 'max-w-2xl' : ''"
-        @submit.prevent="submitMessage()"
-      >
-        <textarea
-          ref="inputRef"
-          v-model="draft"
-          rows="2"
-          :placeholder="`Ask ${agentName}...`"
-          :disabled="sending"
-          class="max-h-28 min-h-[40px] w-full resize-none bg-transparent px-1.5 py-1 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-          @keydown="handleInputKeydown"
-        ></textarea>
-        <div class="mt-1.5 flex items-center justify-between px-1">
-          <span class="text-[11px] font-medium text-zinc-400">画布上下文已自动同步</span>
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-medium text-zinc-400">Auto</span>
+    <div ref="composerWrapRef" class="shrink-0 p-3 pt-1" :class="mode === 'fullscreen' ? 'pb-8' : ''">
+      <div class="mx-auto w-full" :class="mode === 'fullscreen' ? 'max-w-2xl' : ''">
+        <div
+          v-if="stackedAttachments.length > 0"
+          data-testid="pending-attachments"
+          class="mb-2 flex flex-col items-start gap-2 px-1"
+        >
+          <div
+            v-for="attachment in stackedAttachments"
+            :key="attachment.id"
+            class="kubo-glass flex items-center gap-2 rounded-2xl py-1.5 pr-2 pl-2 text-xs text-zinc-800 dark:text-zinc-100"
+          >
+            <img
+              v-if="attachment.kind === 'image' && attachment.dataUrl"
+              :src="attachment.dataUrl"
+              :alt="attachment.name"
+              class="h-7 w-7 rounded-lg object-cover"
+            />
+            <Link2 v-else-if="attachment.kind === 'link'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+            <FileText v-else class="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+            <span class="max-w-[140px] truncate font-medium">{{ attachment.name }}</span>
             <button
-              v-if="sending"
               type="button"
-              data-testid="desktop-chat-stop"
-              aria-label="停止"
-              class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
-              @click="emit('stop')"
+              :aria-label="t('chat.removeAttachment')"
+              class="flex h-5 w-5 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-900/10 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+              @click="removeAttachment(attachment.id)"
             >
-              <Square class="h-3 w-3 fill-current" />
-            </button>
-            <button
-              v-else
-              type="submit"
-              data-testid="desktop-chat-send"
-              aria-label="发送给 Kubor"
-              :disabled="!draft.trim()"
-              class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 disabled:text-white dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
-            >
-              <ArrowUp class="h-3.5 w-3.5" />
+              <X class="h-3 w-3" />
             </button>
           </div>
         </div>
-      </form>
+
+        <Transition
+          enter-active-class="transition duration-150 ease-out"
+          enter-from-class="opacity-0 translate-y-2 scale-95"
+          enter-to-class="opacity-100 translate-y-0 scale-100"
+          leave-active-class="transition duration-100 ease-in"
+          leave-from-class="opacity-100 translate-y-0 scale-100"
+          leave-to-class="opacity-0 translate-y-1 scale-95"
+        >
+          <div
+            v-if="showLinkComposer"
+            data-testid="chat-link-attachment-box"
+            class="kubo-glass mb-2 flex items-center gap-1.5 rounded-full py-1.5 pr-1.5 pl-3.5"
+          >
+            <Link2 class="h-4 w-4 shrink-0 text-[#02A3FE]" />
+            <input
+              v-model="linkDraft"
+              type="url"
+              :placeholder="t('chat.linkPlaceholder')"
+              class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100"
+              @keydown.enter.prevent="addLinkAttachment"
+            />
+            <button
+              type="button"
+              class="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-[#02A3FE]"
+              @click="addLinkAttachment"
+            >
+              {{ t('common.add') }}
+            </button>
+          </div>
+        </Transition>
+
+        <div class="relative">
+          <p v-if="attachmentError" class="mb-2 px-1 text-xs text-red-500" role="alert">
+            {{ attachmentError }}
+          </p>
+          <Transition
+            enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            enter-from-class="opacity-0 translate-y-2 scale-95"
+            enter-to-class="opacity-100 translate-y-0 scale-100"
+            leave-active-class="transition duration-120 ease-in"
+            leave-from-class="opacity-100 translate-y-0 scale-100"
+            leave-to-class="opacity-0 translate-y-2 scale-95"
+          >
+            <div
+              v-if="showAttachMenu"
+              data-testid="chat-attachment-menu"
+              class="kubo-glass absolute bottom-full left-0 z-40 mb-2 flex w-44 flex-col rounded-3xl p-1.5"
+            >
+              <button
+                type="button"
+                data-testid="attach-camera-btn"
+                class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                @click="attachments.takePhoto()"
+              >
+                <CameraIcon class="h-4 w-4 text-[#02A3FE]" />
+                <span>{{ t('chat.photo') }}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="attach-image-btn"
+                class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                @click="imageInputRef?.click(); showAttachMenu = false"
+              >
+                <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
+                <span>{{ t('chat.gallery') }}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="attach-file-btn"
+                class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                @click="fileInputRef?.click(); showAttachMenu = false"
+              >
+                <FileText class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
+                <span>{{ t('chat.document') }}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="attach-link-btn"
+                class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+                @click="showLinkComposer = true; showAttachMenu = false"
+              >
+                <Link2 class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
+                <span>{{ t('chat.webLink') }}</span>
+              </button>
+            </div>
+          </Transition>
+
+          <form
+            class="w-full rounded-2xl bg-[#f5f5f2] p-2.5 transition focus-within:bg-[#efefeb] dark:bg-[#27282e] dark:focus-within:bg-[#2e3038]"
+            @submit.prevent="submitMessage()"
+          >
+            <KuboInlineLinkEditor
+              ref="editorRef"
+              v-model="draft"
+              :placeholder="t('chat.ask', { name: agentName })"
+              :disabled="sending"
+              :links="linkAttachments"
+              @add-link="addInlineLink"
+              @remove-link="removeAttachment"
+              @submit="submitMessage()"
+            />
+            <div class="mt-1.5 flex items-center justify-between px-1">
+              <div class="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="chat-attach-button"
+                  :aria-label="t('chat.attachment')"
+                  :aria-expanded="showAttachMenu"
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                  :class="showAttachMenu ? 'bg-white text-[#02A3FE] dark:bg-white/15' : ''"
+                  @click="showAttachMenu = !showAttachMenu; showLinkComposer = false"
+                >
+                  <Plus class="h-4 w-4 transition-transform duration-150" :class="showAttachMenu ? 'rotate-45' : ''" />
+                </button>
+                <span class="truncate text-[11px] font-medium text-zinc-400">{{ t('chat.contextSynced') }}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-medium text-zinc-400">Auto</span>
+                <button
+                  v-if="sending"
+                  type="button"
+                  data-testid="desktop-chat-stop"
+                  :aria-label="t('chat.stop')"
+                  class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
+                  @click="emit('stop')"
+                >
+                  <Square class="h-3 w-3 fill-current" />
+                </button>
+                <button
+                  v-else
+                  type="submit"
+                  data-testid="desktop-chat-send"
+                  :aria-label="t('chat.sendToAgent')"
+                  :disabled="!draft.trim() && pendingAttachments.length === 0"
+                  class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 disabled:text-white dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
+                >
+                  <ArrowUp class="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <input
+          ref="imageInputRef"
+          type="file"
+          accept="image/*"
+          class="hidden"
+          @change="attachments.handleImageSelected(($event.target as HTMLInputElement).files)"
+        />
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept=".txt,.md,.pdf,.csv,.json,.doc,.docx,image/*"
+          class="hidden"
+          @change="attachments.handleFileSelected(($event.target as HTMLInputElement).files)"
+        />
+      </div>
     </div>
     </aside>
   </Transition>

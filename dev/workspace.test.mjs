@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHandler } from '../functions/handler.mjs'
 import { HttpError } from '../functions/agent-handler.mjs'
-import { createWorkspaceRepository } from '../functions/workspace-handler.mjs'
+import { createWorkspaceRepository, sanitizeWorkspace } from '../functions/workspace-handler.mjs'
 
 const createdAt = '2026-11-27T08:00:00.000Z'
 const workspace = {
@@ -24,7 +24,7 @@ const workspace = {
     },
     {
       id: 'widget-time-1',
-      type: 'time',
+      type: 'clock-course',
       title: 'Time',
       cols: 4,
       rows: 1,
@@ -36,6 +36,24 @@ const workspace = {
       creator: 'agent',
       pinned: false,
       content: {}
+    },
+    {
+      id: 'widget-todo-1',
+      type: 'todo',
+      title: 'Weekly todo',
+      cols: 2,
+      rows: 2,
+      wide: { colStart: 1, rowStart: 4 },
+      compact: { colStart: 1, rowStart: 4 },
+      createdAt,
+      updatedAt: createdAt,
+      status: 'ready',
+      creator: 'agent',
+      pinned: false,
+      content: {
+        note: 'Finish the review',
+        items: [{ id: 'step-1', text: 'Read chapter 4', done: false, dueAt: '2026-12-01T08:00:00.000Z' }]
+      }
     }
   ],
   settings: {
@@ -72,6 +90,35 @@ function setup(repository) {
   return { handler, calls }
 }
 
+test('workspace accepts exactly the six canonical widget types', () => {
+  const contentByType = {
+    schedule: { entries: [] },
+    'clock-course': {},
+    todo: { items: [] },
+    note: { text: '' },
+    link: { url: 'https://example.com' },
+    image: { imageDataUrl: 'data:image/png;base64,abc' }
+  }
+  const widgets = Object.entries(contentByType).map(([type, content]) => ({
+    id: `widget-${type}`,
+    type,
+    title: type,
+    cols: 2,
+    rows: 2,
+    wide: { colStart: 1, rowStart: 1 },
+    compact: { colStart: 1, rowStart: 1 },
+    createdAt,
+    updatedAt: createdAt,
+    status: 'ready',
+    creator: 'agent',
+    pinned: false,
+    content
+  }))
+
+  const sanitized = sanitizeWorkspace({ widgets, settings: workspace.settings })
+  assert.deepEqual(sanitized.widgets.map((widget) => widget.type), Object.keys(contentByType))
+})
+
 test('GET /workspace returns the owner workspace and revision', async () => {
   const { handler, calls } = setup()
   const response = await handler(request('GET', undefined, { Authorization: bearer }))
@@ -105,7 +152,7 @@ test('workspace validation rejects pixel fields, invalid spans, positions, and t
     { ...workspace, widgets: [{ ...workspace.widgets[0], rows: 3 }] },
     { ...workspace, widgets: [{ ...workspace.widgets[0], wide: { colStart: 6, rowStart: 1 } }] },
     { ...workspace, widgets: [{ ...workspace.widgets[0], compact: { colStart: 4, rowStart: 1 } }] },
-    { ...workspace, widgets: [{ ...workspace.widgets[0], type: 'agent-update' }] }
+    { ...workspace, widgets: [{ ...workspace.widgets[0], type: 'unknown-card' }] }
   ]
   for (const value of invalid) {
     const response = await handler(request('PUT', { workspace: value, revision: 4 }, { Authorization: bearer }))
