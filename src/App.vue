@@ -120,6 +120,8 @@ const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').tri
 // Viewport & Theme tracking
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
 const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
+const locationHash = ref(typeof window !== 'undefined' ? window.location.hash : '')
+const isWidgetMatrixPreview = computed(() => locationHash.value === '#widget-matrix')
 const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
 const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
 const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
@@ -959,6 +961,10 @@ function handleResize() {
   viewportHeight.value = window.innerHeight
 }
 
+function handleHashChange() {
+  locationHash.value = window.location.hash
+}
+
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') {
     void scanAgentSources(true)
@@ -988,6 +994,7 @@ onMounted(() => {
     void electronBridge()?.setAgentContext(result.value)
   }
   window.addEventListener('resize', handleResize)
+  window.addEventListener('hashchange', handleHashChange)
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.addEventListener('focus', handleWindowFocus)
@@ -1016,6 +1023,7 @@ onBeforeUnmount(() => {
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
   window.removeEventListener('resize', handleResize)
+  window.removeEventListener('hashchange', handleHashChange)
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.removeEventListener('focus', handleWindowFocus)
@@ -1026,8 +1034,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <main v-if="isWidgetMatrixPreview" class="min-h-dvh">
+    <KuboWidgetMatrixPreview />
+  </main>
+
   <!-- Electron Standalone Agent Window -->
-  <main v-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
+  <main v-else-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
     <KuboChatDialog
       :open="true"
       :standalone="true"
