@@ -9,6 +9,7 @@ import {
   clampZoom,
   createCanvasCard,
   createDefaultCanvasSettings,
+  createDefaultWorkspace,
   filterCanvasCards,
   findFreeCardPosition,
   findGridDropTarget,
@@ -19,6 +20,7 @@ import {
   getMatchingCardIds,
   getScheduleWidgetView,
   interpretLocalCanvasCommand,
+  loadKuboWorkspace,
   moveCardToIndex,
   normalizeFreeformCards,
   packMobileGridCards,
@@ -29,6 +31,7 @@ import {
   resolveCurrentAndNextCourse,
   resolveEffectiveLayout,
   resolveIsDarkTheme,
+  saveKuboWorkspace,
   snapCardPosition
 } from './kubo-canvas'
 import {
@@ -177,7 +180,9 @@ describe('kubo-canvas', () => {
     const defaults = createDefaultCanvasSettings()
     expect(defaults.desktopChatMode).toBe('floating')
     expect(defaults.swapMobileActions).toBe(false)
+    expect(defaults.showWindowsSearch).toBe(true)
     expect(defaults.themeMode).toBe('light')
+    expect(createDefaultWorkspace().kuborWorkspace).toBeNull()
     expect(resolveIsDarkTheme('light', true)).toBe(false)
     expect(resolveIsDarkTheme('dark', false)).toBe(true)
     expect(resolveIsDarkTheme('system', true)).toBe(true)
@@ -187,6 +192,35 @@ describe('kubo-canvas', () => {
     expect(resolveEffectiveLayout('auto', 390)).toBe('grid')
     expect(resolveEffectiveLayout('grid', 1440)).toBe('grid')
     expect(resolveEffectiveLayout('freeform', 390)).toBe('freeform')
+  })
+
+  it('keeps Windows search enabled for new and legacy workspaces unless explicitly disabled', () => {
+    const stored = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) }
+    }
+
+    stored.set('kubo.workspace.v1', JSON.stringify({ cards: [], settings: { swapMobileActions: true } }))
+    expect(loadKuboWorkspace(storage).settings.showWindowsSearch).toBe(true)
+
+    stored.set('kubo.workspace.v1', JSON.stringify({ cards: [], settings: { showWindowsSearch: false } }))
+    expect(loadKuboWorkspace(storage).settings.showWindowsSearch).toBe(false)
+  })
+
+  it('loads legacy workspaces without a Kubor workspace and round-trips an explicit region', () => {
+    const stored = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) }
+    }
+
+    stored.set('kubo.workspace.v1', JSON.stringify({ cards: [], settings: {} }))
+    expect(loadKuboWorkspace(storage).kuborWorkspace).toBeNull()
+
+    const region = { x: 96, y: 120, width: 696, height: 672 }
+    saveKuboWorkspace({ cards: [], settings: createDefaultCanvasSettings(), kuborWorkspace: region }, storage)
+    expect(loadKuboWorkspace(storage).kuborWorkspace).toEqual(region)
   })
 
   it('snaps coordinates, clamps zoom and card resize bounds, and applies fixed presets', () => {

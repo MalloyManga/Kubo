@@ -92,15 +92,24 @@ export interface CanvasSettings {
   panY: number
   onboardingDismissed: boolean
   swapMobileActions: boolean
+  showWindowsSearch: boolean
   desktopChatMode: DesktopChatMode
   themeMode: ThemeMode
   language: LanguagePreference
   personality: KuboPersonality
 }
 
+export interface KuboWorkspaceRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface KuboWorkspaceState {
   cards: CanvasCard[]
   settings: CanvasSettings
+  kuborWorkspace: KuboWorkspaceRegion | null
 }
 
 export function snapCoordinate(value: number, enabled: boolean, gridSize = KUBO_GRID_SIZE): number {

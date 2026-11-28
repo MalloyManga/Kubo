@@ -59,6 +59,7 @@ const props = withDefaults(defineProps<{
   identity: KuboIdentity
   agentPresets: KuboAgentPresetsState
   isMobile: boolean
+  isWindowsDesktop?: boolean
   canvasSettings: CanvasSettings
   language: LanguagePreference
   cardCount: number
@@ -87,6 +88,7 @@ const props = withDefaults(defineProps<{
   scanning: boolean
 }>(), {
   initialSection: 'persona',
+  isWindowsDesktop: false,
   orbMood: 'idle'
 })
 
@@ -1078,6 +1080,7 @@ onBeforeUnmount(() => {
               <KuboCanvasSettings
                 :canvas-settings="canvasSettings"
                 :card-count="cardCount"
+                :is-windows-desktop="isWindowsDesktop"
                 @update:canvas-settings="emit('update:canvasSettings', $event)"
                 @reset-view="emit('reset-view')"
                 @clear-canvas="emit('clear-canvas')"

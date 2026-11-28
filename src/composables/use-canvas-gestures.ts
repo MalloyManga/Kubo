@@ -18,14 +18,18 @@ import {
   type CanvasSettings,
   type CardSizePresetId,
   type EffectiveCanvasLayout,
+  type KuboWorkspaceRegion,
   type MobileGridPackResult
 } from '../core/kubo-canvas'
+import { doesCardCrossWorkspaceBoundary } from '../core/kubo-workspace'
 
 interface CanvasGestureProps {
   cards: CanvasCard[]
   settings: CanvasSettings
   layout: EffectiveCanvasLayout
   gridColumns: 2 | 4 | 6 | 12
+  kuborWorkspace?: KuboWorkspaceRegion | null
+  readLockedCardIds?: ReadonlySet<string>
   onCardOperation?: () => void
 }
 interface CanvasGestureEmit {
@@ -60,6 +64,9 @@ export function useCanvasGestures(
   const isPanning = ref(false)
   const panOffset = ref({ startPointerX: 0, startPointerY: 0, startPanX: 0, startPanY: 0 })
   const freeformBoundary = ref({ left: false, right: false, top: false, bottom: false })
+  const workspaceRejected = ref(false)
+  const workspaceReturningCardId = ref<string | null>(null)
+  let workspaceReturnFrame: number | undefined
   let boundaryFadeTimer: ReturnType<typeof setTimeout> | undefined
 
   function clearBoundaryState() {
@@ -105,11 +112,12 @@ export function useCanvasGestures(
   const resizeSnapPreset = computed(() => resizePreviewRect.value ? getCardSizePreset(resizePreviewRect.value.presetId) : null)
 
   function startCardDrag(payload: { cardId: string; event: PointerEvent }) {
-    if (props.layout !== 'freeform') return
+    if (props.layout !== 'freeform' || workspaceReturningCardId.value) return
     const card = props.cards.find((item) => item.id === payload.cardId)
-    if (!card) return
+    if (!card || props.readLockedCardIds?.has(card.id)) return
     props.onCardOperation?.()
     draggingCardId.value = card.id
+    workspaceRejected.value = false
     freeformPreviewCards.value = null
     dragVisualDelta.value = { x: 0, y: 0 }
     dragSnapTarget.value = { x: card.x, y: card.y }
@@ -132,7 +140,7 @@ export function useCanvasGestures(
 
   function startCardResize(payload: { cardId: string; event: PointerEvent }) {
     const card = props.cards.find((item) => item.id === payload.cardId)
-    if (!card) return
+    if (!card || props.readLockedCardIds?.has(card.id)) return
     props.onCardOperation?.()
     const currentPreset = getCardSizePreset(resolveCardSizePresetId(card))
     const gridSlot = props.layout === 'grid' ? packedMobileGrid.value.slotsById[card.id] : null
@@ -153,6 +161,7 @@ export function useCanvasGestures(
   }
 
   function handlePointerMove(event: PointerEvent) {
+    if (workspaceReturningCardId.value) return
     if (resizingCardId.value) {
       const zoom = props.layout === 'freeform' ? (props.settings.zoom || 1) : 1
       const rawW = resizeOrigin.value.startWidth + (event.clientX - resizeOrigin.value.startPointerX) / zoom
@@ -257,7 +266,13 @@ export function useCanvasGestures(
       const resolved = reflowFreeformCardsAfterMove(props.cards, draggingCardId.value, rawTarget.x, rawTarget.y, 24, props.settings.gridSnap)
       const finalCard = resolved.find((card) => card.id === draggingCardId.value)
       const originalCard = props.cards.find((card) => card.id === draggingCardId.value)
-      if (finalCard) dragSnapTarget.value = { x: finalCard.x, y: finalCard.y }
+      if (finalCard && props.kuborWorkspace && doesCardCrossWorkspaceBoundary(finalCard, props.kuborWorkspace)) {
+        workspaceRejected.value = true
+        if (originalCard) dragSnapTarget.value = { x: originalCard.x, y: originalCard.y }
+      } else if (finalCard) {
+        workspaceRejected.value = false
+        dragSnapTarget.value = { x: finalCard.x, y: finalCard.y }
+      }
       freeformPreviewCards.value = originalCard ? resolved.map((card) => card.id === draggingCardId.value ? { ...card, x: originalCard.x, y: originalCard.y, updatedAt: originalCard.updatedAt } : card) : resolved
       return
     }
@@ -291,16 +306,51 @@ export function useCanvasGestures(
     handlePointerMove({ clientX: touch.clientX, clientY: touch.clientY } as PointerEvent)
   }
 
-  function handlePointerUp() {
-    if (draggingCardId.value && dragSnapTarget.value) {
-      const targetId = draggingCardId.value
-      const snapped = dragSnapTarget.value
-      emit('update:cards', reflowFreeformCardsAfterMove(props.cards, targetId, snapped.x, snapped.y, 24, props.settings.gridSnap))
-    }
+  function clearDragState() {
     draggingCardId.value = null
     dragVisualDelta.value = { x: 0, y: 0 }
     dragSnapTarget.value = null
     freeformPreviewCards.value = null
+    workspaceRejected.value = false
+  }
+
+  function returnDraggedCardToOrigin() {
+    const cardId = draggingCardId.value
+    if (!cardId) return
+    workspaceReturningCardId.value = cardId
+    const from = { ...dragVisualDelta.value }
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const duration = reduceMotion ? 0 : 180
+    const startedAt = performance.now()
+    const animate = (now: number) => {
+      const progress = duration === 0 ? 1 : Math.min(1, Math.max(0, (now - startedAt) / duration))
+      const eased = 1 - (1 - progress) ** 3
+      dragVisualDelta.value = { x: from.x * (1 - eased), y: from.y * (1 - eased) }
+      if (progress < 1) {
+        workspaceReturnFrame = requestAnimationFrame(animate)
+        return
+      }
+      workspaceReturnFrame = undefined
+      workspaceReturningCardId.value = null
+      clearDragState()
+    }
+    workspaceReturnFrame = requestAnimationFrame(animate)
+  }
+
+  function handlePointerUp() {
+    if (workspaceReturningCardId.value) return
+    if (draggingCardId.value) {
+      if (workspaceRejected.value) {
+        returnDraggedCardToOrigin()
+        return
+      }
+      if (dragSnapTarget.value) {
+        const targetId = draggingCardId.value
+        const snapped = dragSnapTarget.value
+        emit('update:cards', reflowFreeformCardsAfterMove(props.cards, targetId, snapped.x, snapped.y, 24, props.settings.gridSnap))
+      }
+    }
+    clearDragState()
     if (resizingCardId.value && resizePreviewRect.value) {
       const { cardId, presetId } = resizePreviewRect.value
       const resized = props.cards.map((card) => card.id === cardId ? applyCardSizePreset(card, presetId) : card)
@@ -315,7 +365,12 @@ export function useCanvasGestures(
     clearBoundaryState()
   }
 
+  function dispose() {
+    if (workspaceReturnFrame !== undefined) cancelAnimationFrame(workspaceReturnFrame)
+  }
+
   return {
+    dispose,
     clampCurrentPanToBounds, clearBoundaryState, dragSnapTarget, dragVisualDelta, draggingCard,
     draggingCardId, freeformBoundary, freeformPreviewCards, gridDraggingCardId, gridDragVisualPos,
     gridSnapTarget, handleCanvasPointerDown, handlePointerMove, handlePointerUp, handleTouchMove,

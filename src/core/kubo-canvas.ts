@@ -36,6 +36,7 @@ import {
   reflowFreeformCardsAfterResizePreview
 } from './kubo-freeform'
 import { findGridDropTarget, packMobileGridCards } from './kubo-grid'
+import { normalizeKuboWorkspaceRegion } from './kubo-workspace'
 
 export {
   CARD_SIZE_PRESETS,
@@ -73,6 +74,7 @@ export type {
   DesktopChatMode,
   EffectiveCanvasLayout,
   GoalChecklistItem,
+  KuboWorkspaceRegion,
   KuboWorkspaceState,
   LanguagePreference,
   MaterialPayload,
@@ -111,6 +113,7 @@ export function createDefaultCanvasSettings(): CanvasSettings {
     panY: 0,
     onboardingDismissed: false,
     swapMobileActions: false,
+    showWindowsSearch: true,
     desktopChatMode: 'floating',
     themeMode: 'light',
     language: 'auto',
@@ -127,7 +130,8 @@ export function resolveIsDarkTheme(themeMode: ThemeMode, systemPrefersDark: bool
 export function createDefaultWorkspace(): KuboWorkspaceState {
   return {
     cards: [],
-    settings: createDefaultCanvasSettings()
+    settings: createDefaultCanvasSettings(),
+    kuborWorkspace: null
   }
 }
 
@@ -618,7 +622,7 @@ export function interpretLocalCanvasCommand(
       handledLocally: true,
       cards: [...cards, materialCard],
       suggestFollowUrl: url,
-      reply: `我已经把 ${extractHostname(url)} 放到画布上了。如果这是一个会更新的课程或比赛页面，需要我帮你持续关注并在有新变动时提醒你吗？`
+      reply: `我已经把 ${extractHostname(url)} 放到画布上了。如果这是一个会更新的课程或项目页面，需要我帮你持续关注并在有新变动时提醒你吗？`
     }
   }
 
@@ -647,10 +651,15 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
       // Merge defaults field-by-field so workspaces saved before language support keep following the system.
       zoom: clampZoom(parsed.settings?.zoom ?? 1),
       language: normalizeLanguagePreference(parsed.settings?.language),
-      personality: normalizeKuboPersonality(parsed.settings?.personality)
+      personality: normalizeKuboPersonality(parsed.settings?.personality),
+      showWindowsSearch: parsed.settings?.showWindowsSearch !== false
     }
     const cards = Array.isArray(parsed.cards) ? normalizeFreeformCards(parsed.cards) : []
-    return { cards, settings }
+    return {
+      cards,
+      settings,
+      kuborWorkspace: normalizeKuboWorkspaceRegion(parsed.kuborWorkspace, cards)
+    }
   } catch {
     return createDefaultWorkspace()
   }

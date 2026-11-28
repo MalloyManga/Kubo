@@ -4,7 +4,13 @@ import { useI18n } from 'vue-i18n'
 import { RotateCcw, Trash2 } from 'lucide-vue-next'
 import { clampZoom, KUBO_MAX_ZOOM, KUBO_MIN_ZOOM, type CanvasLayoutPreference, type CanvasSettings, type ThemeMode } from '../../core/kubo-canvas'
 
-const props = defineProps<{ canvasSettings: CanvasSettings; cardCount: number }>()
+const props = withDefaults(defineProps<{
+  canvasSettings: CanvasSettings
+  cardCount: number
+  isWindowsDesktop?: boolean
+}>(), {
+  isWindowsDesktop: false
+})
 const emit = defineEmits<{
   'update:canvasSettings': [CanvasSettings]
   'reset-view': []
@@ -96,6 +102,27 @@ function handleConfirmClear() {
           :class="canvasSettings.layoutMode === opt.id ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'"
           @click="setLayoutMode(opt.id)">{{ opt.label }}</button>
       </div>
+    </div>
+
+    <div v-if="isWindowsDesktop" class="flex items-center justify-between gap-4 py-4">
+      <div>
+        <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.windowsSearch') }}</p>
+        <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.windowsSearchDescription') }}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        data-testid="setting-windows-search"
+        :aria-checked="canvasSettings.showWindowsSearch"
+        class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+        :class="canvasSettings.showWindowsSearch ? 'bg-[#02A3FE]' : 'bg-zinc-300 dark:bg-zinc-700'"
+        @click="emit('update:canvasSettings', { ...canvasSettings, showWindowsSearch: !canvasSettings.showWindowsSearch })"
+      >
+        <span
+          class="inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform"
+          :class="canvasSettings.showWindowsSearch ? 'translate-x-5.5' : 'translate-x-1'"
+        />
+      </button>
     </div>
 
     <div class="flex items-center justify-between gap-4 py-4">

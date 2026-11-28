@@ -19,8 +19,11 @@ import KuboMobileInboxPage from './components/kubo/KuboMobileInboxPage.vue'
 import KuboOrb from './components/kubo/KuboOrb.vue'
 import KuboPricingPage from './components/kubo/KuboPricingPage.vue'
 import KuboProfileSettingsHub, { type SettingsSection } from './components/kubo/KuboProfileSettingsHub.vue'
+import KuboWidgetMatrixPreview from './components/kubo/KuboWidgetMatrixPreview.vue'
 import KuboSnakeEasterEgg from './components/kubo/KuboSnakeEasterEgg.vue'
 import KuboTopLeftProfile from './components/kubo/KuboTopLeftProfile.vue'
+import KuboWindowsSearch from './components/kubo/KuboWindowsSearch.vue'
+import { getKuboWorkspaceCardIds } from './core/kubo-workspace'
 import { AnalysisService } from './core/analysis-service'
 import { AgentClient } from './core/agent-client'
 import { createSessionTokenStorage } from './core/auth-client'
@@ -54,6 +57,8 @@ import {
   type CanvasCardType,
   type CanvasSettings,
   type DesktopChatMode,
+  type LocalCanvasActionResult,
+  type KuboWorkspaceRegion,
   type KuboWorkspaceState
 } from './core/kubo-canvas'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
@@ -126,6 +131,13 @@ const deviceKind = computed<DeviceKind>(() => {
   return viewportWidth.value >= 1024 ? 'desktop' : 'phone'
 })
 const isDesktop = computed(() => deviceKind.value === 'desktop')
+const isWindowsDesktop = computed(() => {
+  if (typeof navigator === 'undefined') return false
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('windowsPreview') === '1') return true
+  const userAgentData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
+  const platform = userAgentData?.platform ?? navigator.platform
+  return /win/i.test(platform) || /windows/i.test(navigator.userAgent)
+})
 const isTablet = computed(() => deviceKind.value === 'tablet')
 const canvasGridColumns = computed(() => {
   if (!isTablet.value) return 4
@@ -214,6 +226,7 @@ watch(isEditingCards, (editing, previous) => {
 })
 const canvasSearchQuery = ref('')
 const activeMatchIndex = ref(0)
+const readingCardIds = ref<ReadonlySet<string>>(new Set())
 const canvasRef = ref<InstanceType<typeof KuboCanvas> | null>(null)
 const feedbackStatus = ref<'idle' | 'loading' | 'saved'>('idle')
 const feedbackLabel = ref('')
@@ -395,6 +408,11 @@ function showSavedFeedback(label = t('common.saved'), withLoading = true) {
 function updateCards(cards: CanvasCard[]) {
   if (isEditingCards.value) canvasDirty.value = true
   workspace.value = { ...workspace.value, cards }
+}
+
+function updateKuboWorkspaceRegion(region: KuboWorkspaceRegion | null) {
+  if (isEditingCards.value) canvasDirty.value = true
+  workspace.value = { ...workspace.value, kuborWorkspace: region }
 }
 
 function updateCanvasSettings(settings: CanvasSettings) {
@@ -671,6 +689,13 @@ async function playReplyPlan(plan: KuboReplyPlan, runId: number): Promise<boolea
   return true
 }
 
+async function callWorkspaceCardIdsTool(): Promise<string[]> {
+  const ids = getKuboWorkspaceCardIds(workspace.value.cards, workspace.value.kuborWorkspace)
+  readingCardIds.value = new Set(ids)
+  await Promise.resolve()
+  return ids
+}
+
 async function sendAgentMessage(message: string) {
   const content = message.trim()
   if (!content || agentSending.value) return
@@ -681,19 +706,30 @@ async function sendAgentMessage(message: string) {
   try {
     commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
 
-    const localAction = interpretLocalCanvasCommand(content, workspace.value.cards)
+    const scopedIds = await callWorkspaceCardIdsTool()
+    const scopedIdSet = new Set(scopedIds)
+    const scopedCards = workspace.value.cards.filter((card) => scopedIdSet.has(card.id))
+    let localAction: LocalCanvasActionResult
+    try {
+      localAction = scopedCards.length > 0
+        ? interpretLocalCanvasCommand(content, scopedCards)
+        : { handledLocally: false, cards: scopedCards }
+    } finally {
+      readingCardIds.value = new Set()
+    }
     let primaryReply: string
     if (localAction.handledLocally && localAction.reply) {
+      const outsideCards = workspace.value.cards.filter((card) => !scopedIdSet.has(card.id))
       workspace.value = {
         ...workspace.value,
-        cards: localAction.cards,
+        cards: [...outsideCards, ...localAction.cards],
         settings: { ...workspace.value.settings, onboardingDismissed: true }
       }
       primaryReply = localAction.reply
       showSavedFeedback(t('canvas.updated'))
     } else {
       const preview = content.length > 60 ? `${content.slice(0, 60)}…` : content
-      primaryReply = `本地演示：我收到「${preview}」。当前对话尚未连接 Agent API。`
+      primaryReply = `我收到「${preview}」。当前对话尚未连接 Agent API。`
     }
 
     const plan = createKuboReplyPlan({
@@ -1025,18 +1061,29 @@ onBeforeUnmount(() => {
 
     <!-- Main Kubo Canvas Shell -->
     <main v-if="!isElectron" class="relative flex min-h-dvh w-full bg-[#f5f5f2] text-zinc-900 overflow-hidden dark:bg-[#111214] dark:text-zinc-100">
-      <!-- Desktop Top-Left Profile Entry + Compact Inbox -->
-      <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-center gap-2.5">
-        <KuboTopLeftProfile
-          :display-name="identity.displayName"
-          :user-name="identity.userName"
-          :avatar-tone="identity.avatarTone"
-          :user-avatar-url="identity.userAvatarUrl"
-          :is-authenticated="isAuthenticated"
-          @open-settings="openHubAtSection('persona')"
-          @open-pricing="openPricing"
-          @open-support="isSupportOpen = true"
-        />
+      <!-- Desktop Top-Left Profile Entry + Windows Search + Compact Inbox -->
+      <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-start gap-2.5">
+        <div class="relative min-w-0">
+          <KuboTopLeftProfile
+            :display-name="identity.displayName"
+            :user-name="identity.userName"
+            :avatar-tone="identity.avatarTone"
+            :user-avatar-url="identity.userAvatarUrl"
+            :is-authenticated="isAuthenticated"
+            @open-settings="openHubAtSection('persona')"
+            @open-pricing="openPricing"
+            @open-support="isSupportOpen = true"
+          />
+          <KuboWindowsSearch
+            v-if="isWindowsDesktop && workspace.settings.showWindowsSearch"
+            class="absolute top-full left-0 mt-2.5 w-auto"
+            :query="canvasSearchQuery"
+            :match-count="matchedCardIds.length"
+            :active-match-index="activeMatchIndex"
+            @update:query="canvasSearchQuery = $event"
+            @step-match="stepSearchMatch"
+          />
+        </div>
         <KuboDesktopInbox
           :notifications="agentState.notifications"
           :unread-count="agentUnreadCount"
@@ -1093,6 +1140,9 @@ onBeforeUnmount(() => {
           :grid-columns="canvasGridColumns"
           :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
+          :kubor-workspace="workspace.kuborWorkspace"
+          :is-windows-desktop="isWindowsDesktop"
+          :read-locked-card-ids="readingCardIds"
           :search-query="canvasSearchQuery"
           :active-match-id="activeMatchId"
           :show-bottom-add-button="true"
@@ -1101,6 +1151,7 @@ onBeforeUnmount(() => {
           :on-card-operation="handleCardOperation"
           :on-resize-dock-open-change="setResizeDockOpen"
           @update:cards="updateCards"
+          @update:kubor-workspace="updateKuboWorkspaceRegion"
           @update:settings="updateCanvasSettings"
           @update:is-editing="isEditingCards = $event"
           @clear-search="canvasSearchQuery = ''"
@@ -1246,6 +1297,7 @@ onBeforeUnmount(() => {
         :identity="identity"
         :agent-presets="agentPresets"
         :is-mobile="!isDesktop"
+        :is-windows-desktop="isWindowsDesktop"
         :canvas-settings="workspace.settings"
         :language="languagePreference"
         :card-count="workspace.cards.length"

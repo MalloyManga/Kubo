@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCanvasGestures } from '../../composables/use-canvas-gestures'
-import { Calendar, Camera, Clock, FileText, ImagePlus, Link2, Plus, SlidersHorizontal, Target, X } from 'lucide-vue-next'
+import { Calendar, Camera, Clock, FileText, Frame, ImagePlus, Link2, Plus, SlidersHorizontal, Target, X } from 'lucide-vue-next'
 import {
   applyCardSizePreset,
   CARD_SIZE_PRESETS,
@@ -17,10 +17,13 @@ import {
   type CanvasCardType,
   type CanvasSettings,
   type CardSizePresetId,
-  type EffectiveCanvasLayout
+  type EffectiveCanvasLayout,
+  type KuboWorkspaceRegion
 } from '../../core/kubo-canvas'
+import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize } from '../../core/kubo-workspace'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
+import KuboWorkspaceRegionOverlay from './KuboWorkspaceRegion.vue'
 
 const { t } = useI18n()
 
@@ -37,6 +40,9 @@ const props = withDefaults(defineProps<{
   onCardOperation?: () => void
   onResizeDockOpenChange?: (open: boolean) => void
   gridColumns?: 2 | 4 | 6 | 12
+  kuborWorkspace?: KuboWorkspaceRegion | null
+  isWindowsDesktop?: boolean
+  readLockedCardIds?: ReadonlySet<string>
 }>(), {
   canScreenCapture: false,
   isEditing: false,
@@ -44,11 +50,15 @@ const props = withDefaults(defineProps<{
   activeMatchId: null,
   showBottomAddButton: true,
   showFinishButton: true,
-  gridColumns: 4
+  gridColumns: 4,
+  kuborWorkspace: null,
+  isWindowsDesktop: false,
+  readLockedCardIds: undefined
 })
 
 const emit = defineEmits<{
   'update:cards': [cards: CanvasCard[]]
+  'update:kuborWorkspace': [region: KuboWorkspaceRegion | null]
   'update:settings': [settings: CanvasSettings]
   'update:isEditing': [value: boolean]
   'update:resizeDockOpen': [value: boolean]
@@ -73,6 +83,7 @@ const gridContainerWidth = ref(358)
 const showResizeDock = ref(false)
 const enteringCardId = ref<string | null>(null)
 const deletingCardId = ref<string | null>(null)
+const workspaceMoving = ref(false)
 let cardMotionTimer: number | undefined
 
 const isBlankState = computed(() => props.cards.length === 0)
@@ -83,7 +94,7 @@ const packedMobileGrid = computed(() => (
 ))
 const gestures = useCanvasGestures(props, emit, packedMobileGrid, gridContainerWidth, viewportRef)
 const {
-  clampCurrentPanToBounds, clearBoundaryState, dragSnapTarget, dragVisualDelta, draggingCard,
+  dispose: disposeCanvasGestures, clampCurrentPanToBounds, clearBoundaryState, dragSnapTarget, dragVisualDelta, draggingCard,
   draggingCardId, freeformBoundary, freeformPreviewCards, gridDraggingCardId, gridDragVisualPos,
   gridSnapTarget, handleCanvasPointerDown, handlePointerMove, handlePointerUp, handleTouchMove,
   isPanning, resizePreviewRect, resizeSnapPreset, resizingCard, resizingCardId, startCardDrag,
@@ -200,6 +211,27 @@ defineExpose({
   triggerLinkInput,
   triggerImagePicker
 })
+
+function createWorkspace() {
+  const rect = viewportRef.value?.getBoundingClientRect()
+  const zoom = props.settings.zoom || 1
+  const minimum = getKuboWorkspaceMinimumSize(props.cards)
+  const centerX = rect ? (rect.width / 2 - props.settings.panX) / zoom : 480
+  const centerY = rect ? (rect.height / 2 - props.settings.panY) / zoom : 320
+  const region = createKuboWorkspaceRegion(props.cards, {
+    x: centerX - minimum.width / 2,
+    y: centerY - minimum.height / 2
+  })
+  emit('update:kuborWorkspace', region)
+  props.onCardOperation?.()
+  showAddMenu.value = false
+}
+
+function deleteWorkspace() {
+  emit('update:kuborWorkspace', null)
+  props.onCardOperation?.()
+  showAddMenu.value = false
+}
 
 function handleStartWithSchedule() {
   const schedule = createCanvasCard('schedule', { x: 96, y: 120 })
@@ -405,6 +437,7 @@ watch(gridRef, (nextEl) => {
 })
 
 onBeforeUnmount(() => {
+  disposeCanvasGestures()
   gridObserver?.disconnect()
   viewportObserver?.disconnect()
   clearBoundaryState()
@@ -495,6 +528,17 @@ onBeforeUnmount(() => {
         }"
       ></div>
 
+      <KuboWorkspaceRegionOverlay
+        v-if="isWindowsDesktop && kuborWorkspace"
+        :region="kuborWorkspace"
+        :cards="cards"
+        :zoom="settings.zoom"
+        :read-locked-card-ids="readLockedCardIds"
+        @update:region="emit('update:kuborWorkspace', $event)"
+        @update:cards="emit('update:cards', $event)"
+        @move-change="workspaceMoving = $event"
+      />
+
       <KuboCard
         v-for="card in freeformPreviewCards ?? cards"
         :key="card.id"
@@ -509,7 +553,7 @@ onBeforeUnmount(() => {
         :is-resizing="resizingCardId === card.id"
         :is-new="enteringCardId === card.id"
         :is-deleting="deletingCardId === card.id"
-        :suppress-transition="draggingCardId === card.id || resizingCardId === card.id"
+        :suppress-transition="draggingCardId === card.id || resizingCardId === card.id || workspaceMoving"
         :is-editing="isEditing"
         :is-selected="isEditing && selectedEditCardId === card.id"
         :is-search-match="matchedCardIdSet.has(card.id)"
@@ -791,6 +835,28 @@ onBeforeUnmount(() => {
           >
             <Camera class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.captureImage') }}
           </button>
+
+          <template v-if="isWindowsDesktop && isEditing">
+            <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
+            <button
+              v-if="!kuborWorkspace"
+              type="button"
+              data-testid="create-kubor-workspace"
+              class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
+              @click="createWorkspace"
+            >
+              <Frame class="h-4 w-4 text-[#02A3FE]" /> {{ t('canvas.createWorkspace') }}
+            </button>
+            <button
+              v-else
+              type="button"
+              data-testid="delete-kubor-workspace"
+              class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+              @click="deleteWorkspace"
+            >
+              <Frame class="h-4 w-4" /> {{ t('canvas.deleteWorkspace') }}
+            </button>
+          </template>
 
           <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
           <button
