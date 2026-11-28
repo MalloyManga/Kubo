@@ -4,6 +4,7 @@ import {
   arrangeCardsIntoCleanCanvas,
   buildCanvasContextSummary,
   CARD_SIZE_PRESETS,
+  clampCanvasPanToBounds,
   clampCardDimensions,
   clampZoom,
   createCanvasCard,
@@ -12,6 +13,9 @@ import {
   findFreeCardPosition,
   findGridDropTarget,
   findNearestCardSizePreset,
+  FREEFORM_HORIZONTAL_PADDING,
+  FREEFORM_VERTICAL_PADDING,
+  getFreeformPanBounds,
   getMatchingCardIds,
   getScheduleWidgetView,
   interpretLocalCanvasCommand,
@@ -25,8 +29,7 @@ import {
   resolveCurrentAndNextCourse,
   resolveEffectiveLayout,
   resolveIsDarkTheme,
-  snapCardPosition,
-  wrapCanvasPanX
+  snapCardPosition
 } from './kubo-canvas'
 import {
   getBundledOrbLottieData,
@@ -36,6 +39,7 @@ import {
   mapOrbStateToMood,
   prepareOrbLottieData
 } from './kubo-lottie'
+import { buildOceanWavePath, resolveKuboCardBorderState } from './kubo-wave'
 import {
   createDefaultIdentity,
   DEFAULT_AGENT_EMOJI,
@@ -130,6 +134,41 @@ describe('kubo-lottie', () => {
         expect(startKf?.s).toEqual(endKf?.s)
       }
     }
+  })
+})
+
+describe('kubo-wave', () => {
+  it('keeps search borders static and reserves waves for Agent processing', () => {
+    expect(resolveKuboCardBorderState({})).toBe('idle')
+    expect(resolveKuboCardBorderState({ isSearchMatch: true })).toBe('search')
+    expect(resolveKuboCardBorderState({ isActiveSearchMatch: true })).toBe('active-search')
+    expect(resolveKuboCardBorderState({ isAgentProcessing: true })).toBe('agent')
+    expect(resolveKuboCardBorderState({
+      isAgentProcessing: true,
+      isSearchMatch: true
+    })).toBe('search')
+    expect(resolveKuboCardBorderState({
+      isAgentProcessing: true,
+      isSearchMatch: true,
+      isActiveSearchMatch: true
+    })).toBe('active-search')
+  })
+
+  it('collapses the wave geometry at zero height and restores its amplitude at full height', () => {
+    const collapsed = buildOceanWavePath(288, 264, 1.25, 20, 0)
+    const halfway = buildOceanWavePath(288, 264, 1.25, 20, 0.5)
+    const full = buildOceanWavePath(288, 264, 1.25, 20, 1)
+    const splitLoops = (path: string) => {
+      const secondLoop = path.indexOf(' M', 1)
+      return [path.slice(0, secondLoop), path.slice(secondLoop + 1)]
+    }
+
+    const [collapsedOuter, collapsedInner] = splitLoops(collapsed)
+    expect(collapsedOuter).toBe(collapsedInner)
+    expect(halfway).not.toBe(collapsed)
+    expect(full).not.toBe(halfway)
+    expect(buildOceanWavePath(288, 264, 1.25, 20, -1)).toBe(collapsed)
+    expect(buildOceanWavePath(288, 264, 1.25, 20, 2)).toBe(full)
   })
 })
 
@@ -286,11 +325,75 @@ describe('kubo-canvas', () => {
     expect(normalized[1].x !== 0 || normalized[1].y !== 0).toBe(true)
   })
 
-  it('wraps the desktop camera around dynamic card content bounds', () => {
+  it('derives finite freeform camera bounds from card content and large padding', () => {
     const cards = [createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })]
-    const wrapped = wrapCanvasPanX(5000, cards, 200, 1, 40)
-    expect(wrapped).toBeLessThan(5000)
-    expect(wrapped).toBeGreaterThanOrEqual(-80)
+    expect(getFreeformPanBounds(cards, 800, 600)).toEqual({
+      minPanX: 800 - 240 - FREEFORM_HORIZONTAL_PADDING,
+      maxPanX: FREEFORM_HORIZONTAL_PADDING,
+      minPanY: 600 - 168 - FREEFORM_VERTICAL_PADDING,
+      maxPanY: FREEFORM_VERTICAL_PADDING
+    })
+  })
+
+  it('clamps all four freeform directions and only marks attempted boundary crossings', () => {
+    const cards = [createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })]
+    expect(clampCanvasPanToBounds({ x: -5000, y: 0 }, cards, 800, 600)).toMatchObject({
+      panX: -1040,
+      boundary: { right: true, left: false }
+    })
+    expect(clampCanvasPanToBounds({ x: 5000, y: 0 }, cards, 800, 600)).toMatchObject({
+      panX: 1600,
+      boundary: { left: true, right: false }
+    })
+    expect(clampCanvasPanToBounds({ x: 0, y: -5000 }, cards, 800, 600)).toMatchObject({
+      panY: -768,
+      boundary: { bottom: true, top: false }
+    })
+    expect(clampCanvasPanToBounds({ x: 0, y: 5000 }, cards, 800, 600)).toMatchObject({
+      panY: 1200,
+      boundary: { top: true, bottom: false }
+    })
+    expect(clampCanvasPanToBounds({ x: 0, y: 0 }, cards, 800, 600).boundary).toEqual({
+      left: false,
+      right: false,
+      top: false,
+      bottom: false
+    })
+  })
+
+  it('keeps empty freeform bounds symmetric and responsive to zoom and viewport changes', () => {
+    expect(getFreeformPanBounds([], 800, 600)).toEqual({
+      minPanX: -1600,
+      maxPanX: 1600,
+      minPanY: -1200,
+      maxPanY: 1200
+    })
+    expect(getFreeformPanBounds([], 800, 600, 2)).toEqual({
+      minPanX: -3200,
+      maxPanX: 3200,
+      minPanY: -2400,
+      maxPanY: 2400
+    })
+    expect(getFreeformPanBounds([], 1000, 600, 2)).toEqual({
+      minPanX: -3200,
+      maxPanX: 3200,
+      minPanY: -2400,
+      maxPanY: 2400
+    })
+    expect(getFreeformPanBounds([createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })], 1000, 600).minPanX)
+      .toBeGreaterThan(getFreeformPanBounds([createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })], 800, 600).minPanX)
+  })
+
+  it('expands with distant cards and clamps the camera back when content shrinks', () => {
+    const near = createCanvasCard('material', { id: 'near', x: 0, y: 0, width: 240, height: 168 })
+    const far = createCanvasCard('material', { id: 'far', x: 5000, y: 0, width: 240, height: 168 })
+    const expanded = getFreeformPanBounds([near, far], 800, 600)
+    expect(expanded.minPanX).toBe(-6040)
+    expect(clampCanvasPanToBounds({ x: -5000, y: 0 }, [near, far], 800, 600).boundary.right).toBe(false)
+    expect(clampCanvasPanToBounds({ x: -5000, y: 0 }, [near], 800, 600)).toMatchObject({
+      panX: -1040,
+      boundary: { right: true }
+    })
   })
 
   it('reflows overlapping freeform cards during move and resize previews', () => {

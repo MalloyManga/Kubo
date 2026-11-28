@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Calendar, Check, Clock, ExternalLink, GripHorizontal, Image as ImageIcon, Minus, Plus, Sparkles, Target, X } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
+import { Calendar, Clock, ExternalLink, GripHorizontal, Image as ImageIcon, Minus, Sparkles, Target } from 'lucide-vue-next'
 import {
-  createCardId,
   getCardSizePreset,
   getScheduleWidgetView,
   parseMinutes,
   resolveCardSizePresetId,
   resolveCurrentAndNextCourse,
-  weekdayLabel,
   type CanvasCard,
   type EffectiveCanvasLayout,
-  type MobileGridSlot,
-  type ScheduleEntry
+  type MobileGridSlot
 } from '../../core/kubo-canvas'
-import type { WaveBorderMode } from '../../core/kubo-wave'
+import { resolveKuboCardBorderState, type WaveBorderMode } from '../../core/kubo-wave'
 import KuboWaveBorder from './KuboWaveBorder.vue'
+import KuboResizeArcIcon from './icons/KuboResizeArcIcon.vue'
+import KuboGoalWidget from './KuboGoalWidget.vue'
+import KuboMaterialWidget from './KuboMaterialWidget.vue'
+import KuboScheduleWidget from './KuboScheduleWidget.vue'
+
+const { t, locale } = useI18n()
+const weekdayLabel = (dayOfWeek: number) => t(`weekday.${dayOfWeek}`)
 
 const props = withDefaults(defineProps<{
   card: CanvasCard
@@ -35,6 +40,7 @@ const props = withDefaults(defineProps<{
   isSelected?: boolean
   isSearchMatch?: boolean
   isActiveSearchMatch?: boolean
+  isAgentProcessing?: boolean
 }>(), {
   gridSlot: null,
   resizeWidth: null,
@@ -49,13 +55,15 @@ const props = withDefaults(defineProps<{
   isEditing: false,
   isSelected: false,
   isSearchMatch: false,
-  isActiveSearchMatch: false
+  isActiveSearchMatch: false,
+  isAgentProcessing: false
 })
 
 const emit = defineEmits<{
   'drag-start': [payload: { cardId: string; event: PointerEvent }]
   'grid-drag-start': [payload: { cardId: string; event: PointerEvent }]
   'resize-start': [payload: { cardId: string; event: PointerEvent }]
+  'resize-menu': [cardId: string]
   'select-card': [cardId: string]
   'edit-details': [cardId: string]
   'update-card': [card: CanvasCard]
@@ -70,6 +78,10 @@ let clockTimer: number | undefined
 // Frosted blur veil when switching card preset sizes so layout changes glide behind frost
 const isMorphFrosting = ref(false)
 let frostTimer: number | undefined
+let resizePressTimer: number | undefined
+let resizePressStart = { x: 0, y: 0 }
+let resizePressMoved = false
+let resizeMenuTriggered = false
 
 onMounted(() => {
   clockTimer = window.setInterval(() => {
@@ -80,6 +92,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (clockTimer !== undefined) window.clearInterval(clockTimer)
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
+  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
 })
 
 const presetId = computed(() => resolveCardSizePresetId(props.card))
@@ -87,10 +100,16 @@ const preset = computed(() => getCardSizePreset(presetId.value))
 const isCompactRow = computed(() => presetId.value === 'xs' || presetId.value === 'strip')
 const isTallOrLarge = computed(() => presetId.value === 'tall' || presetId.value === 'lg')
 const showFrostCurtain = computed(() => props.isResizing || isMorphFrosting.value)
-const waveMode = computed<WaveBorderMode>(() => {
-  if (props.isActiveSearchMatch) return 'searching'
-  if (props.isSearchMatch) return 'editing'
-  return 'idle'
+const borderState = computed(() => resolveKuboCardBorderState({
+  isAgentProcessing: props.isAgentProcessing,
+  isSearchMatch: props.isSearchMatch,
+  isActiveSearchMatch: props.isActiveSearchMatch
+}))
+const waveMode = computed<WaveBorderMode>(() => borderState.value === 'agent' ? 'agent' : 'idle')
+const searchBorderClass = computed(() => {
+  if (borderState.value === 'active-search') return 'ring-2 ring-[#398bff]'
+  if (borderState.value === 'search') return 'ring-2 ring-[#9299a3]'
+  return ''
 })
 
 watch(presetId, (next, prev) => {
@@ -110,7 +129,7 @@ const timeText = computed(() => {
 })
 
 const dateText = computed(() => (
-  now.value.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', weekday: 'short' })
+  now.value.toLocaleDateString(locale.value === 'zh-CN' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', weekday: 'short' })
 ))
 
 const courseState = computed(() => resolveCurrentAndNextCourse(props.allCards, now.value))
@@ -137,17 +156,6 @@ const upcomingSchedulePreview = computed(() => (
   ).visibleEntries.slice(0, 2)
 ))
 
-// Schedule inline add state
-const showScheduleForm = ref(false)
-const newClassDay = ref(1)
-const newClassStart = ref('10:00')
-const newClassEnd = ref('11:30')
-const newClassTitle = ref('')
-const newClassLocation = ref('')
-
-// Goal inline add state
-const newGoalItem = ref('')
-
 // Title inline edit
 const editingTitle = ref(false)
 const titleDraft = ref('')
@@ -169,111 +177,35 @@ function commitTitle() {
   }
 }
 
-function addScheduleEntry() {
-  const title = newClassTitle.value.trim()
-  if (!title) return
-  const nextEntry: ScheduleEntry = {
-    id: createCardId('cls'),
-    dayOfWeek: newClassDay.value,
-    startTime: newClassStart.value,
-    endTime: newClassEnd.value,
-    title,
-    location: newClassLocation.value.trim() || undefined
-  }
-  const existing = props.card.scheduleEntries ?? []
-  emit('update-card', {
-    ...props.card,
-    scheduleEntries: [...existing, nextEntry],
-    updatedAt: new Date().toISOString()
-  })
-  newClassTitle.value = ''
-  newClassLocation.value = ''
-  showScheduleForm.value = false
-}
-
-function removeScheduleEntry(entryId: string) {
-  emit('update-card', {
-    ...props.card,
-    scheduleEntries: (props.card.scheduleEntries ?? []).filter((e) => e.id !== entryId),
-    updatedAt: new Date().toISOString()
-  })
-}
-
-function toggleGoalItem(itemId: string) {
-  const items = (props.card.goalItems ?? []).map((item) => (
-    item.id === itemId ? { ...item, done: !item.done } : item
-  ))
-  emit('update-card', {
-    ...props.card,
-    goalItems: items,
-    updatedAt: new Date().toISOString()
-  })
-}
-
-function addGoalItem() {
-  const text = newGoalItem.value.trim()
-  if (!text) return
-  const items = [...(props.card.goalItems ?? []), { id: createCardId('item'), text, done: false }]
-  emit('update-card', {
-    ...props.card,
-    goalItems: items,
-    updatedAt: new Date().toISOString()
-  })
-  newGoalItem.value = ''
-}
-
-function removeGoalItem(itemId: string) {
-  emit('update-card', {
-    ...props.card,
-    goalItems: (props.card.goalItems ?? []).filter((item) => item.id !== itemId),
-    updatedAt: new Date().toISOString()
-  })
-}
-
-function updateNoteSummary(value: string) {
-  emit('update-card', {
-    ...props.card,
-    material: {
-      ...(props.card.material ?? { kind: 'note' }),
-      summary: value
-    },
-    updatedAt: new Date().toISOString()
-  })
-}
-
-const goalProgress = computed(() => {
-  const items = props.card.goalItems ?? []
-  if (items.length === 0) return { done: 0, total: 0, pct: 0 }
-  const done = items.filter((i) => i.done).length
-  return { done, total: items.length, pct: Math.round((done / items.length) * 100) }
-})
-
-const nextGoalItem = computed(() => (
-  (props.card.goalItems ?? []).find((i) => !i.done) ?? (props.card.goalItems ?? [])[0] ?? null
-))
-
-const visibleGoalItems = computed(() => {
-  const items = props.card.goalItems ?? []
-  if (isCompactRow.value) return items.slice(0, 1)
-  if (presetId.value === 'sm') return items.slice(0, 2)
-  if (presetId.value === 'md') return items.slice(0, 4)
-  return items.slice(0, 6)
-})
-
 const typeMeta = computed(() => {
   switch (props.card.type) {
     case 'schedule':
-      return { label: '课表', icon: Calendar }
+      return { label: t('card.schedule'), icon: Calendar }
     case 'clock-course':
-      return { label: '当前时段', icon: Clock }
+      return { label: t('card.currentPeriod'), icon: Clock }
     case 'goal':
-      return { label: '目标', icon: Target }
+      return { label: t('card.goal'), icon: Target }
     case 'material':
-      return { label: props.card.material?.kind === 'image' ? '图片材料' : props.card.material?.kind === 'link' ? '网页链接' : '随手笔记', icon: ImageIcon }
+      return { label: props.card.material?.kind === 'image' ? t('card.imageMaterial') : props.card.material?.kind === 'link' ? t('card.webLink') : t('card.note'), icon: ImageIcon }
     case 'agent-update':
     default:
-      return { label: 'Kubor 整理', icon: Sparkles }
+      return { label: t('card.agentUpdate'), icon: Sparkles }
   }
+})
+
+const scheduleModeLabel = computed(() => {
+  const mode = scheduleView.value.modeLabel
+  const labels: Record<string, string> = {
+    '暂无课表': t('card.noSchedule'),
+    '当前课程': t('card.currentCourse'),
+    '下一节课': t('card.nextClass'),
+    '当前与下节': t('card.currentAndNext'),
+    '近期课程': t('card.upcomingClasses'),
+    '近期安排': t('card.upcomingClasses'),
+    '近期课表': t('card.upcomingSchedule'),
+    '本周总览': t('card.weekOverview')
+  }
+  return labels[mode] ?? mode
 })
 
 const cardInlineStyle = computed(() => {
@@ -359,8 +291,36 @@ function handleResizePointerDown(event: PointerEvent) {
   event.stopPropagation()
   const target = event.currentTarget as HTMLElement | null
   target?.setPointerCapture?.(event.pointerId)
+  resizePressStart = { x: event.clientX, y: event.clientY }
+  resizePressMoved = false
+  resizeMenuTriggered = false
+  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
+  resizePressTimer = window.setTimeout(() => {
+    resizePressTimer = undefined
+    resizeMenuTriggered = true
+    emit('resize-menu', props.card.id)
+  }, 320)
+  // A short press opens presets; movement past the touch slop converts the same gesture into resize.
   emit('select-card', props.card.id)
   emit('resize-start', { cardId: props.card.id, event })
+}
+
+function handleResizePointerMove(event: PointerEvent) {
+  if (Math.hypot(event.clientX - resizePressStart.x, event.clientY - resizePressStart.y) <= 6) return
+  resizePressMoved = true
+  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
+  resizePressTimer = undefined
+}
+
+function handleResizePointerUp() {
+  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
+  resizePressTimer = undefined
+  if (!resizePressMoved && !resizeMenuTriggered) emit('resize-menu', props.card.id)
+}
+
+function handleResizePointerCancel() {
+  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
+  resizePressTimer = undefined
 }
 </script>
 
@@ -372,6 +332,8 @@ function handleResizePointerDown(event: PointerEvent) {
     :data-selected="isSelected ? 'true' : 'false'"
     :data-search-match="isSearchMatch ? 'true' : 'false'"
     :data-search-active="isActiveSearchMatch ? 'true' : 'false'"
+    :data-agent-processing="isAgentProcessing ? 'true' : 'false'"
+    :data-border-state="borderState"
     class="group absolute flex flex-col rounded-[20px] text-zinc-900 select-none dark:text-zinc-100"
     :class="[
       isDragging
@@ -393,18 +355,18 @@ function handleResizePointerDown(event: PointerEvent) {
     @pointerdown="handleCardPointerDown"
     @click="handleCardClick"
   >
-    <!-- Seamless Ocean Wave SVG Border (Searching = Blue #398bff, Search match = Gray #9299a3, Idle = Unmounted) -->
-    <KuboWaveBorder v-if="waveMode !== 'idle'" :mode="waveMode" :corner-radius="20" />
+    <KuboWaveBorder :mode="waveMode" :corner-radius="20" />
 
     <!-- Opaque Rounded Card Surface Layer (sits above Wave Border inner edge, masks Wave inner band cleanly) -->
     <div
       class="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white transition-shadow duration-200 dark:bg-[#1b1c20]"
       :class="[
+        searchBorderClass,
         isDragging
           ? 'shadow-[0_24px_52px_rgba(24,24,27,0.22)] dark:shadow-[0_24px_52px_rgba(0,0,0,0.65)]'
           : isResizing
             ? 'shadow-[0_22px_48px_rgba(24,24,27,0.18)] dark:shadow-[0_22px_48px_rgba(0,0,0,0.6)]'
-            : isEditing && isSelected && waveMode !== 'searching'
+            : isEditing && isSelected && borderState === 'idle'
               ? 'ring-2 ring-[#02A3FE]/75 shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
               : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]',
         props.isNew ? 'kubo-card-enter' : '',
@@ -465,7 +427,7 @@ function handleResizePointerDown(event: PointerEvent) {
             v-else
             type="button"
             class="min-w-0 truncate text-left text-xs font-semibold text-zinc-800 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
-            :title="isEditing ? '点击编辑卡片内容' : '点击重命名'"
+            :title="isEditing ? t('card.editContent') : t('card.rename')"
             @click="startEditTitle"
           >
             {{ card.title }}
@@ -473,7 +435,7 @@ function handleResizePointerDown(event: PointerEvent) {
         </div>
 
         <span v-if="card.type === 'schedule' && !isCompactRow" class="shrink-0 text-[10px] font-medium text-zinc-400 dark:text-zinc-500">
-          {{ scheduleView.modeLabel }}
+          {{ scheduleModeLabel }}
         </span>
         <GripHorizontal v-else class="h-3.5 w-3.5 shrink-0 text-zinc-300 group-hover:text-zinc-400 dark:text-zinc-600 dark:group-hover:text-zinc-400" aria-hidden="true" />
       </header>
@@ -487,167 +449,15 @@ function handleResizePointerDown(event: PointerEvent) {
         ]"
       >
 
-      <!-- 1. Schedule (Apple Calendar Widget Density Rules) -->
-      <template v-if="card.type === 'schedule'">
-        <!-- xs (2×1): ONLY current or single next course -->
-        <template v-if="presetId === 'xs'">
-          <div v-if="scheduleView.visibleEntries[0]" class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]">
-            <p class="truncate text-[10px] font-medium text-[#02A3FE]">
-              {{ scheduleView.currentEntry ? '正在进行' : '下一节' }} · {{ weekdayLabel(scheduleView.visibleEntries[0].dayOfWeek) }} {{ scheduleView.visibleEntries[0].startTime }}
-            </p>
-            <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-              {{ scheduleView.visibleEntries[0].title }}
-            </p>
-          </div>
-          <p v-else class="text-xs text-zinc-400">暂无课程</p>
-          <p class="text-[10px] text-zinc-400 dark:text-zinc-500">
-            {{ scheduleView.totalCount > 0 ? `共 ${scheduleView.totalCount} 门课程` : '编辑模式可点击添加' }}
-          </p>
-        </template>
-
-        <!-- strip (4×1): Side-by-side Current + Next -->
-        <template v-else-if="presetId === 'strip'">
-          <div v-if="scheduleView.visibleEntries.length > 0" class="grid grid-cols-2 gap-2 overflow-hidden">
-            <div
-              v-for="(entry, idx) in scheduleView.visibleEntries"
-              :key="entry.id"
-              class="min-w-0 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"
-            >
-              <p class="truncate text-[10px] font-medium" :class="idx === 0 && scheduleView.currentEntry ? 'text-[#02A3FE]' : 'text-zinc-500 dark:text-zinc-400'">
-                {{ idx === 0 && scheduleView.currentEntry ? '进行中' : weekdayLabel(entry.dayOfWeek) }} · {{ entry.startTime }}
-              </p>
-              <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
-            </div>
-          </div>
-          <p v-else class="text-xs text-zinc-400">暂无课程</p>
-          <p v-if="scheduleView.overflowCount > 0" class="text-[10px] text-zinc-400 dark:text-zinc-500">
-            还有 {{ scheduleView.overflowCount }} 门课程
-          </p>
-        </template>
-
-        <!-- sm (2×2): Today's classes / upcoming 2 rows -->
-        <template v-else-if="presetId === 'sm'">
-          <div v-if="scheduleView.visibleEntries.length > 0" class="space-y-1.5 overflow-hidden">
-            <div
-              v-for="entry in scheduleView.visibleEntries"
-              :key="entry.id"
-              class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]"
-            >
-              <div class="flex items-center justify-between gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-                <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
-                <span class="font-mono-tabular">{{ entry.startTime }}–{{ entry.endTime }}</span>
-              </div>
-              <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
-            </div>
-          </div>
-          <p v-else class="py-2 text-xs text-zinc-400">今天没有排课</p>
-          <div class="flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
-            <span>{{ scheduleView.todayEntries.length > 0 ? `今日 ${scheduleView.todayEntries.length} 节` : '近期安排' }}</span>
-            <span v-if="scheduleView.overflowCount > 0">+{{ scheduleView.overflowCount }}</span>
-          </div>
-        </template>
-
-        <!-- md (4×2): Wide 2-col layout with locations on freeform -->
-        <template v-else-if="presetId === 'md'">
-          <div
-            v-if="scheduleView.visibleEntries.length > 0"
-            class="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-hidden"
-          >
-            <div
-              v-for="entry in scheduleView.visibleEntries"
-              :key="entry.id"
-              class="min-w-0 rounded-xl bg-[#f7f7f5] px-2.5 dark:bg-[#27282e]"
-              :class="layout === 'grid' ? 'py-1.5' : 'py-2'"
-            >
-              <div class="flex items-center justify-between gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-                <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
-                <span class="font-mono-tabular">{{ entry.startTime }}</span>
-              </div>
-              <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
-              <p v-if="entry.location && layout === 'freeform'" class="truncate text-[10px] text-zinc-400 dark:text-zinc-500">{{ entry.location }}</p>
-            </div>
-          </div>
-          <p v-else class="py-2 text-xs text-zinc-400">暂无课程安排</p>
-          <div class="flex shrink-0 items-center justify-between pt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
-            <span>共 {{ scheduleView.totalCount }} 门课程</span>
-          </div>
-        </template>
-
-        <!-- tall (2×3) & lg (4×4): Detailed list + quick inline add -->
-        <template v-else>
-          <div
-            v-if="scheduleView.visibleEntries.length > 0"
-            class="min-h-0 flex-1 overflow-hidden"
-            :class="presetId === 'lg' ? 'grid grid-cols-2 content-start gap-1.5' : 'space-y-1.5'"
-          >
-            <div
-              v-for="entry in (layout === 'grid' && presetId === 'tall' ? scheduleView.visibleEntries.slice(0, 4) : scheduleView.visibleEntries)"
-              :key="entry.id"
-              class="group/row flex items-center justify-between gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"
-            >
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-400">
-                  <span class="shrink-0 font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
-                  <span class="truncate font-mono-tabular">{{ entry.startTime }}–{{ entry.endTime }}</span>
-                </div>
-                <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
-                <p v-if="entry.location && presetId === 'lg'" class="truncate text-[10px] text-zinc-400 dark:text-zinc-500">{{ entry.location }}</p>
-              </div>
-              <button
-                v-if="isEditing"
-                type="button"
-                :aria-label="`移除课程 ${entry.title}`"
-                class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700 sm:h-6 sm:w-6 sm:opacity-0 sm:group-hover/row:opacity-100 dark:hover:bg-white/10 dark:hover:text-zinc-200"
-                @click="removeScheduleEntry(entry.id)"
-              >
-                <X class="h-3 w-3" />
-              </button>
-            </div>
-          </div>
-          <p v-else class="py-2 text-xs text-zinc-400">暂无课程，点击下方添加第一节课。</p>
-
-          <form v-if="showScheduleForm" class="mt-2 space-y-1.5 rounded-xl bg-[#f7f7f5] p-2.5 dark:bg-[#27282e]" @submit.prevent="addScheduleEntry">
-            <div class="grid grid-cols-3 gap-1.5">
-              <select v-model.number="newClassDay" class="rounded-lg bg-white px-1.5 py-1 text-[11px] text-zinc-800 dark:bg-[#1b1c20] dark:text-zinc-200">
-                <option :value="1">周一</option>
-                <option :value="2">周二</option>
-                <option :value="3">周三</option>
-                <option :value="4">周四</option>
-                <option :value="5">周五</option>
-                <option :value="6">周六</option>
-                <option :value="7">周日</option>
-              </select>
-              <input v-model="newClassStart" type="time" class="rounded-lg bg-white px-1.5 py-1 text-[11px] font-mono-tabular text-zinc-900 dark:bg-[#1b1c20] dark:text-zinc-100" />
-              <input v-model="newClassEnd" type="time" class="rounded-lg bg-white px-1.5 py-1 text-[11px] font-mono-tabular text-zinc-900 dark:bg-[#1b1c20] dark:text-zinc-100" />
-            </div>
-            <input
-              v-model="newClassTitle"
-              type="text"
-              placeholder="课程名称"
-              class="w-full rounded-lg bg-white px-2.5 py-1 text-xs text-zinc-900 dark:bg-[#1b1c20] dark:text-zinc-100"
-              required
-            />
-            <div class="flex justify-end gap-1.5">
-              <button type="button" class="rounded-lg px-2 py-1 text-[11px] text-zinc-500" @click="showScheduleForm = false">取消</button>
-              <button type="submit" class="rounded-lg bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white dark:bg-[#02A3FE]">加入</button>
-            </div>
-          </form>
-
-          <div class="mt-1.5 flex items-center justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
-            <button
-              v-if="!showScheduleForm"
-              type="button"
-              class="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 font-medium text-zinc-500 hover:bg-[#f7f7f5] hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-[#27282e] dark:hover:text-white"
-              @click="showScheduleForm = true"
-            >
-              <Plus class="h-3 w-3" /> 添加课程
-            </button>
-            <span v-if="scheduleView.overflowCount > 0">
-              +{{ scheduleView.overflowCount }} 更多
-            </span>
-          </div>
-        </template>
-      </template>
+      <KuboScheduleWidget
+        v-if="card.type === 'schedule'"
+        :card="card"
+        :layout="layout"
+        :preset-id="presetId"
+        :now="now"
+        :is-editing="isEditing"
+        @update-card="emit('update-card', $event)"
+      />
 
       <!-- 2. Clock & Current Course -->
       <template v-else-if="card.type === 'clock-course'">
@@ -659,10 +469,10 @@ function handleResizePointerDown(event: PointerEvent) {
             </div>
             <div class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-right dark:bg-[#27282e]">
               <p class="truncate text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
-                {{ courseState.current?.title || courseState.next?.title || '自由学习' }}
+                {{ courseState.current?.title || courseState.next?.title || t('card.freeStudy') }}
               </p>
               <p class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                {{ courseState.current ? `下课 ${courseState.current.endTime}` : courseState.next ? `下一节 ${courseState.next.startTime}` : dateText }}
+                {{ courseState.current ? t('card.classEndsAt', { time: courseState.current.endTime }) : courseState.next ? t('card.nextAt', { time: courseState.next.startTime }) : dateText }}
               </p>
             </div>
           </div>
@@ -680,14 +490,14 @@ function handleResizePointerDown(event: PointerEvent) {
               <span class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">{{ dateText }}</span>
             </div>
             <p class="mt-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {{ courseState.status === 'in-class' ? '当前专注上课中' : courseState.status === 'upcoming' ? '即将开始下一节课' : '自主学习与整理时段' }}
+              {{ courseState.status === 'in-class' ? t('card.inClassNow') : courseState.status === 'upcoming' ? t('card.nextClassSoon') : t('card.selfStudy') }}
             </p>
           </div>
 
           <div class="space-y-1.5">
             <div class="rounded-xl bg-[#f7f7f5] dark:bg-[#27282e]" :class="presetId === 'sm' ? 'p-2' : 'p-2.5'">
               <template v-if="courseState.status === 'in-class' && courseState.current">
-                <p class="truncate text-[10px] font-medium text-[#02A3FE]">进行中 · {{ courseState.current.endTime }}</p>
+                <p class="truncate text-[10px] font-medium text-[#02A3FE]">{{ t('card.inProgress') }} · {{ courseState.current.endTime }}</p>
                 <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.current.title }}</p>
                 <div v-if="isTallOrLarge" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
                   <div class="h-full rounded-full bg-[#02A3FE]" :style="{ width: `${clockProgressPct}%` }"></div>
@@ -697,19 +507,19 @@ function handleResizePointerDown(event: PointerEvent) {
                 </p>
               </template>
               <template v-else-if="courseState.status === 'upcoming' && courseState.next">
-                <p class="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">下一节 · {{ courseState.next.startTime }}</p>
+                <p class="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">{{ t('card.nextClass') }} · {{ courseState.next.startTime }}</p>
                 <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.next.title }}</p>
                 <p v-if="courseState.next.location && presetId !== 'sm'" class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                   {{ courseState.next.location }}
                 </p>
               </template>
               <template v-else-if="courseState.status === 'free'">
-                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">今日已下课</p>
-                <p class="mt-0.5 truncate text-[10px] text-zinc-400">适合整理材料与复盘</p>
+                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('card.finishedToday') }}</p>
+                <p class="mt-0.5 truncate text-[10px] text-zinc-400">{{ t('card.reviewMaterials') }}</p>
               </template>
               <template v-else>
-                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">自由节奏</p>
-                <p class="mt-0.5 truncate text-[10px] text-zinc-400">可关联课表</p>
+                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('card.freePace') }}</p>
+                <p class="mt-0.5 truncate text-[10px] text-zinc-400">{{ t('card.linkSchedule') }}</p>
               </template>
             </div>
 
@@ -717,7 +527,7 @@ function handleResizePointerDown(event: PointerEvent) {
               v-if="isTallOrLarge && upcomingSchedulePreview.length > 0"
               class="space-y-1 pt-0.5"
             >
-              <p class="text-[10px] font-medium text-zinc-400 dark:text-zinc-500">后续安排</p>
+              <p class="text-[10px] font-medium text-zinc-400 dark:text-zinc-500">{{ t('card.laterSchedule') }}</p>
               <div
                 v-for="item in upcomingSchedulePreview"
                 :key="item.id"
@@ -731,171 +541,15 @@ function handleResizePointerDown(event: PointerEvent) {
         </template>
       </template>
 
-      <!-- 3. Learning Goal -->
-      <template v-else-if="card.type === 'goal'">
-        <div>
-          <div class="mb-1 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-            <span>完成进度 · {{ goalProgress.pct }}%</span>
-            <span class="font-mono-tabular font-semibold">{{ goalProgress.done }}/{{ goalProgress.total }}</span>
-          </div>
-          <div class="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-            <div
-              class="h-full rounded-full bg-[#02A3FE] transition-all duration-300"
-              :style="{ width: `${goalProgress.pct}%` }"
-            ></div>
-          </div>
-        </div>
+      <KuboGoalWidget
+        v-else-if="card.type === 'goal'"
+        :card="card" :preset-id="presetId" :is-editing="isEditing" @update-card="emit('update-card', $event)"
+      />
 
-        <template v-if="presetId === 'xs'">
-          <p class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-            {{ nextGoalItem ? `下一步：${nextGoalItem.text}` : '全部步骤已完成' }}
-          </p>
-        </template>
-
-        <template v-else-if="presetId === 'strip'">
-          <button
-            v-if="nextGoalItem"
-            type="button"
-            class="mt-1.5 flex w-full items-center gap-2 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-left dark:bg-[#27282e]"
-            @click="toggleGoalItem(nextGoalItem.id)"
-          >
-            <span
-              class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors"
-              :class="nextGoalItem.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
-            >
-              <Check v-if="nextGoalItem.done" class="h-2.5 w-2.5" />
-            </span>
-            <span class="truncate text-xs" :class="nextGoalItem.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'">
-              {{ nextGoalItem.text }}
-            </span>
-          </button>
-        </template>
-
-        <template v-else>
-          <ul
-            class="my-1.5 overflow-hidden"
-            :class="presetId === 'md' ? 'grid grid-cols-2 gap-1' : 'space-y-1'"
-          >
-            <li
-              v-for="item in visibleGoalItems"
-              :key="item.id"
-              class="group/item flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"
-            >
-              <button
-                type="button"
-                class="flex min-w-0 flex-1 items-center gap-2 text-left"
-                @click="toggleGoalItem(item.id)"
-              >
-                <span
-                  class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors"
-                  :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
-                >
-                  <Check v-if="item.done" class="h-2.5 w-2.5" />
-                </span>
-                <span
-                  class="truncate text-xs"
-                  :class="item.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'"
-                >
-                  {{ item.text }}
-                </span>
-              </button>
-              <button
-                v-if="isEditing"
-                type="button"
-                aria-label="删除条目"
-                class="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-700 sm:opacity-0 sm:group-hover/item:opacity-100 dark:hover:text-zinc-200"
-                @click="removeGoalItem(item.id)"
-              >
-                <X class="h-3 w-3" />
-              </button>
-            </li>
-          </ul>
-
-          <form v-if="isTallOrLarge" class="flex gap-1.5" @submit.prevent="addGoalItem">
-            <input
-              v-model="newGoalItem"
-              type="text"
-              placeholder="新增小步骤…"
-              class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
-            />
-            <button
-              type="submit"
-              :disabled="!newGoalItem.trim()"
-              class="rounded-xl bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-35 dark:bg-[#02A3FE]"
-            >
-              添加
-            </button>
-          </form>
-        </template>
-      </template>
-
-      <!-- 4. Material Card -->
-      <template v-else-if="card.type === 'material'">
-        <template v-if="isCompactRow">
-          <div class="flex items-center justify-between gap-2">
-            <p class="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
-              {{ card.material?.summary || card.material?.url || '空白笔记' }}
-            </p>
-          </div>
-        </template>
-
-        <template v-else-if="presetId === 'sm'">
-          <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
-            <img
-              v-if="card.material?.imageDataUrl"
-              :src="card.material.imageDataUrl"
-              :alt="card.title"
-              class="h-20 w-full rounded-xl object-cover"
-            />
-            <div v-else-if="card.material?.url" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
-              <ExternalLink class="h-3 w-3 shrink-0 text-[#02A3FE]" />
-              <span class="truncate text-xs font-medium text-[#02A3FE]">{{ card.material.url }}</span>
-            </div>
-            <p class="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-              {{ card.material?.summary || '轻点卡片或进入编辑补充笔记…' }}
-            </p>
-          </div>
-        </template>
-
-        <template v-else>
-          <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
-            <div v-if="card.material?.imageDataUrl && isTallOrLarge" class="overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]">
-              <img :src="card.material.imageDataUrl" :alt="card.title" class="h-32 w-full object-cover" />
-            </div>
-
-            <div v-if="card.material?.url" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
-              <a
-                :href="card.material.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[#02A3FE] hover:underline"
-              >
-                <ExternalLink class="h-3 w-3 shrink-0" />
-                <span class="truncate">{{ card.material.url }}</span>
-              </a>
-            </div>
-
-            <textarea
-              :value="card.material?.summary ?? ''"
-              :rows="isTallOrLarge ? 5 : 3"
-              placeholder="写下你的想法、摘录，或让 Kubor 提炼重点…"
-              class="w-full resize-none rounded-xl bg-[#f7f7f5] p-2.5 text-xs leading-relaxed text-zinc-700 placeholder:text-zinc-400 focus:outline-none dark:bg-[#27282e] dark:text-zinc-200 dark:placeholder:text-zinc-500"
-              @input="updateNoteSummary(($event.target as HTMLTextAreaElement).value)"
-            ></textarea>
-          </div>
-
-          <div class="mt-2 flex items-center justify-end gap-2 text-[11px]">
-            <button
-              v-if="card.material?.kind === 'link' && card.material?.url"
-              type="button"
-              class="font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
-              @click="emit('follow-link', { url: card.material.url!, title: card.title })"
-            >
-              {{ card.material.monitoringActive ? '已在持续关注' : '加入持续关注' }}
-            </button>
-          </div>
-        </template>
-      </template>
+      <KuboMaterialWidget
+        v-else-if="card.type === 'material'"
+        :card="card" :preset-id="presetId" :is-editing="isEditing" @update-card="emit('update-card', $event)" @follow-link="emit('follow-link', $event)"
+      />
 
       <!-- 5. Agent Update Card -->
       <template v-else>
@@ -903,7 +557,7 @@ function handleResizePointerDown(event: PointerEvent) {
           class="whitespace-pre-line text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
           :class="isCompactRow ? 'line-clamp-2' : isTallOrLarge ? 'line-clamp-8' : 'line-clamp-4'"
         >
-          {{ card.agentBody || 'Kubor 已为你整理一条学习提醒。' }}
+          {{ card.agentBody || t('card.agentFallback') }}
         </p>
         <a
           v-if="card.sourceUrl && !isCompactRow"
@@ -913,7 +567,7 @@ function handleResizePointerDown(event: PointerEvent) {
           class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#02A3FE] hover:underline"
         >
           <ExternalLink class="h-3 w-3" />
-          查看原始来源
+          {{ t('card.viewSource') }}
         </a>
       </template>
       </div>
@@ -924,7 +578,7 @@ function handleResizePointerDown(event: PointerEvent) {
       v-if="isEditing"
       type="button"
       data-testid="card-edit-delete"
-      :aria-label="`删除 ${card.title}`"
+      :aria-label="t('card.deleteCard', { title: card.title })"
       class="absolute -top-2 -left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-200/95 text-zinc-800 shadow-[0_3px_10px_rgba(24,24,27,0.16)] transition-transform hover:scale-110 hover:bg-red-500 hover:text-white dark:bg-zinc-700 dark:text-zinc-100"
       @click.stop="emit('delete-card', card.id)"
     >
@@ -937,15 +591,16 @@ function handleResizePointerDown(event: PointerEvent) {
       type="button"
       data-resize-handle
       data-testid="card-resize-handle"
-      aria-label="选择或调整卡片预设尺寸"
+      :aria-label="t('card.resizeCard')"
       style="touch-action: none"
       class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize touch-none items-end justify-end p-0.5 transition-transform select-none hover:scale-110"
       :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'"
       @pointerdown="handleResizePointerDown"
+      @pointermove="handleResizePointerMove"
+      @pointerup="handleResizePointerUp"
+      @pointercancel="handleResizePointerCancel"
     >
-      <svg viewBox="0 0 36 36" class="h-7 w-7 fill-none stroke-current drop-shadow-[0_1px_3px_rgba(255,255,255,0.85)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" stroke-width="4.2" stroke-linecap="round">
-        <path d="M 31 14 A 17 17 0 0 1 14 31" />
-      </svg>
+      <KuboResizeArcIcon />
     </button>
   </article>
 </template>

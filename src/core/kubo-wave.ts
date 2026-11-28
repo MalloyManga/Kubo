@@ -1,12 +1,31 @@
-export type WaveBorderMode = 'idle' | 'searching' | 'editing'
+export type WaveBorderMode = 'idle' | 'agent'
+export type KuboCardBorderState = KuboCardBorderSearchState | 'agent' | 'idle'
+type KuboCardBorderSearchState = 'search' | 'active-search'
+
+export interface KuboCardBorderStateInput {
+  isAgentProcessing?: boolean
+  isSearchMatch?: boolean
+  isActiveSearchMatch?: boolean
+}
 
 export const KUBO_WAVE_AMP = 10
 export const KUBO_WAVE_SPEED = 1.025
 export const KUBO_WAVE_THICK = 16
+export const KUBO_WAVE_TRANSITION_MS = 320
 
 export const KUBO_WAVE_COLORS: Record<Exclude<WaveBorderMode, 'idle'>, string> = {
-  searching: '#398bff',
-  editing: '#9299a3'
+  agent: '#398bff'
+}
+
+export function resolveKuboCardBorderState({
+  isAgentProcessing = false,
+  isSearchMatch = false,
+  isActiveSearchMatch = false
+}: KuboCardBorderStateInput): KuboCardBorderState {
+  if (isActiveSearchMatch) return 'active-search'
+  if (isSearchMatch) return 'search'
+  if (isAgentProcessing) return 'agent'
+  return 'idle'
 }
 
 const TAU = Math.PI * 2
@@ -68,10 +87,12 @@ export function buildOceanWavePath(
   width: number,
   height: number,
   elapsedSeconds: number,
-  cornerRadius = 20
+  cornerRadius = 20,
+  waveHeight = 1
 ): string {
   const w = Math.max(48, width)
   const h = Math.max(48, height)
+  const heightScale = Math.max(0, Math.min(1, waveHeight))
   const effScale = Math.max(0.56, Math.min(0.96, w / 520))
   const r = Math.max(10, Math.min(cornerRadius, w / 2 - 2, h / 2 - 2))
   const base = Math.max(8, KUBO_WAVE_THICK * effScale)
@@ -89,9 +110,9 @@ export function buildOceanWavePath(
     const nx = p.ty
     const ny = -p.tx
     const v = oceanWaveHarmonic(s, perimeter, t)
-    const offset = amplitude * v
-    const outerOffset = base / 2 + offset
-    const innerOffset = -base / 2 + offset * 0.18
+    const offset = amplitude * v * heightScale
+    const outerOffset = (base / 2 + offset) * heightScale
+    const innerOffset = (-base / 2 + offset * 0.18) * heightScale
     outer.push([p.x + nx * outerOffset, p.y + ny * outerOffset])
     inner.push([p.x + nx * innerOffset, p.y + ny * innerOffset])
   }

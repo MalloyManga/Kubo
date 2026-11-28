@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { buildOceanWavePath, KUBO_WAVE_COLORS, type WaveBorderMode } from '../../core/kubo-wave'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { buildOceanWavePath, KUBO_WAVE_COLORS, KUBO_WAVE_TRANSITION_MS, type WaveBorderMode } from '../../core/kubo-wave'
 
 const props = withDefaults(defineProps<{
   mode: WaveBorderMode
@@ -13,14 +13,14 @@ const hostRef = ref<HTMLElement | null>(null)
 const pathD = ref('')
 const boxWidth = ref(288)
 const boxHeight = ref(264)
-
-const waveColor = computed(() => (
-  props.mode === 'idle' ? 'transparent' : KUBO_WAVE_COLORS[props.mode]
-))
+const waveHeight = ref(0)
 
 let rafId: number | null = null
 let resizeObserver: ResizeObserver | null = null
-let startTime = 0
+let phaseStartTime = 0
+let transitionStartTime = 0
+let transitionFrom = 0
+let transitionTarget: 0 | 1 = 0
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -43,55 +43,70 @@ function stopLoop() {
   }
 }
 
-function renderFrame(now: number) {
-  if (props.mode === 'idle') {
-    stopLoop()
-    return
-  }
-  const elapsed = (now - startTime) / 1000
-  pathD.value = buildOceanWavePath(boxWidth.value, boxHeight.value, elapsed, props.cornerRadius)
-  if (!prefersReducedMotion()) {
-    rafId = requestAnimationFrame(renderFrame)
-  } else {
-    rafId = null
-  }
-}
-
-function startOrSync() {
-  stopLoop()
-  if (props.mode === 'idle') {
+function renderPath() {
+  if (waveHeight.value <= 0) {
     pathD.value = ''
     return
   }
-  measureBox()
-  startTime = performance.now()
-  if (prefersReducedMotion()) {
-    pathD.value = buildOceanWavePath(boxWidth.value, boxHeight.value, 0, props.cornerRadius)
-  } else {
+  const elapsed = prefersReducedMotion() || !phaseStartTime
+    ? 0
+    : (performance.now() - phaseStartTime) / 1000
+  pathD.value = buildOceanWavePath(
+    boxWidth.value,
+    boxHeight.value,
+    elapsed,
+    props.cornerRadius,
+    waveHeight.value
+  )
+}
+
+function renderFrame(now: number) {
+  rafId = null
+  const progress = Math.min(1, Math.max(0, (now - transitionStartTime) / KUBO_WAVE_TRANSITION_MS))
+  const eased = progress < 0.5
+    ? 4 * progress ** 3
+    : 1 - (-2 * progress + 2) ** 3 / 2
+  waveHeight.value = transitionFrom + (transitionTarget - transitionFrom) * eased
+  renderPath()
+
+  if (progress < 1) {
     rafId = requestAnimationFrame(renderFrame)
+  } else {
+    waveHeight.value = transitionTarget
+    renderPath()
   }
 }
 
-watch(() => props.mode, (next, prev) => {
-  const wasIdle = !prev || prev === 'idle'
-  const isNowIdle = !next || next === 'idle'
-  if (wasIdle !== isNowIdle) {
-    startOrSync()
+function syncWaveMode() {
+  const nextTarget = props.mode === 'agent' ? 1 : 0
+  if (nextTarget === transitionTarget && (rafId !== null || waveHeight.value === nextTarget)) return
+
+  transitionFrom = waveHeight.value
+  transitionTarget = nextTarget
+  transitionStartTime = performance.now()
+  if (!phaseStartTime) phaseStartTime = transitionStartTime
+
+  if (nextTarget === 0 && waveHeight.value === 0) {
+    pathD.value = ''
+    stopLoop()
+    return
   }
-})
+  if (rafId === null) rafId = requestAnimationFrame(renderFrame)
+}
+
+watch(() => props.mode, syncWaveMode)
+watch(() => props.cornerRadius, renderPath)
 
 onMounted(() => {
   measureBox()
   if (typeof ResizeObserver !== 'undefined' && hostRef.value) {
     resizeObserver = new ResizeObserver(() => {
       measureBox()
-      if (props.mode !== 'idle' && prefersReducedMotion()) {
-        pathD.value = buildOceanWavePath(boxWidth.value, boxHeight.value, 0, props.cornerRadius)
-      }
+      renderPath()
     })
     resizeObserver.observe(hostRef.value)
   }
-  startOrSync()
+  syncWaveMode()
 })
 
 onBeforeUnmount(() => {
@@ -105,20 +120,21 @@ onBeforeUnmount(() => {
   <div
     ref="hostRef"
     :data-wave-mode="mode"
+    :data-wave-height="waveHeight.toFixed(3)"
     aria-hidden="true"
     class="pointer-events-none absolute inset-0 z-0 overflow-visible"
   >
     <svg
-      v-if="mode !== 'idle' && pathD"
+      v-if="pathD"
       :viewBox="`0 0 ${boxWidth} ${boxHeight}`"
       preserveAspectRatio="none"
-      class="h-full w-full overflow-visible transition-opacity duration-200"
+      class="h-full w-full overflow-visible"
     >
       <path
         :d="pathD"
-        :fill="waveColor"
+        :fill="KUBO_WAVE_COLORS.agent"
         fill-rule="evenodd"
-        :opacity="mode === 'searching' ? 0.92 : 0.78"
+        :opacity="0.92"
       />
     </svg>
   </div>
