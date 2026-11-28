@@ -34,7 +34,51 @@
     "next": "Next",
     "searchCanvas": "Search canvas",
     "searchPlaceholder": "Search schedules, goals, notes…",
+    "clearSearch": "Clear search",
     "askAgent": "Ask {name}..."
+  },
+  "auth": {
+    "loginTitle": "Log in to Kubo",
+    "heroTitle": "A calmer space for learning and ideas.",
+    "heroDescription": "Bring your schedule, goals, and thoughts together with Kubo and your companions.",
+    "illustrationAlt": "Kubo and friends",
+    "loginDescription": "Log in to continue to your personal learning space.",
+    "username": "Username",
+    "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "agreementPrefix": "I have read and agree to the ",
+    "agreementJoiner": " and ",
+    "termsTitle": "User Agreement",
+    "privacyTitle": "Privacy Policy",
+    "login": "Log in",
+    "prefilledNotice": "Your login details are already filled in.",
+    "localSessionNotice": "Your login status is stored only on this device.",
+    "understood": "Got it",
+    "agreementVersion": "Version {version}",
+    "errors": {
+      "credentials": "The username or password is incorrect.",
+      "agreement": "Please read and agree to the User Agreement and Privacy Policy first.",
+      "storage": "Kubo could not save your login status on this device. Check the browser storage permissions and try again."
+    },
+    "terms": {
+      "intro": "This User Agreement explains the basic rules for using Kubo on this device.",
+      "localTitle": "Local login",
+      "localBody": "Kubo currently keeps your login status in this browser or app. It does not create a cloud account or sync your workspace.",
+      "useTitle": "Using Kubo",
+      "useBody": "Use Kubo responsibly and keep important information backed up. Features may change as the product develops.",
+      "updatesTitle": "Updates to these terms",
+      "updatesBody": "If these terms change, the version above will be updated and you may be asked to review them again."
+    },
+    "privacy": {
+      "intro": "This Privacy Policy explains what Kubo stores for the current local login.",
+      "storedTitle": "Information stored on this device",
+      "storedBody": "Kubo stores a local login marker, the agreement version you accepted, and the time of acceptance.",
+      "notStoredTitle": "What is not stored",
+      "notStoredBody": "Kubo does not store your password in local storage and does not send this login form to a server.",
+      "controlTitle": "Your control",
+      "controlBody": "You can clear the local login marker by logging out. Clearing site or app data also removes it."
+    }
   },
   "pricing": {
     "backToCanvas": "Back to canvas",
