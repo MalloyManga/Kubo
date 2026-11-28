@@ -7,6 +7,7 @@
 - Malloy 负责产品决策、架构、范围批准和最终验收。
 - 主 Session 负责讨论、记录、委派和核验。
 - 学生 Session 是当前主要执行 Session，逐步承担完整需求。
+- Web / Qoder Site 专职 Session ID：`321f3447-4eb9-52a6-a28c-c06114d3c39c`，负责网页端交互、贪吃蛇、搜索胶囊、预览矩阵、本地登录和 Site 前端/Function 相关任务。
 - Malloy 会直接查看学生 Session 的回答并直接回复；主 Session 不再转述学生内容。
 - 讨论、调研、方案和整体方向认可不等于实现授权。
 - 不得因为状态检查就停止 Session；只有 Malloy 明确要求才停止。

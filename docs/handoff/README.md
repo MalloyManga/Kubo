@@ -12,6 +12,7 @@
 - 本目录建立前的 HEAD：`1b99a33 docs: record migration drift and product type guardrail`。
 - 工作区存在学生 Session 正在进行的六类型重构改动，尚未验收；不得覆盖、重置或混入无关提交。
 - 当前对话逐步转为只读参考；学生 Session 是主要执行 Session。
+- Web / Qoder Site 专职 Session：`321f3447-4eb9-52a6-a28c-c06114d3c39c`，负责网页端、贪吃蛇、搜索、预览矩阵、本地登录和 Site 相关任务。
 - 不推送、不部署、不改 Secrets、不执行线上迁移，除非 Malloy 单独明确批准。
 
 ## 文档索引
