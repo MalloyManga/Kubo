@@ -11,10 +11,11 @@ import {
   type SnakeRect
 } from '../../core/kubo-snake'
 
-const CELL_SIZE = 20
+const CELL_SIZE = 24
 const TICK_MS = 135
 const INTRO_STEP_MS = 130
 const DEATH_MS = 680
+const IDLE_AVATAR_MS = 60_000
 
 type SnakePhase = 'idle' | 'intro' | 'playing' | 'dying'
 
@@ -29,7 +30,6 @@ interface BoardSnapshot {
 }
 
 const eligible = ref(false)
-const keyboardReady = ref(false)
 const reducedMotion = ref(false)
 const paused = ref(false)
 const phase = ref<SnakePhase>('idle')
@@ -43,6 +43,7 @@ let tickTimer: number | undefined
 let introTimer: number | undefined
 let deathTimer: number | undefined
 let avatarTimer: number | undefined
+let idleTimer: number | undefined
 let resizeObserver: ResizeObserver | null = null
 let motionQuery: MediaQueryList | null = null
 
@@ -59,8 +60,8 @@ const avatarStyle = computed(() => {
   if (!currentBoard || !cell) return {}
   const size = 20
   return {
-    left: `${currentBoard.left + cell.x * CELL_SIZE + (CELL_SIZE - size) / 2}px`,
-    top: `${currentBoard.top + cell.y * CELL_SIZE + (CELL_SIZE - size) / 2}px`
+    left: `${currentBoard.left + cell.x * CELL_SIZE + CELL_SIZE / 2 - size / 2}px`,
+    top: `${currentBoard.top + cell.y * CELL_SIZE + CELL_SIZE / 2 - size / 2}px`
   }
 })
 
@@ -70,25 +71,18 @@ const foodStyle = computed(() => {
   const food = game.value?.food
   if (!currentBoard || !food) return {}
   return {
-    left: `${currentBoard.left + food.x * CELL_SIZE + 4}px`,
-    top: `${currentBoard.top + food.y * CELL_SIZE + 4}px`
+    left: `${currentBoard.left + food.x * CELL_SIZE + CELL_SIZE / 2 - 6}px`,
+    top: `${currentBoard.top + food.y * CELL_SIZE + CELL_SIZE / 2 - 6}px`
   }
 })
 
-const headRotation = computed(() => {
-  const direction = game.value?.currentDirection
-  if (direction === 'up') return -90
-  if (direction === 'down') return 90
-  if (direction === 'left') return 180
-  return 0
-})
-
-function segmentStyle(point: SnakePoint) {
+function segmentStyle(point: SnakePoint, index: number) {
   const currentBoard = board.value
   if (!currentBoard) return {}
+  const size = index === 0 ? 20 : 16
   return {
-    left: `${currentBoard.left + point.x * CELL_SIZE + 2}px`,
-    top: `${currentBoard.top + point.y * CELL_SIZE + 2}px`
+    left: `${currentBoard.left + point.x * CELL_SIZE + CELL_SIZE / 2 - size / 2}px`,
+    top: `${currentBoard.top + point.y * CELL_SIZE + CELL_SIZE / 2 - size / 2}px`
   }
 }
 
@@ -156,6 +150,22 @@ function placeAvatar(force = false) {
   }
   if (!force && avatarCell.value && hasAvatarClearance(nextBoard, avatarCell.value)) return
   avatarCell.value = findSnakeAvatarCell(nextBoard.columns, nextBoard.rows, nextBoard.blockedCells)
+}
+
+function scheduleIdleAvatar() {
+  if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => {
+    idleTimer = undefined
+    if (!eligible.value || document.visibilityState === 'hidden') return
+    placeAvatar()
+  }, IDLE_AVATAR_MS)
+}
+
+function handleUserActivity(event?: Event) {
+  if (phase.value !== 'idle') return
+  if (event?.target instanceof Element && event.target.closest('[data-testid="kubo-snake-avatar"]')) return
+  avatarCell.value = null
+  scheduleIdleAvatar()
 }
 
 function clearGameTimers() {
@@ -317,11 +327,11 @@ function directionForKey(key: string): SnakeDirection | null {
 
 function handleKeyDown(event: KeyboardEvent) {
   if (!eligible.value) return
-  if (!keyboardReady.value && event.isTrusted && event.key && event.key !== 'Unidentified') {
-    keyboardReady.value = true
-    placeAvatar()
+  if (phase.value === 'idle') {
+    handleUserActivity(event)
+    return
   }
-  if (event.key === 'Escape' && phase.value !== 'idle') {
+  if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
     exitGame()
@@ -348,7 +358,8 @@ function handleMotionChange(event: MediaQueryListEvent) {
 onMounted(() => {
   const finePointer = window.matchMedia('(pointer: fine)').matches
   const userAgentData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
-  eligible.value = isWindowsDesktopPlatform(userAgentData?.platform ?? navigator.platform, navigator.userAgent, finePointer)
+  const windowsPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('windowsPreview') === '1'
+  eligible.value = windowsPreview || isWindowsDesktopPlatform(userAgentData?.platform ?? navigator.platform, navigator.userAgent, finePointer)
   if (!eligible.value) return
 
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -364,97 +375,73 @@ onMounted(() => {
   window.addEventListener('resize', handleViewportChange)
   window.addEventListener('scroll', handleViewportChange, true)
   window.addEventListener('keydown', handleKeyDown, true)
+  window.addEventListener('pointerdown', handleUserActivity, { passive: true })
   document.addEventListener('pointerdown', handleDocumentPointerDown, true)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   avatarTimer = window.setInterval(placeAvatar, 500)
   placeAvatar()
+  scheduleIdleAvatar()
 })
 
 onBeforeUnmount(() => {
   clearGameTimers()
   if (avatarTimer !== undefined) window.clearInterval(avatarTimer)
+  if (idleTimer !== undefined) window.clearTimeout(idleTimer)
   resizeObserver?.disconnect()
   motionQuery?.removeEventListener?.('change', handleMotionChange)
   window.removeEventListener('resize', handleViewportChange)
   window.removeEventListener('scroll', handleViewportChange, true)
   window.removeEventListener('keydown', handleKeyDown, true)
+  window.removeEventListener('pointerdown', handleUserActivity)
   document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
 
 <template>
-  <div
-    v-if="eligible && keyboardReady && (phase !== 'idle' || avatarCell)"
-    data-testid="kubo-snake-overlay"
-    :data-phase="phase"
-    class="pointer-events-none fixed inset-0 z-40 overflow-hidden"
-    aria-hidden="false"
-  >
-    <button
-      v-if="phase === 'idle' && avatarCell"
-      type="button"
-      data-testid="kubo-snake-avatar"
-      aria-label="Kubor"
-      class="group pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full bg-[#02A3FE] shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_5px_14px_rgba(2,163,254,0.38)] transition-transform duration-200 hover:scale-125 active:scale-95"
-      :class="{ 'snake-avatar-motion': !reducedMotion }"
-      :style="avatarStyle"
-      @pointerdown.stop
-      @click.stop="startGame"
-    >
-      <span class="relative flex h-full w-full items-center justify-center rounded-full">
-        <span class="absolute left-[5px] top-[6px] h-[3px] w-[3px] rounded-full bg-white"></span>
-        <span class="absolute left-[11px] top-[6px] h-[3px] w-[3px] rounded-full bg-white"></span>
-        <span class="absolute left-[8px] top-[11px] h-[2px] w-[4px] rounded-b-full bg-white/90"></span>
-      </span>
-    </button>
+  <div v-if="eligible" data-testid="kubo-snake-overlay" :data-phase="phase"
+    class="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="false">
+    <template v-if="phase === 'idle'">
+      <Transition name="snake-avatar">
+        <button v-if="avatarCell" type="button" data-testid="kubo-snake-avatar" aria-label="Kubor"
+          class="group pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full bg-[#02A3FE] shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_5px_14px_rgba(2,163,254,0.38)] transition-transform duration-200 hover:scale-125 active:scale-95"
+          :style="avatarStyle" @pointerdown.stop @click.stop="startGame">
+          <span class="h-3.5 w-3.5 rounded-full bg-[#02A3FE] shadow-[0_0_14px_rgba(2,163,254,0.95)]"></span>
+        </button>
+      </Transition>
+    </template>
 
     <template v-else-if="game && board">
-      <div
-        v-if="game.food"
-        data-testid="kubo-snake-food"
+      <div v-if="game?.food" data-testid="kubo-snake-food"
         class="absolute h-3 w-3 rounded-full bg-[#02A3FE] shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_0_16px_rgba(2,163,254,0.55)]"
-        :style="foodStyle"
-      ></div>
+        :style="foodStyle"></div>
 
-      <div
-        v-for="(segment, index) in visibleSnake"
-        :key="index"
+      <div v-for="(segment, index) in visibleSnake" :key="index"
         :data-testid="index === 0 ? 'kubo-snake-head' : 'kubo-snake-body'"
-        class="absolute flex h-4 w-4 items-center justify-center rounded-[5px] transition-[left,top] duration-100 ease-linear"
-        :class="{
-          'rounded-full': index === 0,
-          'bg-[#02A3FE] shadow-[0_3px_10px_rgba(2,163,254,0.28)]': phase !== 'dying',
-          'snake-segment-grow': phase === 'intro' && index > 0 && !reducedMotion,
-          'snake-segment-die bg-zinc-400 shadow-none': phase === 'dying'
-        }"
-        :style="segmentStyle(segment)"
-      >
-        <span
-          v-if="index === 0"
-          class="relative block h-full w-full transition-transform duration-100"
-          :style="{ transform: `rotate(${headRotation}deg)` }"
-        >
-          <span class="absolute left-[3px] top-[4px] h-[3px] w-[3px] rounded-full bg-white"></span>
-          <span class="absolute left-[10px] top-[4px] h-[3px] w-[3px] rounded-full bg-white"></span>
-        </span>
+        class="absolute flex items-center justify-center transition-[left,top] duration-100 ease-linear" :class="[
+          index === 0 ? 'h-5 w-5 rounded-full' : 'h-4 w-4 rounded-[5px]',
+          phase !== 'dying' ? 'bg-[#02A3FE] shadow-[0_3px_10px_rgba(2,163,254,0.28)]' : '',
+          phase === 'intro' && !reducedMotion ? 'snake-segment-grow' : '',
+          phase === 'dying' ? 'snake-segment-die bg-zinc-400 shadow-none' : ''
+        ]" :style="segmentStyle(segment, index)">
+        <span v-if="index === 0"
+          class="h-3.5 w-3.5 rounded-full bg-[#02A3FE] shadow-[0_0_12px_rgba(2,163,254,0.95)] transition-[filter] duration-200"
+          :class="{ grayscale: phase === 'dying' }"></span>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.snake-avatar-motion {
-  animation: kubo-snake-avatar-float 2.8s ease-in-out infinite;
+.snake-avatar-enter-active,
+.snake-avatar-leave-active {
+  transition: transform 180ms ease, opacity 180ms ease;
 }
 
-.snake-avatar-motion::before {
-  position: absolute;
-  inset: -5px;
-  content: '';
-  border-radius: 999px;
-  background: rgba(2, 163, 254, 0.18);
-  animation: kubo-snake-avatar-halo 2.8s ease-out infinite;
+.snake-avatar-enter-from,
+.snake-avatar-leave-to {
+  opacity: 0;
+  transform: scale(0.2);
 }
 
 .snake-segment-grow {
@@ -466,33 +453,12 @@ onBeforeUnmount(() => {
   animation: kubo-snake-segment-die 680ms ease-in forwards;
 }
 
-@keyframes kubo-snake-avatar-float {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-3px) scale(1.06);
-  }
-}
-
-@keyframes kubo-snake-avatar-halo {
-  0% {
-    opacity: 0.7;
-    transform: scale(0.72);
-  }
-  75%,
-  100% {
-    opacity: 0;
-    transform: scale(1.35);
-  }
-}
-
 @keyframes kubo-snake-segment-grow {
   from {
     opacity: 0;
     transform: scale(0.2);
   }
+
   to {
     opacity: 1;
     transform: scale(1);
@@ -503,9 +469,11 @@ onBeforeUnmount(() => {
   0% {
     opacity: 1;
   }
+
   55% {
     opacity: 0.8;
   }
+
   100% {
     opacity: 0;
     transform: scale(0.72);
@@ -513,8 +481,7 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snake-avatar-motion,
-  .snake-avatar-motion::before,
+
   .snake-segment-grow,
   .snake-segment-die {
     animation: none;

@@ -37,6 +37,11 @@ describe('kubo snake board', () => {
     expectClearArea(point!, blocked, 2)
   })
 
+  it('selects a random visible grid cell for the avatar', () => {
+    expect(findSnakeAvatarCell(9, 9, new Set(), () => 0)).toEqual({ x: 2, y: 2 })
+    expect(findSnakeAvatarCell(9, 9, new Set(), () => 0.999)).toEqual({ x: 6, y: 6 })
+  })
+
   it('returns no avatar cell when the board is covered', () => {
     const blocked = new Set(Array.from({ length: 100 }, (_, index) => `${index % 10},${Math.floor(index / 10)}`))
     expect(findSnakeAvatarCell(10, 10, blocked)).toBeNull()
