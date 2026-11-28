@@ -186,6 +186,7 @@ function handleDrop(event: DragEvent) {
 }
 
 function handleInput() {
+  // IME commits fire input repeatedly; rebuilding tokens mid-composition loses the candidate window.
   if (composing) return
   syncText()
   reconcileMissingTokens()
@@ -201,6 +202,7 @@ function handleCompositionEnd() {
 }
 
 function handleKeydown(event: KeyboardEvent) {
+  // Enter confirms the IME candidate on Chinese keyboards; it must not also send the message.
   if (event.isComposing || composing) return
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()

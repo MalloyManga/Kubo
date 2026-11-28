@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import KuboCheckDrawIcon from './icons/KuboCheckDrawIcon.vue'
+const { t } = useI18n()
+
 defineProps<{
   status: 'idle' | 'loading' | 'saved'
   label?: string
@@ -27,12 +31,10 @@ defineProps<{
       </div>
 
       <div v-else class="flex h-5 w-5 items-center justify-center rounded-md bg-[#02A3FE]/15 text-[#02A3FE]" aria-hidden="true">
-        <svg viewBox="0 0 20 20" class="h-3.5 w-3.5 fill-none stroke-current" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path class="kubo-check-draw" d="M4.5 10.5 8.2 14.2 15.5 6.8" />
-        </svg>
+        <KuboCheckDrawIcon />
       </div>
 
-      <span>{{ label || (status === 'loading' ? 'Kubor 正在整理…' : '已保存') }}</span>
+      <span>{{ label || (status === 'loading' ? t('feedback.organizing') : t('common.saved')) }}</span>
     </div>
   </Transition>
 </template>
@@ -42,24 +44,12 @@ defineProps<{
   animation: kubo-bounce 0.9s ease-in-out infinite;
 }
 
-.kubo-check-draw {
-  stroke-dasharray: 20;
-  stroke-dashoffset: 20;
-  animation: kubo-draw 0.28s ease-out forwards;
-}
-
 @keyframes kubo-bounce {
   0%, 100% {
     transform: translateY(0) scale(0.92);
   }
   50% {
     transform: translateY(-4px) scale(1.06);
-  }
-}
-
-@keyframes kubo-draw {
-  to {
-    stroke-dashoffset: 0;
   }
 }
 </style>
