@@ -1,108 +1,85 @@
-import { DEFAULT_KUBO_PERSONALITY, normalizeKuboPersonality, type KuboPersonality } from './kubo-personality'
+import { DEFAULT_KUBO_PERSONALITY, normalizeKuboPersonality } from './kubo-personality'
+import { normalizeLanguagePreference } from './locale'
+import { CARD_SIZE_PRESETS, getCardSizePreset } from './kubo-card-presets'
+import {
+  KUBO_GRID_SIZE,
+  KUBO_MAX_CARD_HEIGHT,
+  KUBO_MAX_CARD_WIDTH,
+  KUBO_MAX_ZOOM,
+  KUBO_MIN_CARD_HEIGHT,
+  KUBO_MIN_CARD_WIDTH,
+  KUBO_MIN_ZOOM,
+  KUBO_WORKSPACE_STORAGE_KEY,
+  resolveCardSizePresetId,
+  snapCoordinate,
+  snapCardPosition,
+  type CanvasCard,
+  type CanvasCardType,
+  type CanvasLayoutPreference,
+  type CanvasSettings,
+  type CardSizePreset,
+  type CardSizePresetId,
+  type EffectiveCanvasLayout,
+  type KuboWorkspaceState,
+  type ScheduleEntry,
+  type ThemeMode
+} from './kubo-canvas-types'
+import {
+  clampCanvasPanToBounds,
+  findFreeCardPosition,
+  FREEFORM_HORIZONTAL_PADDING,
+  FREEFORM_VERTICAL_PADDING,
+  getFreeformPanBounds,
+  normalizeFreeformCards,
+  reflowFreeformCardsAfterMove,
+  reflowFreeformCardsAfterResize,
+  reflowFreeformCardsAfterResizePreview
+} from './kubo-freeform'
+import { findGridDropTarget, packMobileGridCards } from './kubo-grid'
 
-export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
-export const KUBO_GRID_SIZE = 24
-export const KUBO_MIN_ZOOM = 0.6
-export const KUBO_MAX_ZOOM = 1.6
-export const KUBO_MIN_CARD_WIDTH = 240
-export const KUBO_MAX_CARD_WIDTH = 640
-export const KUBO_MIN_CARD_HEIGHT = 156
-export const KUBO_MAX_CARD_HEIGHT = 620
-
-export type CanvasCardType =
-  | 'schedule'
-  | 'clock-course'
-  | 'goal'
-  | 'material'
-  | 'agent-update'
-
-export type CanvasLayoutPreference = 'auto' | 'freeform' | 'grid'
-export type EffectiveCanvasLayout = 'freeform' | 'grid'
-export type DesktopChatMode = 'sidebar' | 'floating' | 'fullscreen'
-export type CardSizePresetId = 'xs' | 'sm' | 'strip' | 'md' | 'tall' | 'lg'
-export type ThemeMode = 'light' | 'dark' | 'system'
-
-export interface CardSizePreset {
-  id: CardSizePresetId
-  label: string
-  width: number
-  height: number
-  colSpan: 1 | 2
-  mobileCols: 2 | 4
-  mobileRows: 1 | 2 | 3 | 4
+export {
+  CARD_SIZE_PRESETS,
+  clampCanvasPanToBounds,
+  FREEFORM_HORIZONTAL_PADDING,
+  FREEFORM_VERTICAL_PADDING,
+  getCardSizePreset,
+  getFreeformPanBounds,
+  KUBO_GRID_SIZE,
+  KUBO_MAX_CARD_HEIGHT,
+  KUBO_MAX_CARD_WIDTH,
+  KUBO_MAX_ZOOM,
+  KUBO_MIN_CARD_HEIGHT,
+  KUBO_MIN_CARD_WIDTH,
+  KUBO_MIN_ZOOM,
+  KUBO_WORKSPACE_STORAGE_KEY,
+  findFreeCardPosition,
+  findGridDropTarget,
+  normalizeFreeformCards,
+  packMobileGridCards,
+  reflowFreeformCardsAfterMove,
+  reflowFreeformCardsAfterResize,
+  reflowFreeformCardsAfterResizePreview,
+  resolveCardSizePresetId,
+  snapCardPosition,
+  snapCoordinate
 }
-
-export const CARD_SIZE_PRESETS: readonly CardSizePreset[] = [
-  { id: 'xs', label: '2×1 小卡', width: 240, height: 168, colSpan: 1, mobileCols: 2, mobileRows: 1 },
-  { id: 'sm', label: '2×2 方卡', width: 288, height: 264, colSpan: 1, mobileCols: 2, mobileRows: 2 },
-  { id: 'strip', label: '4×1 横条', width: 432, height: 168, colSpan: 2, mobileCols: 4, mobileRows: 1 },
-  { id: 'md', label: '4×2 宽卡', width: 432, height: 264, colSpan: 2, mobileCols: 4, mobileRows: 2 },
-  { id: 'tall', label: '2×3 竖卡', width: 288, height: 408, colSpan: 1, mobileCols: 2, mobileRows: 3 },
-  { id: 'lg', label: '4×4 大卡', width: 432, height: 408, colSpan: 2, mobileCols: 4, mobileRows: 4 }
-] as const
-
-export interface ScheduleEntry {
-  id: string
-  dayOfWeek: number // 1 (Mon) .. 7 (Sun)
-  startTime: string // HH:MM
-  endTime: string // HH:MM
-  title: string
-  location?: string
-}
-
-export interface GoalChecklistItem {
-  id: string
-  text: string
-  done: boolean
-}
-
-export interface MaterialPayload {
-  kind: 'link' | 'image' | 'note'
-  url?: string
-  imageDataUrl?: string
-  summary?: string
-  monitoringRequested?: boolean
-  monitoringActive?: boolean
-}
-
-export interface CanvasCard {
-  id: string
-  type: CanvasCardType
-  title: string
-  x: number
-  y: number
-  width: number
-  height?: number
-  colSpan?: 1 | 2
-  mobileColStart?: 1 | 2 | 3
-  sizePreset?: CardSizePresetId
-  createdAt: string
-  updatedAt: string
-  scheduleEntries?: ScheduleEntry[]
-  goalTarget?: string
-  goalItems?: GoalChecklistItem[]
-  material?: MaterialPayload
-  agentBody?: string
-  sourceUrl?: string
-}
-
-export interface CanvasSettings {
-  gridSnap: boolean
-  layoutMode: CanvasLayoutPreference
-  zoom: number
-  panX: number
-  panY: number
-  onboardingDismissed: boolean
-  swapMobileActions: boolean
-  desktopChatMode: DesktopChatMode
-  themeMode: ThemeMode
-  personality: KuboPersonality
-}
-
-export interface KuboWorkspaceState {
-  cards: CanvasCard[]
-  settings: CanvasSettings
-}
+export type { FreeformBoundaryState, FreeformPanBounds, FreeformPanClampResult } from './kubo-freeform'
+export type {
+  CanvasCard,
+  CanvasCardType,
+  CanvasLayoutPreference,
+  CanvasSettings,
+  CardSizePresetId,
+  DesktopChatMode,
+  EffectiveCanvasLayout,
+  GoalChecklistItem,
+  KuboWorkspaceState,
+  LanguagePreference,
+  MaterialPayload,
+  ScheduleEntry,
+  ThemeMode
+} from './kubo-canvas-types'
+export type { GridDropRect, MobileGridPackResult, MobileGridSlot } from './kubo-grid'
 
 export interface CurrentCourseResolution {
   status: 'in-class' | 'upcoming' | 'free' | 'no-schedule'
@@ -136,6 +113,7 @@ export function createDefaultCanvasSettings(): CanvasSettings {
     swapMobileActions: false,
     desktopChatMode: 'floating',
     themeMode: 'light',
+    language: 'auto',
     personality: { ...DEFAULT_KUBO_PERSONALITY }
   }
 }
@@ -178,10 +156,6 @@ export function clampCardDimensions(width: number, height?: number): { width: nu
   return { width: safeWidth, height: safeHeight }
 }
 
-export function getCardSizePreset(presetId: CardSizePresetId): CardSizePreset {
-  return CARD_SIZE_PRESETS.find((p) => p.id === presetId) ?? CARD_SIZE_PRESETS[1]
-}
-
 export function findNearestCardSizePreset(width: number, height?: number): CardSizePreset {
   const targetH = height ?? 264
   let best = CARD_SIZE_PRESETS[1]
@@ -196,13 +170,6 @@ export function findNearestCardSizePreset(width: number, height?: number): CardS
     }
   }
   return best
-}
-
-export function resolveCardSizePresetId(card: Pick<CanvasCard, 'sizePreset' | 'width' | 'height'>): CardSizePresetId {
-  if (card.sizePreset && CARD_SIZE_PRESETS.some((p) => p.id === card.sizePreset)) {
-    return card.sizePreset
-  }
-  return findNearestCardSizePreset(card.width, card.height).id
 }
 
 export function applyCardSizePreset(card: CanvasCard, presetId: CardSizePresetId, now = new Date()): CanvasCard {
@@ -238,445 +205,6 @@ export function moveCardToIndex(cards: CanvasCard[], cardId: string, targetIndex
   if (!moved) return cards
   next.splice(Math.max(0, Math.min(next.length, targetIndex)), 0, moved)
   return next
-}
-
-export interface MobileGridSlot {
-  cardId: string
-  x: number
-  y: number
-  width: number
-  height: number
-  colStart: number // 0-indexed (0..11)
-  rowStart: number // 0-indexed
-  cols: 2 | 4
-  rows: 1 | 2 | 3 | 4
-}
-
-export interface GridDropRect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export function findGridDropTarget(
-  dragged: GridDropRect,
-  slots: readonly MobileGridSlot[],
-  gap = 10
-): MobileGridSlot | null {
-  let best: MobileGridSlot | null = null
-  let bestScore = Number.NEGATIVE_INFINITY
-  const draggedCenterX = dragged.x + dragged.width / 2
-  const draggedCenterY = dragged.y + dragged.height / 2
-  const snapDistance = Math.max(dragged.width, dragged.height) * 0.75
-
-  for (const slot of slots) {
-    const overlapX = Math.max(0, Math.min(dragged.x + dragged.width, slot.x + slot.width) - Math.max(dragged.x, slot.x))
-    const overlapY = Math.max(0, Math.min(dragged.y + dragged.height, slot.y + slot.height) - Math.max(dragged.y, slot.y))
-    const overlapRatio = overlapX * overlapY / Math.max(1, Math.min(dragged.width * dragged.height, slot.width * slot.height))
-    const centerDistance = Math.hypot(slot.x + slot.width / 2 - draggedCenterX, slot.y + slot.height / 2 - draggedCenterY)
-    const centerInside = draggedCenterX >= slot.x - gap
-      && draggedCenterX <= slot.x + slot.width + gap
-      && draggedCenterY >= slot.y - gap
-      && draggedCenterY <= slot.y + slot.height + gap
-    const eligible = overlapRatio >= 0.2 || centerInside || centerDistance <= snapDistance
-    if (!eligible) continue
-    const score = overlapRatio * 1000 + (centerInside ? 200 : 0) - centerDistance / 1000
-    if (score > bestScore) {
-      best = slot
-      bestScore = score
-    }
-  }
-
-  return best
-}
-
-export interface MobileGridPackResult {
-  slotsById: Record<string, MobileGridSlot>
-  orderedIds: string[]
-  unitSize: number
-  gap: number
-  containerHeight: number
-}
-
-function isAreaFree(
-  occupancy: boolean[][],
-  rowStart: number,
-  colStart: number,
-  rows: number,
-  cols: number,
-  columnCount: number
-): boolean {
-  if (colStart < 0 || colStart + cols > columnCount) return false
-  for (let r = rowStart; r < rowStart + rows; r += 1) {
-    const row = occupancy[r]
-    if (!row) continue
-    for (let c = colStart; c < colStart + cols; c += 1) {
-      if (row[c]) return false
-    }
-  }
-  return true
-}
-
-function occupyArea(
-  occupancy: boolean[][],
-  rowStart: number,
-  colStart: number,
-  rows: number,
-  cols: number,
-  columnCount: number
-) {
-  for (let r = rowStart; r < rowStart + rows; r += 1) {
-    if (!occupancy[r]) occupancy[r] = Array.from({ length: columnCount }, () => false)
-    for (let c = colStart; c < colStart + cols; c += 1) {
-      occupancy[r][c] = true
-    }
-  }
-}
-
-export function packMobileGridCards(
-  cards: CanvasCard[],
-  containerWidth: number,
-  gap = 10,
-  columnCount: 2 | 4 | 6 | 12 = 4
-): MobileGridPackResult {
-  const safeWidth = Number.isFinite(containerWidth) && containerWidth > 0 ? containerWidth : 358
-  const unitSize = Math.max(64, (safeWidth - gap * (columnCount - 1)) / columnCount)
-  const occupancy: boolean[][] = []
-  const slotsById: Record<string, MobileGridSlot> = {}
-  const orderedIds: string[] = []
-  let maxBottom = 0
-
-  for (const card of cards) {
-    const preset = getCardSizePreset(resolveCardSizePresetId(card))
-    const cols: 2 | 4 = preset.mobileCols
-    const rows: 1 | 2 | 3 | 4 = preset.mobileRows
-    const preferredCol = cols === 2 && card.mobileColStart
-      ? columnCount === 6
-        ? (card.mobileColStart - 1) * 2
-        : card.mobileColStart - 1
-      : null
-
-    let placedRow = 0
-    let placedCol = 0
-    let found = false
-
-    for (let r = 0; !found && r < 200; r += 1) {
-      const candidateCols = cols === 4
-        ? columnCount === 12
-          ? [0, 4, 8]
-          : [0]
-        : preferredCol !== null
-          ? [preferredCol]
-          : columnCount === 12
-            ? [0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 11]
-            : columnCount === 6
-              ? [0, 2, 4, 1, 3]
-              : [0, 2, 1]
-
-      for (const c of candidateCols) {
-        if (isAreaFree(occupancy, r, c, rows, cols, columnCount)) {
-          placedRow = r
-          placedCol = c
-          found = true
-          break
-        }
-      }
-    }
-
-    occupyArea(occupancy, placedRow, placedCol, rows, cols, columnCount)
-
-    const x = Math.round(placedCol * (unitSize + gap))
-    const y = Math.round(placedRow * (unitSize + gap))
-    const width = Math.round(cols * unitSize + (cols - 1) * gap)
-    const height = Math.round(rows * unitSize + (rows - 1) * gap)
-
-    slotsById[card.id] = {
-      cardId: card.id,
-      x,
-      y,
-      width,
-      height,
-      colStart: placedCol,
-      rowStart: placedRow,
-      cols,
-      rows
-    }
-    orderedIds.push(card.id)
-    maxBottom = Math.max(maxBottom, y + height)
-  }
-
-  return {
-    slotsById,
-    orderedIds,
-    unitSize,
-    gap,
-    containerHeight: maxBottom
-  }
-}
-
-interface FreeformCardBox {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-function getFreeformCardBox(card: CanvasCard): FreeformCardBox {
-  const preset = getCardSizePreset(resolveCardSizePresetId(card))
-  return {
-    x: card.x,
-    y: card.y,
-    width: card.width || preset.width,
-    height: card.height ?? preset.height
-  }
-}
-
-function freeformBoxesOverlap(a: FreeformCardBox, b: FreeformCardBox, gap: number): boolean {
-  return a.x < b.x + b.width + gap
-    && a.x + a.width + gap > b.x
-    && a.y < b.y + b.height + gap
-    && a.y + a.height + gap > b.y
-}
-
-function reflowFreeformCardsForBox(
-  cards: CanvasCard[],
-  movedCardId: string,
-  movedBox: FreeformCardBox,
-  gap = 24,
-  gridSnap = true,
-  commitMovedCard = true
-): CanvasCard[] {
-  const movedCard = cards.find((card) => card.id === movedCardId)
-  if (!movedCard) return cards
-
-  const next = cards.map((card) => ({ ...card }))
-  const boxes = new Map(next.map((card) => [card.id, getFreeformCardBox(card)]))
-  const queue: string[] = [movedCardId]
-  const iterations = new Map<string, number>()
-  const now = new Date().toISOString()
-
-  if (commitMovedCard) {
-    const target = next.find((card) => card.id === movedCardId)!
-    target.x = snapCoordinate(movedBox.x, gridSnap)
-    target.y = snapCoordinate(movedBox.y, gridSnap)
-    target.updatedAt = now
-  }
-
-  boxes.set(movedCardId, {
-    ...movedBox,
-    x: snapCoordinate(movedBox.x, gridSnap),
-    y: snapCoordinate(movedBox.y, gridSnap)
-  })
-
-  while (queue.length > 0) {
-    const moverId = queue.shift()!
-    const moverBox = boxes.get(moverId)
-    if (!moverBox) continue
-
-    for (const other of next) {
-      if (other.id === moverId) continue
-      const otherBox = boxes.get(other.id) ?? getFreeformCardBox(other)
-      if (!freeformBoxesOverlap(moverBox, otherBox, gap)) continue
-
-      const count = iterations.get(other.id) ?? 0
-      if (count >= 32) continue
-      iterations.set(other.id, count + 1)
-
-      const overlapX = Math.min(moverBox.x + moverBox.width, otherBox.x + otherBox.width)
-        - Math.max(moverBox.x, otherBox.x)
-      const overlapY = Math.min(moverBox.y + moverBox.height, otherBox.y + otherBox.height)
-        - Math.max(moverBox.y, otherBox.y)
-
-      if (overlapX < overlapY) {
-        const left = moverBox.x - otherBox.width - gap
-        const right = moverBox.x + moverBox.width + gap
-        other.x = snapCoordinate(
-          Math.abs(left - otherBox.x) < Math.abs(right - otherBox.x) ? left : right,
-          gridSnap
-        )
-      } else {
-        const up = moverBox.y - otherBox.height - gap
-        const down = moverBox.y + moverBox.height + gap
-        other.y = snapCoordinate(
-          Math.abs(up - otherBox.y) < Math.abs(down - otherBox.y) ? up : down,
-          gridSnap
-        )
-      }
-
-      if (commitMovedCard) other.updatedAt = now
-      boxes.set(other.id, { ...otherBox, x: other.x, y: other.y })
-      queue.push(other.id)
-    }
-  }
-
-  for (let pass = 0; pass < Math.max(64, next.length * 16); pass += 1) {
-    let resolved = false
-    outer: for (let aIndex = 0; aIndex < next.length; aIndex += 1) {
-      for (let bIndex = aIndex + 1; bIndex < next.length; bIndex += 1) {
-        const a = next[aIndex]
-        const b = next[bIndex]
-        const aBox = boxes.get(a.id) ?? getFreeformCardBox(a)
-        const bBox = boxes.get(b.id) ?? getFreeformCardBox(b)
-        if (!freeformBoxesOverlap(aBox, bBox, gap)) continue
-
-        const moving = a.id === movedCardId ? b : b.id === movedCardId ? a : b
-        const stationary = moving === a ? b : a
-        const stationaryBox = boxes.get(stationary.id) ?? getFreeformCardBox(stationary)
-        moving.y = snapCoordinate(stationaryBox.y + stationaryBox.height + gap, gridSnap)
-        if (commitMovedCard) moving.updatedAt = now
-        boxes.set(moving.id, { ...getFreeformCardBox(moving), y: moving.y })
-        resolved = true
-        break outer
-      }
-    }
-    if (!resolved) break
-  }
-
-  return next
-}
-
-export function reflowFreeformCardsAfterMove(
-  cards: CanvasCard[],
-  movedCardId: string,
-  x: number,
-  y: number,
-  gap = 24,
-  gridSnap = true,
-  commitMovedCard = true
-): CanvasCard[] {
-  const card = cards.find((item) => item.id === movedCardId)
-  if (!card) return cards
-  const box = getFreeformCardBox(card)
-  return reflowFreeformCardsForBox(
-    cards,
-    movedCardId,
-    { ...box, x, y },
-    gap,
-    gridSnap,
-    commitMovedCard
-  )
-}
-
-export function reflowFreeformCardsAfterResizePreview(
-  cards: CanvasCard[],
-  resizedCardId: string,
-  width: number,
-  height: number,
-  gap = 24,
-  gridSnap = true
-): CanvasCard[] {
-  const card = cards.find((item) => item.id === resizedCardId)
-  if (!card) return cards
-  const box = getFreeformCardBox(card)
-  return reflowFreeformCardsForBox(
-    cards,
-    resizedCardId,
-    { ...box, width, height },
-    gap,
-    gridSnap,
-    false
-  )
-}
-
-export function reflowFreeformCardsAfterResize(
-  cards: CanvasCard[],
-  resizedCardId: string,
-  gap = 24,
-  gridSnap = true
-): CanvasCard[] {
-  const card = cards.find((item) => item.id === resizedCardId)
-  if (!card) return cards
-  return reflowFreeformCardsForBox(
-    cards,
-    resizedCardId,
-    getFreeformCardBox(card),
-    gap,
-    gridSnap,
-    true
-  )
-}
-
-export function findFreeCardPosition(
-  cards: CanvasCard[],
-  width: number,
-  height: number,
-  preferredX = 96,
-  preferredY = 120,
-  gap = 24,
-  gridSnap = true
-): { x: number; y: number } {
-  const stepX = Math.max(width + gap, KUBO_GRID_SIZE)
-  const stepY = Math.max(height + gap, KUBO_GRID_SIZE)
-  const boxes = cards.map(getFreeformCardBox)
-
-  for (let row = 0; row < 100; row += 1) {
-    for (let col = 0; col < 12; col += 1) {
-      const candidate = {
-        x: snapCoordinate(preferredX + col * stepX, gridSnap),
-        y: snapCoordinate(preferredY + row * stepY, gridSnap),
-        width,
-        height
-      }
-      const overlaps = boxes.some((box) => freeformBoxesOverlap(candidate, box, gap))
-      if (!overlaps) return { x: candidate.x, y: candidate.y }
-    }
-  }
-
-  return {
-    x: snapCoordinate(preferredX, gridSnap),
-    y: snapCoordinate(preferredY + 100 * stepY, gridSnap)
-  }
-}
-
-export function wrapCanvasPanX(
-  panX: number,
-  cards: CanvasCard[],
-  viewportWidth: number,
-  zoom = 1,
-  padding = 240
-): number {
-  if (cards.length === 0 || viewportWidth <= 0) return panX
-  const boxes = cards.map(getFreeformCardBox)
-  const minX = Math.min(...boxes.map((box) => box.x))
-  const maxX = Math.max(...boxes.map((box) => box.x + box.width))
-  const visibleWidth = viewportWidth / zoom
-  const minPan = -(maxX + padding - visibleWidth)
-  const maxPan = -(minX - padding)
-  const range = maxPan - minPan
-  if (range <= 0) return panX
-  return minPan + ((panX - minPan) % range + range) % range
-}
-
-export function normalizeFreeformCards(
-  cards: CanvasCard[],
-  gap = 24,
-  gridSnap = true
-): CanvasCard[] {
-  let next = cards.map((card) => ({ ...card }))
-  for (let index = 0; index < next.length; index += 1) {
-    const card = next[index]
-    next = reflowFreeformCardsForBox(next, card.id, getFreeformCardBox(card), gap, gridSnap, true)
-  }
-  return next
-}
-
-export function snapCoordinate(value: number, enabled: boolean, gridSize = KUBO_GRID_SIZE): number {
-  if (!Number.isFinite(value)) return 0
-  if (!enabled || gridSize <= 0) return Math.round(value)
-  return Math.round(value / gridSize) * gridSize
-}
-
-export function snapCardPosition(
-  x: number,
-  y: number,
-  gridSnap: boolean,
-  gridSize = KUBO_GRID_SIZE
-): { x: number; y: number } {
-  return {
-    x: snapCoordinate(x, gridSnap, gridSize),
-    y: snapCoordinate(y, gridSnap, gridSize)
-  }
 }
 
 export function createSampleScheduleEntries(): ScheduleEntry[] {
@@ -1116,7 +644,9 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
     const settings = {
       ...createDefaultCanvasSettings(),
       ...(parsed.settings ?? {}),
+      // Merge defaults field-by-field so workspaces saved before language support keep following the system.
       zoom: clampZoom(parsed.settings?.zoom ?? 1),
+      language: normalizeLanguagePreference(parsed.settings?.language),
       personality: normalizeKuboPersonality(parsed.settings?.personality)
     }
     const cards = Array.isArray(parsed.cards) ? normalizeFreeformCards(parsed.cards) : []
