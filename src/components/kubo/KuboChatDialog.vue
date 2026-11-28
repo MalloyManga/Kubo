@@ -1,22 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
-import { Capacitor } from '@capacitor/core'
+import { useI18n } from 'vue-i18n'
 import { ArrowUp, Camera as CameraIcon, FileText, ImagePlus, Link2, Plus, Square, X } from 'lucide-vue-next'
 import type { AgentState } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import { getAvatarInitials } from '../../core/kubo-username'
-import KuboOrb from './KuboOrb.vue'
+import { useChatAttachments } from '../../composables/use-chat-attachments'
+import defaultKuborAvatar from '../../assets/kubor-avatar.png'
 
-export interface ChatAttachment {
-  id: string
-  kind: 'image' | 'file' | 'link'
-  name: string
-  dataUrl?: string
-  textPreview?: string
-  url?: string
-}
+const { t, locale } = useI18n()
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -59,11 +52,12 @@ const composerWrapRef = ref<HTMLElement | null>(null)
 const showAttachMenu = ref(false)
 const showLinkComposer = ref(false)
 const linkDraft = ref('')
-const pendingAttachments = ref<ChatAttachment[]>([])
-const attachmentError = ref('')
+const attachments = useChatAttachments(t)
+const { pendingAttachments, attachmentError } = attachments
 const activityText = ref('')
 let activityTimer: number | undefined
 const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
+const resolvedAgentAvatarUrl = computed(() => props.agentAvatarUrl || defaultKuborAvatar)
 
 const starterPrompts = [
   '帮我建一份本周课表',
@@ -119,6 +113,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
 }
 
 onMounted(() => {
+  attachments.bindInputs(imageInputRef.value, fileInputRef.value)
   if (props.open) void scrollBottom()
   document.addEventListener('pointerdown', handleDocumentPointerDown)
 })
@@ -128,140 +123,26 @@ onBeforeUnmount(() => {
   if (activityTimer !== undefined) window.clearInterval(activityTimer)
 })
 
-function buildOutgoingMessage(rawText: string): string {
-  const parts: string[] = []
-  if (rawText.trim()) parts.push(rawText.trim())
-  for (const att of pendingAttachments.value) {
-    if (att.kind === 'link' && att.url) {
-      parts.push(`[附件链接] ${att.url}`)
-    } else if (att.kind === 'image') {
-      parts.push(`[附件图片] ${att.name}`)
-    } else if (att.kind === 'file') {
-      const snippet = att.textPreview ? `：${att.textPreview.slice(0, 180)}` : ''
-      parts.push(`[附件文件] ${att.name}${snippet}`)
-    }
-  }
-  return parts.join('\n')
-}
-
 function submitMessage(text?: string) {
   const raw = text ?? draft.value
-  const composed = buildOutgoingMessage(raw)
+  const composed = attachments.buildOutgoingMessage(raw)
   if (!composed || props.sending) return
   emit('send', composed)
   showAttachMenu.value = false
   showLinkComposer.value = false
-  pendingAttachments.value = []
+  attachments.clearAttachments()
   if (!text) draft.value = ''
 }
 
-async function takePhoto() {
-  showAttachMenu.value = false
-  attachmentError.value = ''
-  if (!Capacitor.isNativePlatform()) {
-    imageInputRef.value?.click()
-    return
-  }
-  try {
-    const photo = await Camera.getPhoto({
-      source: CameraSource.Camera,
-      resultType: CameraResultType.DataUrl,
-      quality: 85,
-      allowEditing: false,
-      saveToGallery: false
-    })
-    if (!photo.dataUrl) return
-    pendingAttachments.value = [
-      ...pendingAttachments.value,
-      {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-        kind: 'image',
-        name: `camera-${Date.now()}.jpg`,
-        dataUrl: photo.dataUrl
-      }
-    ]
-  } catch (error) {
-    if (error instanceof Error && /cancel/i.test(error.message)) return
-    attachmentError.value = '无法打开相机，请在系统设置中允许 Kubo 使用相机。'
-  }
-}
-
-function handleImageSelected(files: FileList | null) {
-  if (!files || files.length === 0) return
-  const file = files[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    const dataUrl = typeof reader.result === 'string' ? reader.result : undefined
-    pendingAttachments.value = [
-      ...pendingAttachments.value,
-      {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-        kind: 'image',
-        name: file.name,
-        dataUrl
-      }
-    ]
-  }
-  reader.readAsDataURL(file)
-  showAttachMenu.value = false
-  if (imageInputRef.value) imageInputRef.value.value = ''
-}
-
-function handleFileSelected(files: FileList | null) {
-  if (!files || files.length === 0) return
-  const file = files[0]
-  if (!file) return
-  const isTextLike = file.type.startsWith('text/') || /\.(md|txt|csv|json)$/i.test(file.name)
-  if (isTextLike) {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : ''
-      pendingAttachments.value = [
-        ...pendingAttachments.value,
-        {
-          id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-          kind: 'file',
-          name: file.name,
-          textPreview: text
-        }
-      ]
-    }
-    reader.readAsText(file)
-  } else {
-    pendingAttachments.value = [
-      ...pendingAttachments.value,
-      {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-        kind: 'file',
-        name: file.name
-      }
-    ]
-  }
-  showAttachMenu.value = false
-  if (fileInputRef.value) fileInputRef.value.value = ''
-}
-
 function addLinkAttachment() {
-  const raw = linkDraft.value.trim()
-  if (!raw) return
-  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  pendingAttachments.value = [
-    ...pendingAttachments.value,
-    {
-      id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-      kind: 'link',
-      name: url.replace(/^https?:\/\//i, ''),
-      url
-    }
-  ]
+  if (!attachments.addLink(linkDraft.value)) return
   linkDraft.value = ''
   showLinkComposer.value = false
   showAttachMenu.value = false
 }
 
 function removeAttachment(id: string) {
-  pendingAttachments.value = pendingAttachments.value.filter((a) => a.id !== id)
+  attachments.removeAttachment(id)
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -279,7 +160,7 @@ function handleKeydown(event: KeyboardEvent) {
 function formatTime(iso: string): string {
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return ''
-  return new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  return new Date(t).toLocaleTimeString(locale.value === 'zh-CN' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit' })
 }
 </script>
 
@@ -296,7 +177,7 @@ function formatTime(iso: string): string {
       <section
         v-if="open"
         role="region"
-        aria-label="Kubor 全屏对话"
+        :aria-label="t('chat.fullscreenRegion')"
         data-testid="kubo-chat-dialog"
         class="fixed inset-0 z-50 flex flex-col bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
         @keydown="handleKeydown"
@@ -307,7 +188,7 @@ function formatTime(iso: string): string {
             <button
               type="button"
               data-testid="chat-close-button"
-              aria-label="返回画布"
+              :aria-label="t('chat.backToCanvas')"
               class="kubo-glass flex h-11 w-11 items-center justify-center rounded-full text-zinc-700 transition active:scale-95 dark:text-zinc-200"
               @click="emit('close')"
             >
@@ -315,13 +196,9 @@ function formatTime(iso: string): string {
             </button>
 
             <div class="flex flex-col items-center pt-1">
-              <div
-                v-if="agentAvatarUrl"
-                class="h-14 w-14 overflow-hidden rounded-full bg-white shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:bg-[#23252b]"
-              >
-                <img :src="agentAvatarUrl" :alt="agentName" class="h-full w-full object-cover" />
+              <div class="h-14 w-14 overflow-hidden rounded-full bg-white shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:bg-[#23252b]">
+                <img :src="resolvedAgentAvatarUrl" :alt="agentName" class="h-full w-full object-cover" />
               </div>
-              <KuboOrb v-else size="fab" :interactive="false" :mood="orbMood" />
 
               <div
                 data-testid="agent-persona-pill"
@@ -340,7 +217,7 @@ function formatTime(iso: string): string {
         </p>
 
         <!-- Messages Stream -->
-        <div ref="listRef" class="flex-1 overflow-y-auto px-5 py-4 space-y-3" role="log" aria-live="polite">
+        <div ref="listRef" class="flex-1 overflow-y-auto px-5 py-4 space-y-3" role="log" :aria-label="t('chat.conversationLog')" aria-live="polite">
           <div
             v-for="note in unreadNotifications"
             :key="note.id"
@@ -353,7 +230,7 @@ function formatTime(iso: string): string {
 
           <div v-if="state.messages.length === 0" class="flex h-full flex-col items-center justify-center py-8 text-center">
             <p class="text-sm text-zinc-400">
-              {{ cardCount > 0 ? `已关联画布上的 ${cardCount} 张卡片` : '随时和我聊聊学习安排、附件或想法' }}
+              {{ cardCount > 0 ? t('chat.linkedCards', { count: cardCount }) : t('chat.emptyMobile') }}
             </p>
             <div class="mt-4 flex flex-wrap justify-center gap-2">
               <button
@@ -378,7 +255,7 @@ function formatTime(iso: string): string {
               <img
                 v-if="msg.role === 'user' && userAvatarUrl"
                 :src="userAvatarUrl"
-                alt="用户头像"
+                :alt="t('chat.userAvatar')"
                 class="h-full w-full object-cover"
               />
               <div
@@ -389,12 +266,11 @@ function formatTime(iso: string): string {
                 {{ userInitials }}
               </div>
               <img
-                v-else-if="agentAvatarUrl"
-                :src="agentAvatarUrl"
+                v-else
+                :src="resolvedAgentAvatarUrl"
                 :alt="agentName"
                 class="h-full w-full object-cover"
               />
-              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
             </div>
             <div
               class="flex max-w-[78%] flex-col"
@@ -417,15 +293,13 @@ function formatTime(iso: string): string {
           <div v-if="sending" class="flex items-start gap-2.5">
             <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
               <img
-                v-if="agentAvatarUrl"
-                :src="agentAvatarUrl"
+                :src="resolvedAgentAvatarUrl"
                 :alt="agentName"
                 class="h-full w-full object-cover"
               />
-              <KuboOrb v-else size="sm" :interactive="false" :mood="orbMood" />
             </div>
             <div class="rounded-2xl bg-white px-3.5 py-2.5 text-xs text-zinc-500 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-400">
-              {{ activityText || `${agentName} 正在思考…` }}
+              {{ activityText || t('chat.thinking', { name: agentName }) }}
             </div>
           </div>
         </div>
@@ -454,7 +328,7 @@ function formatTime(iso: string): string {
               <span class="max-w-[140px] truncate font-medium">{{ att.name }}</span>
               <button
                 type="button"
-                aria-label="移除附件"
+                :aria-label="t('chat.removeAttachment')"
                 class="flex h-5 w-5 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-900/10 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
                 @click="removeAttachment(att.id)"
               >
@@ -481,7 +355,7 @@ function formatTime(iso: string): string {
               <input
                 v-model="linkDraft"
                 type="url"
-                placeholder="输入网页链接 https://..."
+                :placeholder="t('chat.linkPlaceholder')"
                 class="min-w-0 flex-1 bg-transparent text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100"
                 @keydown.enter.prevent="addLinkAttachment"
               />
@@ -490,7 +364,7 @@ function formatTime(iso: string): string {
                 class="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-[#02A3FE]"
                 @click="addLinkAttachment"
               >
-                添加
+                {{ t('common.add') }}
               </button>
             </div>
           </Transition>
@@ -516,28 +390,28 @@ function formatTime(iso: string): string {
                   type="button"
                   data-testid="attach-camera-btn"
                   class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                  @click="takePhoto"
+                  @click="attachments.takePhoto()"
                 >
                   <CameraIcon class="h-4 w-4 text-[#02A3FE]" />
-                  <span>拍照</span>
+                  <span>{{ t('chat.photo') }}</span>
                 </button>
                 <button
                   type="button"
                   data-testid="attach-image-btn"
                   class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                  @click="imageInputRef?.click()"
+                  @click="imageInputRef?.click(); showAttachMenu = false"
                 >
                   <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
-                  <span>相册图片</span>
+                  <span>{{ t('chat.gallery') }}</span>
                 </button>
                 <button
                   type="button"
                   data-testid="attach-file-btn"
                   class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                  @click="fileInputRef?.click()"
+                  @click="fileInputRef?.click(); showAttachMenu = false"
                 >
                   <FileText class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
-                  <span>文档文件</span>
+                  <span>{{ t('chat.document') }}</span>
                 </button>
                 <button
                   type="button"
@@ -546,7 +420,7 @@ function formatTime(iso: string): string {
                   @click="showLinkComposer = true; showAttachMenu = false"
                 >
                   <Link2 class="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
-                  <span>网页链接</span>
+                  <span>{{ t('chat.webLink') }}</span>
                 </button>
               </div>
             </Transition>
@@ -558,7 +432,7 @@ function formatTime(iso: string): string {
               <button
                 type="button"
                 data-testid="chat-attach-button"
-                aria-label="添加附件"
+                :aria-label="t('chat.attachment')"
                 :aria-expanded="showAttachMenu"
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/70 dark:text-zinc-400 dark:hover:bg-white/10"
                 :class="showAttachMenu ? 'text-[#02A3FE] bg-white/75 dark:bg-white/15' : ''"
@@ -570,7 +444,7 @@ function formatTime(iso: string): string {
                 ref="inputRef"
                 v-model="draft"
                 type="text"
-                :placeholder="`Ask ${agentName}...`"
+                :placeholder="t('chat.ask', { name: agentName })"
                 :disabled="sending"
                 class="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
@@ -578,7 +452,7 @@ function formatTime(iso: string): string {
                 v-if="sending"
                 type="button"
                 data-testid="chat-stop-button"
-                aria-label="停止"
+                :aria-label="t('chat.stop')"
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
                 @click="emit('stop')"
               >
@@ -588,7 +462,7 @@ function formatTime(iso: string): string {
                 v-else
                 type="submit"
                 data-testid="chat-send-button"
-                aria-label="发送"
+                :aria-label="t('chat.send')"
                 :disabled="!draft.trim() && pendingAttachments.length === 0"
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
               >
@@ -602,14 +476,14 @@ function formatTime(iso: string): string {
             type="file"
             accept="image/*"
             class="hidden"
-            @change="handleImageSelected(($event.target as HTMLInputElement).files)"
+            @change="attachments.handleImageSelected(($event.target as HTMLInputElement).files)"
           />
           <input
             ref="fileInputRef"
             type="file"
             accept=".txt,.md,.pdf,.csv,.json,.doc,.docx,image/*"
             class="hidden"
-            @change="handleFileSelected(($event.target as HTMLInputElement).files)"
+            @change="attachments.handleFileSelected(($event.target as HTMLInputElement).files)"
           />
         </div>
       </section>
