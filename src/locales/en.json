@@ -36,6 +36,52 @@
     "searchPlaceholder": "Search schedules, goals, notes…",
     "askAgent": "Ask {name}..."
   },
+  "pricing": {
+    "backToCanvas": "Back to canvas",
+    "eyebrow": "Grow your Kubo World",
+    "heading": "Choose the Kubo World that fits you",
+    "description": "From a single seed to a whole universe — unlock more possibilities with Kubo.",
+    "popular": "Popular",
+    "perMonth": "/ month",
+    "selected": "Selected",
+    "choose": "Choose this plan",
+    "previewNotice": "Product preview only. No purchase, subscription, or plan change will be made.",
+    "illustrationAlt": "{name} illustration",
+    "plans": {
+      "seed": {
+        "tagline": "A small start, big possibilities.",
+        "features": {
+          "chat": "Basic chat & search",
+          "memory": "Core memory",
+          "tasks": "Limited Agent tasks"
+        }
+      },
+      "block": {
+        "tagline": "Build together, go further.",
+        "features": {
+          "tasks": "More Agent tasks",
+          "memory": "Enhanced memory",
+          "tools": "More tools & connectors"
+        }
+      },
+      "chunk": {
+        "tagline": "A larger space, greater freedom.",
+        "features": {
+          "tasks": "Longer autonomous tasks",
+          "models": "Advanced models",
+          "multitasking": "Multi-task support"
+        }
+      },
+      "world": {
+        "tagline": "A boundless world, with your Kubo.",
+        "features": {
+          "capabilities": "Ultimate capabilities",
+          "automation": "Full automation",
+          "space": "A richer personal space"
+        }
+      }
+    }
+  },
   "language": {
     "title": "Language",
     "description": "Choose the interface language or follow your system.",

@@ -36,6 +36,52 @@
     "searchPlaceholder": "搜索课表、目标、笔记…",
     "askAgent": "问问 {name}..."
   },
+  "pricing": {
+    "backToCanvas": "返回画布",
+    "eyebrow": "Grow your Kubo World",
+    "heading": "选择适合你的 Kubo 世界",
+    "description": "从一颗种子到一整个宇宙，用 Kubo 开启更多可能。",
+    "popular": "热门",
+    "perMonth": "/ 月",
+    "selected": "已选择",
+    "choose": "选择此档",
+    "previewNotice": "仅为产品预览，不会产生购买、订阅或套餐变更。",
+    "illustrationAlt": "{name} 插画",
+    "plans": {
+      "seed": {
+        "tagline": "小小的起点，无限的可能。",
+        "features": {
+          "chat": "基础对话与搜索",
+          "memory": "核心记忆",
+          "tasks": "基础 Kubor 任务"
+        }
+      },
+      "block": {
+        "tagline": "一起搭建，走得更远。",
+        "features": {
+          "tasks": "更多 Kubor 任务",
+          "memory": "增强记忆",
+          "tools": "更多工具与连接器"
+        }
+      },
+      "chunk": {
+        "tagline": "更广阔的空间，更多自由。",
+        "features": {
+          "tasks": "更长的自主任务",
+          "models": "高级模型",
+          "multitasking": "多任务支持"
+        }
+      },
+      "world": {
+        "tagline": "无边界的世界，与你的 Kubo 一起。",
+        "features": {
+          "capabilities": "终极能力",
+          "automation": "完整自动化",
+          "space": "更丰富的个人空间"
+        }
+      }
+    }
+  },
   "language": {
     "title": "语言",
     "description": "选择界面语言，或跟随系统设置。",
