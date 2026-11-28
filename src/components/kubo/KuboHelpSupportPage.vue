@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowLeft, Check, Copy, Globe, Layers, Mail, Sparkles } from 'lucide-vue-next'
+import helpSupportFamily from '../../assets/kubo-help-support-family.png'
 import { KUBO_APP_VERSION } from '../../core/kubo-username'
 
 const props = defineProps<{
@@ -44,29 +45,17 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <Transition
-      enter-active-class="transition duration-240 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      enter-from-class="opacity-0 translate-y-4 scale-[0.98]"
-      enter-to-class="opacity-100 translate-y-0 scale-100"
-      leave-active-class="transition duration-160 ease-in"
-      leave-from-class="opacity-100 translate-y-0 scale-100"
-      leave-to-class="opacity-0 translate-y-3 scale-[0.98]"
-    >
-      <section
-        v-if="open"
-        data-testid="kubo-help-support-page"
-        aria-label="Help & Support"
-        class="fixed inset-0 z-50 overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
-      >
+    <Transition enter-active-class="transition duration-240 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      enter-from-class="opacity-0 translate-y-4 scale-[0.98]" enter-to-class="opacity-100 translate-y-0 scale-100"
+      leave-active-class="transition duration-160 ease-in" leave-from-class="opacity-100 translate-y-0 scale-100"
+      leave-to-class="opacity-0 translate-y-3 scale-[0.98]">
+      <section v-if="open" data-testid="kubo-help-support-page" aria-label="Help & Support"
+        class="fixed inset-0 z-50 overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100">
         <!-- Top-Left Return Button -->
         <header class="sticky top-0 z-10 flex items-center justify-between px-5 py-4">
-          <button
-            type="button"
-            data-testid="support-back-button"
-            aria-label="返回画布"
+          <button type="button" data-testid="support-back-button" aria-label="返回画布"
             class="kubo-glass inline-flex h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-medium text-zinc-800 transition hover:scale-[1.02] active:scale-95 dark:text-zinc-100"
-            @click="emit('close')"
-          >
+            @click="emit('close')">
             <ArrowLeft class="h-4.5 w-4.5" />
             <span>返回</span>
           </button>
@@ -76,7 +65,7 @@ onBeforeUnmount(() => {
         <div class="mx-auto max-w-2xl px-6 pt-4 pb-16">
           <!-- Team Hero -->
           <div class="pb-8 border-b border-zinc-900/8 dark:border-white/10">
-            <p class="text-xs font-medium tracking-wide text-[#02A3FE]">Kubo · StudyLens Team</p>
+            <p class="text-xs font-medium tracking-wide text-[#02A3FE]">Kubo Team</p>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
               关于我们与使用支持
             </h1>
@@ -88,7 +77,8 @@ onBeforeUnmount(() => {
           <!-- Product Philosophy Pillars -->
           <div class="divide-y divide-zinc-900/8 dark:divide-white/10">
             <div class="flex items-start gap-4 py-6">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
+              <div
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
                 <Layers class="h-5 w-5" />
               </div>
               <div>
@@ -100,7 +90,8 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="flex items-start gap-4 py-6">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
+              <div
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
                 <Sparkles class="h-5 w-5" />
               </div>
               <div>
@@ -112,17 +103,18 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="flex items-start gap-4 py-6">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
+              <div
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
                 <Globe class="h-5 w-5" />
               </div>
               <div>
                 <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">团队与反馈渠道</h2>
                 <p class="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  如果你在使用中遇到同步、截屏识图或画布排版建议，欢迎带着下方空间识别码联系 Kubo / StudyLens 开发团队。
+                  如果你在使用中遇到同步、截屏识图或画布排版建议，欢迎带着下方空间识别码联系 Kubo 开发团队。
                 </p>
                 <div class="mt-3 inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
                   <Mail class="h-3.5 w-3.5 text-zinc-400" />
-                  <span>github.com/MalloyManga/StudyLens</span>
+                  <span>github.com/MalloyManga/Kubo</span>
                 </div>
               </div>
             </div>
@@ -133,11 +125,9 @@ onBeforeUnmount(() => {
             <h3 class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">支持诊断信息</h3>
             <div class="flex items-center justify-between py-2 text-xs">
               <span class="text-zinc-500 dark:text-zinc-400">User ID</span>
-              <button
-                type="button"
+              <button type="button"
                 class="inline-flex items-center gap-2 font-mono-tabular font-medium text-zinc-800 hover:text-[#02A3FE] dark:text-zinc-200"
-                @click="copyValue('userId', userId)"
-              >
+                @click="copyValue('userId', userId)">
                 <span>{{ userId }}</span>
                 <Check v-if="copied === 'userId'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 <Copy v-else class="h-3.5 w-3.5 text-zinc-400" />
@@ -145,17 +135,17 @@ onBeforeUnmount(() => {
             </div>
             <div class="flex items-center justify-between py-2 text-xs">
               <span class="text-zinc-500 dark:text-zinc-400">Workspace ID</span>
-              <button
-                type="button"
+              <button type="button"
                 class="inline-flex items-center gap-2 font-mono-tabular font-medium text-zinc-800 hover:text-[#02A3FE] dark:text-zinc-200"
-                @click="copyValue('spaceId', spaceId)"
-              >
+                @click="copyValue('spaceId', spaceId)">
                 <span>{{ spaceId }}</span>
                 <Check v-if="copied === 'spaceId'" class="h-3.5 w-3.5 text-[#02A3FE]" />
                 <Copy v-else class="h-3.5 w-3.5 text-zinc-400" />
               </button>
             </div>
           </div>
+
+          <img :src="helpSupportFamily" alt="Kubo 与 Kubor 伙伴插画" class="mx-auto -mt-35 block h-auto w-full max-w-2xl" />
         </div>
       </section>
     </Transition>

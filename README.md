@@ -69,7 +69,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 ### 2.2 两个 Site 的边界
 
 - **旧公开 Kubo Site**：`https://studylens-i68p2x8jx2u.qoder.zone`，当前是在线分析 demo。Electron 打包主进程和 Android 远程 WebView 仍指向这里。
-- **新 Kubo Agent Site**（平台记录名仍为 `StudyLens Agent`）：`https://studylens-agent-i68p2x8jx2u.qoder.zone`，当前私有、未发布。数据库已就绪，但产品 Function、前端和 Secrets 尚未发布。
+- **新 Kubo Agent Site**（平台显示名已改为 Kubo）：`https://studylens-agent-i68p2x8jx2u.qoder.zone`，当前私有、未发布。数据库已就绪，但产品 Function、前端和 Secrets 尚未发布。
 
 部署状态记录见 [`agent-site/deployment-state.json`](agent-site/deployment-state.json)。构建、测试、`cap sync`、Electron 打包和 Git 推送都不会自动发布 Qoder Site。
 

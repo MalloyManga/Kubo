@@ -143,8 +143,8 @@ Emits：
 
 ### 交付物
 
-- `media/StudyLens-demo.mp4`
-- `media/StudyLens-demo.srt`
+- `media/Kubo-demo.mp4`
+- `media/Kubo-demo.srt`
 - `submission/manifest.txt`
 
 ### 验收标准

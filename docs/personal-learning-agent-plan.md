@@ -37,7 +37,7 @@ V1 不做通用生活助理，不替用户报名、付款或对外发消息。
 
 - 前端：Qoder Sites。
 - API：Qoder Sites Functions。
-- 数据库：新建 Qoder Site（当前平台记录名仍为 `StudyLens Agent`），使用 `function_backend`；Project `01a212b4-d17f-7d9b-9914-5cb1b41e92cc`，Site `01a212b4-d183-7961-b02f-6f7e5f2ce4d1`。数据库仅 Function 内访问，应用登录验证 `owner_id`，不开放匿名 CRUD。
+- 数据库：新建 Qoder Site（平台显示名已改为 Kubo），使用 `function_backend`；Project `01a212b4-d17f-7d9b-9914-5cb1b41e92cc`，Site `01a212b4-d183-7961-b02f-6f7e5f2ce4d1`。数据库仅 Function 内访问，应用登录验证 `owner_id`，不开放匿名 CRUD。
 - 模型：DeepSeek，沿用服务端 Secret。
 - 定时检查：GitHub Actions 或等价托管 Cron 使用独立 `SCAN_CRON_SECRET` 调用服务端 `/scan`；用户手动检查调用 `/scan/now`。
 - Web/Windows 通知：Notification API + Web Push + Service Worker；配置 VAPID。

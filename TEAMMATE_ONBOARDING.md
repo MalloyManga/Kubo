@@ -7,7 +7,7 @@
 
 ## 0. Malloy 先做
 
-1. 确认 `main` 已推送到 `MalloyManga/StudyLens`。
+1. 确认 `main` 已推送到 `MalloyManga/Kubo`。
 2. 在 GitHub `Settings` → `Collaborators` → `Add people` 邀请队友。
 3. 把 `TEAMMATE_PROMPT.md` 全文发给队友，并且明确说一句"任务 B 现在开始"。
 
@@ -37,7 +37,7 @@ npm -v
 在终端逐行执行：
 
 ```bash
-git clone https://github.com/MalloyManga/StudyLens.git Kubo
+git clone https://github.com/MalloyManga/Kubo.git Kubo
 cd Kubo
 ```
 
@@ -174,7 +174,7 @@ push 时如果要求登录，和克隆时一样在浏览器授权即可。
 发送这条分支链接：
 
 ```text
-https://github.com/MalloyManga/StudyLens/tree/feat/review-list
+https://github.com/MalloyManga/Kubo/tree/feat/review-list
 ```
 
 不要合并到 `main`，不要删除分支，不修改其他文件。
