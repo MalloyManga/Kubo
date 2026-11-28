@@ -383,7 +383,7 @@ function deleteMemory(id: string) {
                 <input
                   v-model="sourceKeywords"
                   type="text"
-                  placeholder="比赛, TypeScript"
+                  placeholder="课程, TypeScript"
                   :disabled="sourceLimitReached || scanning"
                 />
               </label>
