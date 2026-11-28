@@ -44,7 +44,7 @@ onBeforeUnmount(() => {
     @dblclick.prevent="toggleMaximize"
   >
     <div
-      class="kubo-capsule-glass flex items-center gap-0.5 rounded-full p-1 shadow-[0_8px_24px_rgba(24,24,27,0.14)]"
+      class="kubo-capsule-glass mt-2 flex items-center gap-0.5 rounded-full p-1 shadow-[0_8px_24px_rgba(24,24,27,0.14)]"
       style="-webkit-app-region: no-drag"
     >
       <button
