@@ -59,7 +59,7 @@ const props = withDefaults(defineProps<{
   identity: KuboIdentity
   agentPresets: KuboAgentPresetsState
   isMobile: boolean
-  isWindowsDesktop?: boolean
+  isDesktop?: boolean
   canvasSettings: CanvasSettings
   language: LanguagePreference
   cardCount: number
@@ -88,7 +88,7 @@ const props = withDefaults(defineProps<{
   scanning: boolean
 }>(), {
   initialSection: 'persona',
-  isWindowsDesktop: false,
+  isDesktop: false,
   orbMood: 'idle'
 })
 
@@ -313,6 +313,15 @@ function handleAvatarFileChange(event: Event) {
   }
   reader.readAsDataURL(file)
   input.value = ''
+}
+
+function showKuborStaticAvatar() {
+  if (isLockedPreview.value) return
+  avatarMenuOpen.value = false
+  emit('update:identity', {
+    ...previewIdentity.value,
+    agentAvatarUrl: props.agentPresets.presets.kubor.agentAvatarUrl || focusedDefinition.value.avatarUrl
+  })
 }
 
 function showKuborOrbAvatar() {
@@ -809,6 +818,16 @@ onBeforeUnmount(() => {
                         <button
                           type="button"
                           role="menuitem"
+                          data-testid="use-static-avatar"
+                          class="flex min-h-10 w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 transition hover:bg-white/75 active:scale-[0.98] dark:text-zinc-200 dark:hover:bg-white/10"
+                          @click="showKuborStaticAvatar"
+                        >
+                          <Image class="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                          <span>{{ t('settings.showStaticAvatar') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
                           data-testid="use-orb-avatar"
                           class="flex min-h-10 w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 transition hover:bg-white/75 active:scale-[0.98] dark:text-zinc-200 dark:hover:bg-white/10"
                           @click="showKuborOrbAvatar"
@@ -1080,7 +1099,7 @@ onBeforeUnmount(() => {
               <KuboCanvasSettings
                 :canvas-settings="canvasSettings"
                 :card-count="cardCount"
-                :is-windows-desktop="isWindowsDesktop"
+                :is-desktop="isDesktop"
                 @update:canvas-settings="emit('update:canvasSettings', $event)"
                 @reset-view="emit('reset-view')"
                 @clear-canvas="emit('clear-canvas')"

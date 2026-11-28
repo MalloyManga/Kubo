@@ -10,9 +10,11 @@ import type {
 
 export type AppLocale = 'en' | 'zh'
 
+export type WorkspaceWidgetType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image'
+
 export interface WorkspaceWidget {
   id: string
-  type: string
+  type: WorkspaceWidgetType
   title: string
   cols: 2 | 4
   rows: 1 | 2 | 4

@@ -26,6 +26,7 @@ import type { KuboOrbState } from '../../core/kubo-lottie'
 import { getAvatarInitials } from '../../core/kubo-username'
 import { useChatAttachments } from '../../composables/use-chat-attachments'
 import KuboInlineLinkEditor from './KuboInlineLinkEditor.vue'
+import KuboOrb from './KuboOrb.vue'
 import defaultKuborAvatar from '../../assets/kubor-avatar.png'
 
 const { t, locale } = useI18n()
@@ -237,10 +238,11 @@ function formatTime(iso: string): string {
       <!-- Clean Borderless Header -->
       <header class="flex h-12 shrink-0 items-center justify-between px-4">
         <div class="flex items-center gap-2.5 min-w-0">
-          <img
-            :src="resolvedAgentAvatarUrl"
-            :alt="agentName"
-            class="h-9 w-9 shrink-0 rounded-full bg-white object-cover ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:ring-white/10"
+          <KuboOrb
+            size="sm"
+            :mood="orbMood"
+            :interactive="false"
+            class="!h-9 !w-9 !shadow-none !ring-0"
           />
           <div class="flex items-baseline gap-2 min-w-0">
             <h2 class="truncate text-sm font-semibold text-zinc-900 dark:text-white">{{ agentName }}</h2>

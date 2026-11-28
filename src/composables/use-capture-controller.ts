@@ -102,9 +102,10 @@ export function useCaptureController(
       fromCache.value = outcome.fromCache
       mode.value = 'result'
       if (!isElectron.value) {
-        const card = createCanvasCard('material', {
+        const card = createCanvasCard('image', {
           title: `${outcome.result.sourceLanguage}材料`,
-          material: { kind: 'image', imageDataUrl: image.dataUrl, summary: `${outcome.result.summary}\n${outcome.result.translation}` }
+          imageDataUrl: image.dataUrl,
+          summary: `${outcome.result.summary}\n${outcome.result.translation}`
         })
         updateCards([...workspace.value.cards, card])
         mode.value = 'idle'

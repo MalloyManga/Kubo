@@ -13,12 +13,12 @@ import {
   ImagePlus,
   Inbox,
   Link2,
+  ListChecks,
   Plus,
   Save,
   Search,
   Settings,
   Sparkles,
-  Target,
   X
 } from 'lucide-vue-next'
 import type { CanvasCardType } from '../../core/kubo-canvas'
@@ -263,12 +263,12 @@ onBeforeUnmount(() => {
           </button>
           <button type="button"
             class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="triggerAdd('goal')">
-            <Target class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.goalCard') }}
+            @click="triggerAdd('todo')">
+            <ListChecks class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.todoCard') }}
           </button>
           <button type="button"
             class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="triggerAdd('material', { title: '随手笔记', material: { kind: 'note', summary: '' } })">
+            @click="triggerAdd('note', { title: '随手笔记', noteText: '' })">
             <FileText class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.noteCard') }}
           </button>
           <button type="button"

@@ -73,13 +73,12 @@ export type {
   CardSizePresetId,
   DesktopChatMode,
   EffectiveCanvasLayout,
-  GoalChecklistItem,
   KuboWorkspaceRegion,
   KuboWorkspaceState,
   LanguagePreference,
-  MaterialPayload,
   ScheduleEntry,
-  ThemeMode
+  ThemeMode,
+  TodoItem
 } from './kubo-canvas-types'
 export type { GridDropRect, MobileGridPackResult, MobileGridSlot } from './kubo-grid'
 
@@ -397,9 +396,10 @@ export function createCanvasCard(
   const defaults: Record<CanvasCardType, { x: number; y: number; preset: CardSizePresetId; title: string }> = {
     'schedule': { x: 96, y: 120, preset: 'tall', title: '本周课表' },
     'clock-course': { x: 408, y: 120, preset: 'sm', title: '时间与当前课程' },
-    'goal': { x: 96, y: 552, preset: 'sm', title: '本周学习目标' },
-    'material': { x: 408, y: 408, preset: 'sm', title: '学习材料' },
-    'agent-update': { x: 720, y: 120, preset: 'sm', title: 'Kubor 整理卡片' }
+    'todo': { x: 96, y: 552, preset: 'sm', title: '待办' },
+    'note': { x: 408, y: 408, preset: 'sm', title: '随手笔记' },
+    'link': { x: 720, y: 408, preset: 'sm', title: '链接' },
+    'image': { x: 408, y: 720, preset: 'sm', title: '图片' }
   }
   const meta = defaults[type]
   const preset = getCardSizePreset(overrides.sizePreset ?? meta.preset)
@@ -422,15 +422,15 @@ export function createCanvasCard(
   if (type === 'schedule' && !base.scheduleEntries) {
     base.scheduleEntries = createSampleScheduleEntries()
   }
-  if (type === 'goal' && !base.goalItems) {
-    base.goalItems = [
+  if (type === 'todo' && !base.todoItems) {
+    base.todoItems = [
       { id: createCardId('item'), text: '完成核心概念梳理', done: false },
       { id: createCardId('item'), text: '整理 1 份课堂笔记', done: false }
     ]
   }
-  if (type === 'material' && !base.material) {
-    base.material = { kind: 'note', summary: '' }
-  }
+  if (type === 'note' && base.noteText === undefined) base.noteText = ''
+  if (type === 'link' && base.linkUrl === undefined) base.linkUrl = ''
+  if (type === 'image' && base.imageDataUrl === undefined) base.imageDataUrl = ''
   return base
 }
 
@@ -439,10 +439,10 @@ export function filterCanvasCards(cards: CanvasCard[], query: string): CanvasCar
   if (!q) return cards
   return cards.filter((card) => {
     if (card.title.toLowerCase().includes(q)) return true
-    if (card.agentBody?.toLowerCase().includes(q)) return true
-    if (card.material?.url?.toLowerCase().includes(q)) return true
-    if (card.material?.summary?.toLowerCase().includes(q)) return true
-    if (card.goalItems?.some((item) => item.text.toLowerCase().includes(q))) return true
+    if (card.noteText?.toLowerCase().includes(q)) return true
+    if (card.linkUrl?.toLowerCase().includes(q)) return true
+    if (card.summary?.toLowerCase().includes(q)) return true
+    if (card.todoItems?.some((item) => item.text.toLowerCase().includes(q))) return true
     if (card.scheduleEntries?.some((entry) => (
       entry.title.toLowerCase().includes(q) || (entry.location ?? '').toLowerCase().includes(q)
     ))) return true
@@ -506,16 +506,18 @@ export function buildCanvasContextSummary(
     const addedAt = card.createdAt.slice(0, 16).replace('T', ' ')
     if (card.type === 'schedule') {
       lines.push(`- [课表] ${card.title} (添加于 ${addedAt})：共 ${card.scheduleEntries?.length ?? 0} 门课`)
-    } else if (card.type === 'goal') {
-      const done = (card.goalItems ?? []).filter((i) => i.done).length
-      const total = (card.goalItems ?? []).length
-      lines.push(`- [学习目标] ${card.title} (进度 ${done}/${total}, 添加于 ${addedAt})`)
-    } else if (card.type === 'material') {
-      lines.push(`- [材料] ${card.title} (${card.material?.kind ?? 'note'}, ${card.material?.url ?? card.material?.summary ?? ''})`)
-    } else if (card.type === 'agent-update') {
-      lines.push(`- [Kubor动态] ${card.title}: ${card.agentBody ?? ''}`)
+    } else if (card.type === 'todo') {
+      const done = (card.todoItems ?? []).filter((i) => i.done).length
+      const total = (card.todoItems ?? []).length
+      lines.push(`- [待办] ${card.title} (进度 ${done}/${total}, 添加于 ${addedAt})`)
+    } else if (card.type === 'note') {
+      lines.push(`- [随手笔记] ${card.title}: ${card.noteText ?? card.summary ?? ''}`)
+    } else if (card.type === 'link') {
+      lines.push(`- [链接] ${card.title}: ${card.linkUrl ?? ''} ${card.summary ?? ''}`)
+    } else if (card.type === 'image') {
+      lines.push(`- [图片] ${card.title}: ${card.summary ?? ''}`)
     } else {
-      lines.push(`- [时间卡片] ${card.title}`)
+      lines.push(`- [时间与当前课程] ${card.title}`)
     }
   }
 
@@ -530,6 +532,16 @@ export interface LocalCanvasActionResult {
   cards: CanvasCard[]
   reply?: string
   suggestFollowUrl?: string
+}
+
+function parseLocalDueAt(value: string): string | null {
+  const trimmed = value.trim()
+  const iso = Date.parse(trimmed)
+  if (Number.isFinite(iso)) return new Date(iso).toISOString()
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(trimmed)
+  if (!match) return null
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]))
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
 
 export function interpretLocalCanvasCommand(
@@ -551,14 +563,14 @@ export function interpretLocalCanvasCommand(
     }
   }
 
-  const goalMatch = /(?:添加|加一个|新增|创建)?(?:学习)?目标[:：\s]+(.+)/i.exec(clean)
-  if (goalMatch && goalMatch[1]?.trim()) {
-    const title = goalMatch[1].trim().slice(0, 80)
-    const nextCard = createCanvasCard('goal', {
+  const todoMatch = /(?:添加|加一个|新增|创建)?(?:待办|任务|todo)[:：\s]+(.+)/i.exec(clean)
+  if (todoMatch && todoMatch[1]?.trim()) {
+    const title = todoMatch[1].trim().slice(0, 80)
+    const nextCard = createCanvasCard('todo', {
       title,
       x: 96,
       y: 144,
-      goalItems: [
+      todoItems: [
         { id: createCardId('item'), text: `拆解「${title}」关键步骤`, done: false },
         { id: createCardId('item'), text: '完成第一次阶段复盘', done: false }
       ]
@@ -569,7 +581,37 @@ export function interpretLocalCanvasCommand(
     return {
       handledLocally: true,
       cards: [...cards, nextCard],
-      reply: `已经把学习目标「${title}」放到画布上了。需要我再帮你细化具体时间安排吗？`
+      reply: `已添加待办「${title}」。`
+    }
+  }
+
+  const dueMatch = /(?:把|将)?\s*[「"'](.+?)[」"']\s*的(?:截止时间|截止日期)\s*(设为|改成|调整为|清除|清空)?\s*(.*)$/i.exec(clean)
+  if (dueMatch) {
+    const itemText = dueMatch[1]?.trim()
+    const action = dueMatch[2] ?? ''
+    const dueAt = action === '清除' || action === '清空' ? null : parseLocalDueAt(dueMatch[3] ?? '')
+    if (itemText && (dueAt || action === '清除' || action === '清空')) {
+      let matched = false
+      const nextCards = cards.map((card) => {
+        if (card.type !== 'todo') return card
+        const todoItems = (card.todoItems ?? []).map((item) => {
+          if (item.text.trim() !== itemText) return item
+          matched = true
+          return { ...item, dueAt }
+        })
+        return todoItems.some((item, index) => item !== card.todoItems?.[index])
+          ? { ...card, todoItems, updatedAt: now.toISOString() }
+          : card
+      })
+      if (matched) {
+        return {
+          handledLocally: true,
+          cards: nextCards,
+          reply: dueAt
+            ? `已把「${itemText}」的截止时间设为 ${dueAt}。`
+            : `已清除「${itemText}」的截止时间。`
+        }
+      }
     }
   }
 
@@ -606,21 +648,18 @@ export function interpretLocalCanvasCommand(
   const urlMatch = /(https?:\/\/[^\s]+)/i.exec(clean)
   if (urlMatch && urlMatch[1]) {
     const url = urlMatch[1]
-    const materialCard = createCanvasCard('material', {
+    const linkCard = createCanvasCard('link', {
       title: extractHostname(url),
-      material: {
-        kind: 'link',
-        url,
-        summary: '已加入画布，等待进一步阅读或持续追踪。',
-        monitoringRequested: true
-      }
+      linkUrl: url,
+      summary: '已加入画布，等待进一步阅读或持续追踪。',
+      monitoringRequested: true
     }, now)
-    const position = findFreeCardPosition(cards, materialCard.width, materialCard.height ?? 264, 96, 120)
-    materialCard.x = position.x
-    materialCard.y = position.y
+    const position = findFreeCardPosition(cards, linkCard.width, linkCard.height ?? 264, 96, 120)
+    linkCard.x = position.x
+    linkCard.y = position.y
     return {
       handledLocally: true,
-      cards: [...cards, materialCard],
+      cards: [...cards, linkCard],
       suggestFollowUrl: url,
       reply: `我已经把 ${extractHostname(url)} 放到画布上了。如果这是一个会更新的课程或项目页面，需要我帮你持续关注并在有新变动时提醒你吗？`
     }
@@ -639,6 +678,16 @@ export function extractHostname(rawUrl: string): string {
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
+const CANVAS_CARD_TYPES: readonly CanvasCardType[] = ['schedule', 'clock-course', 'todo', 'note', 'link', 'image']
+
+function isStoredCanvasCard(value: unknown): value is CanvasCard {
+  if (!value || typeof value !== 'object') return false
+  const card = value as Partial<CanvasCard>
+  return typeof card.id === 'string'
+    && typeof card.type === 'string'
+    && CANVAS_CARD_TYPES.includes(card.type)
+}
+
 export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
   const target = storage ?? globalThis.localStorage
   try {
@@ -654,7 +703,9 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
       personality: normalizeKuboPersonality(parsed.settings?.personality),
       showWindowsSearch: parsed.settings?.showWindowsSearch !== false
     }
-    const cards = Array.isArray(parsed.cards) ? normalizeFreeformCards(parsed.cards) : []
+    const cards = Array.isArray(parsed.cards)
+      ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard))
+      : []
     return {
       cards,
       settings,

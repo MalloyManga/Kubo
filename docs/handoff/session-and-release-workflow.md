@@ -35,9 +35,9 @@ Kubo 使用一个权威源码树：
 
 ## 4. 平台差异
 
-- Windows/Electron：自由画布、Windows 搜索、桌面贪吃蛇、键盘操作。
+- 桌面网页端与 Electron 桌面端：自由画布、搜索胶囊、桌面贪吃蛇、键盘操作。
 - Android 手机/平板：Grid、Operate Widgets、相机/附件、Haptics。
-- Qoder Site：Web 与本地登录体验。
+- Qoder Site：网页端与本地登录体验。
 - 最后打包时：Qoder Site 使用 `Maloy`，Electron/APK 使用 `Xiaoming`；当前尚未实施。
 
 ## 5. 受保护路径与安全
@@ -73,5 +73,5 @@ Kubo 使用一个权威源码树：
 - 前端至少运行 `npm run typecheck`、`npm test`、`npm run build`、`git diff --check`。
 - UI 工作必须使用浏览器验证，并对照 Gemini 基线。
 - 手机/平板最终需要安装包真机验证。
-- Windows/Electron 最终需要真实 EXE 验证。
+- Electron 桌面端最终需要真实桌面构建验证。
 - Mock 测试不等于真实 E2E，也不等于部署完成。

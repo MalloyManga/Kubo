@@ -223,6 +223,27 @@ describe('kubo-canvas', () => {
     expect(loadKuboWorkspace(storage).kuborWorkspace).toEqual(region)
   })
 
+  it('loads only canonical card types', () => {
+    const stored = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) }
+    }
+    const timestamp = '2026-11-28T00:00:00.000Z'
+    const base = { x: 0, y: 0, width: 288, height: 264, sizePreset: 'sm', createdAt: timestamp, updatedAt: timestamp }
+    stored.set('kubo.workspace.v1', JSON.stringify({
+      cards: [
+        { ...base, id: 'unknown-card', type: 'unknown-card', title: '未知类型' },
+        { ...base, id: 'current-todo', type: 'todo', title: '待办', todoItems: [] },
+        { ...base, id: 'current-note', type: 'note', title: '笔记', noteText: '正文' }
+      ],
+      settings: {}
+    }))
+
+    const loaded = loadKuboWorkspace(storage)
+    expect(loaded.cards.map((card) => card.id)).toEqual(['current-todo', 'current-note'])
+  })
+
   it('snaps coordinates, clamps zoom and card resize bounds, and applies fixed presets', () => {
     expect(snapCardPosition(103, 138, true)).toEqual({ x: 96, y: 144 })
     expect(snapCardPosition(103, 138, false)).toEqual({ x: 103, y: 138 })
@@ -237,8 +258,8 @@ describe('kubo-canvas', () => {
     expect(CARD_SIZE_PRESETS.find((p) => p.id === 'lg')).toMatchObject({ mobileCols: 4, mobileRows: 4 })
     expect(findNearestCardSizePreset(440, 270).id).toBe('md')
     expect(findNearestCardSizePreset(250, 165).id).toBe('xs')
-    const goal = createCanvasCard('goal', { mobileColStart: 2 })
-    const resized = applyCardSizePreset(goal, 'lg')
+    const todo = createCanvasCard('todo', { mobileColStart: 2 })
+    const resized = applyCardSizePreset(todo, 'lg')
     expect(resized.width).toBe(432)
     expect(resized.height).toBe(408)
     expect(resized.colSpan).toBe(2)
@@ -275,18 +296,18 @@ describe('kubo-canvas', () => {
 
   it('filters canvas cards, matches IDs non-destructively, and reorders cards cleanly', () => {
     const schedule = createCanvasCard('schedule')
-    const goal = createCanvasCard('goal', { title: '准备 JLPT N2 阅读' })
-    const note = createCanvasCard('material', { title: '课堂速记', material: { kind: 'note', summary: '认知负荷理论' } })
+    const todo = createCanvasCard('todo', { title: '准备 JLPT N2 阅读' })
+    const note = createCanvasCard('note', { title: '课堂速记', noteText: '认知负荷理论' })
 
-    expect(filterCanvasCards([schedule, goal, note], '')).toHaveLength(3)
-    expect(filterCanvasCards([schedule, goal, note], 'jlpt')).toEqual([goal])
-    expect(filterCanvasCards([schedule, goal, note], '认知负荷')).toEqual([note])
-    expect(filterCanvasCards([schedule, goal, note], '人机交互')).toEqual([schedule])
-    expect(getMatchingCardIds([schedule, goal, note], '')).toEqual([])
-    expect(getMatchingCardIds([schedule, goal, note], '课堂')).toEqual([goal.id, note.id])
+    expect(filterCanvasCards([schedule, todo, note], '')).toHaveLength(3)
+    expect(filterCanvasCards([schedule, todo, note], 'jlpt')).toEqual([todo])
+    expect(filterCanvasCards([schedule, todo, note], '认知负荷')).toEqual([note])
+    expect(filterCanvasCards([schedule, todo, note], '人机交互')).toEqual([schedule])
+    expect(getMatchingCardIds([schedule, todo, note], '')).toEqual([])
+    expect(getMatchingCardIds([schedule, todo, note], '课堂')).toEqual([todo.id, note.id])
 
-    const reordered = reorderCards([schedule, goal, note], schedule.id, note.id)
-    expect(reordered.map((c) => c.id)).toEqual([goal.id, note.id, schedule.id])
+    const reordered = reorderCards([schedule, todo, note], schedule.id, note.id)
+    expect(reordered.map((c) => c.id)).toEqual([todo.id, note.id, schedule.id])
   })
 
   it('resolves active and upcoming class from schedule entries', () => {
@@ -306,10 +327,10 @@ describe('kubo-canvas', () => {
 
   it('packs tablet landscape cards into twelve columns without overlap', () => {
     const cards = [
-      createCanvasCard('material', { sizePreset: 'sm' }),
-      createCanvasCard('goal', { sizePreset: 'sm' }),
+      createCanvasCard('note', { sizePreset: 'sm' }),
+      createCanvasCard('todo', { sizePreset: 'sm' }),
       createCanvasCard('schedule', { sizePreset: 'md' }),
-      createCanvasCard('material', { sizePreset: 'xs' })
+      createCanvasCard('note', { sizePreset: 'xs' })
     ]
 
     const packed = packMobileGridCards(cards, 1200, 10, 12)
@@ -350,8 +371,8 @@ describe('kubo-canvas', () => {
   })
 
   it('finds free positions and normalizes overlapping freeform cards', () => {
-    const first = createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })
-    const second = createCanvasCard('goal', { x: 0, y: 0, width: 240, height: 168 })
+    const first = createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })
+    const second = createCanvasCard('todo', { x: 0, y: 0, width: 240, height: 168 })
     const position = findFreeCardPosition([first], 240, 168, 0, 0)
     expect(position).not.toEqual({ x: 0, y: 0 })
 
@@ -360,7 +381,7 @@ describe('kubo-canvas', () => {
   })
 
   it('derives finite freeform camera bounds from card content and large padding', () => {
-    const cards = [createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })]
+    const cards = [createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })]
     expect(getFreeformPanBounds(cards, 800, 600)).toEqual({
       minPanX: 800 - 240 - FREEFORM_HORIZONTAL_PADDING,
       maxPanX: FREEFORM_HORIZONTAL_PADDING,
@@ -370,7 +391,7 @@ describe('kubo-canvas', () => {
   })
 
   it('clamps all four freeform directions and only marks attempted boundary crossings', () => {
-    const cards = [createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })]
+    const cards = [createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })]
     expect(clampCanvasPanToBounds({ x: -5000, y: 0 }, cards, 800, 600)).toMatchObject({
       panX: -1040,
       boundary: { right: true, left: false }
@@ -414,13 +435,13 @@ describe('kubo-canvas', () => {
       minPanY: -2400,
       maxPanY: 2400
     })
-    expect(getFreeformPanBounds([createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })], 1000, 600).minPanX)
-      .toBeGreaterThan(getFreeformPanBounds([createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })], 800, 600).minPanX)
+    expect(getFreeformPanBounds([createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })], 1000, 600).minPanX)
+      .toBeGreaterThan(getFreeformPanBounds([createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })], 800, 600).minPanX)
   })
 
   it('expands with distant cards and clamps the camera back when content shrinks', () => {
-    const near = createCanvasCard('material', { id: 'near', x: 0, y: 0, width: 240, height: 168 })
-    const far = createCanvasCard('material', { id: 'far', x: 5000, y: 0, width: 240, height: 168 })
+    const near = createCanvasCard('note', { id: 'near', x: 0, y: 0, width: 240, height: 168 })
+    const far = createCanvasCard('note', { id: 'far', x: 5000, y: 0, width: 240, height: 168 })
     const expanded = getFreeformPanBounds([near, far], 800, 600)
     expect(expanded.minPanX).toBe(-6040)
     expect(clampCanvasPanToBounds({ x: -5000, y: 0 }, [near, far], 800, 600).boundary.right).toBe(false)
@@ -431,8 +452,8 @@ describe('kubo-canvas', () => {
   })
 
   it('reflows overlapping freeform cards during move and resize previews', () => {
-    const moved = createCanvasCard('material', { x: 0, y: 0, width: 240, height: 168 })
-    const other = createCanvasCard('goal', { x: 240, y: 0, width: 240, height: 168 })
+    const moved = createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })
+    const other = createCanvasCard('todo', { x: 240, y: 0, width: 240, height: 168 })
     const cards = [moved, other]
 
     const movePreview = reflowFreeformCardsAfterMove(cards, moved.id, 240, 0, 24, true, false)
@@ -457,21 +478,36 @@ describe('kubo-canvas', () => {
   })
 
   it('restores a dragged card to its original grid index', () => {
-    const first = createCanvasCard('material')
-    const second = createCanvasCard('goal')
+    const first = createCanvasCard('note')
+    const second = createCanvasCard('todo')
     const third = createCanvasCard('schedule')
     const reordered = reorderCards([first, second, third], third.id, first.id)
     const restored = moveCardToIndex(reordered, third.id, 2)
     expect(restored.map((card) => card.id)).toEqual([first.id, second.id, third.id])
   })
 
-  it('supports natural language goal/arrange/link canvas commands and context summary', () => {
-    const goalRes = interpretLocalCanvasCommand('添加目标：准备 JLPT N2 阅读', [])
-    expect(goalRes.handledLocally).toBe(true)
-    expect(goalRes.cards).toHaveLength(1)
-    expect(goalRes.cards[0].type).toBe('goal')
+  it('lets the local agent set and clear an optional todo step due date', () => {
+    const now = new Date('2026-11-28T08:00:00.000Z')
+    const todo = createCanvasCard('todo', {
+      todoItems: [{ id: 'step-1', text: '阅读第四章', done: false }]
+    }, now)
 
-    const linkRes = interpretLocalCanvasCommand('https://developer.mozilla.org/zh-CN/', goalRes.cards)
+    const updated = interpretLocalCanvasCommand('把「阅读第四章」的截止时间设为 2026-12-01 18:00', [todo], now)
+    expect(updated.handledLocally).toBe(true)
+    expect(updated.cards[0].todoItems?.[0].dueAt).toBe(new Date(2026, 11, 1, 18, 0).toISOString())
+
+    const cleared = interpretLocalCanvasCommand('把「阅读第四章」的截止时间清除', updated.cards, now)
+    expect(cleared.handledLocally).toBe(true)
+    expect(cleared.cards[0].todoItems?.[0].dueAt).toBeNull()
+  })
+
+  it('supports natural language todo/arrange/link canvas commands and context summary', () => {
+    const todoRes = interpretLocalCanvasCommand('添加待办：准备 JLPT N2 阅读', [])
+    expect(todoRes.handledLocally).toBe(true)
+    expect(todoRes.cards).toHaveLength(1)
+    expect(todoRes.cards[0].type).toBe('todo')
+
+    const linkRes = interpretLocalCanvasCommand('https://developer.mozilla.org/zh-CN/', todoRes.cards)
     expect(linkRes.handledLocally).toBe(true)
     expect(linkRes.suggestFollowUrl).toBe('https://developer.mozilla.org/zh-CN/')
 

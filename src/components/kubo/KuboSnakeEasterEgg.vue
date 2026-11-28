@@ -4,7 +4,7 @@ import {
   buildSnakeBlockedCells,
   createSnakeGame,
   findSnakeAvatarCell,
-  isWindowsDesktopPlatform,
+  isDesktopPointerPlatform,
   type SnakeDirection,
   type SnakeGame,
   type SnakePoint,
@@ -357,9 +357,7 @@ function handleMotionChange(event: MediaQueryListEvent) {
 
 onMounted(() => {
   const finePointer = window.matchMedia('(pointer: fine)').matches
-  const userAgentData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
-  const windowsPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('windowsPreview') === '1'
-  eligible.value = windowsPreview || isWindowsDesktopPlatform(userAgentData?.platform ?? navigator.platform, navigator.userAgent, finePointer)
+  eligible.value = isDesktopPointerPlatform(navigator.userAgent, finePointer)
   if (!eligible.value) return
 
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')

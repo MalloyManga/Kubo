@@ -3,16 +3,12 @@ import { HttpError, isIsoDate, isRecord } from './agent-handler.mjs'
 export const MAX_WORKSPACE_BYTES = 2 * 1024 * 1024
 const MAX_WIDGETS = 500
 const WIDGET_TYPES = new Set([
-  'timetable',
-  'learning_goals',
+  'schedule',
+  'clock-course',
   'todo',
-  'exams',
   'note',
-  'time',
-  'decorative',
-  'link_material',
-  'image_material',
-  'document_material'
+  'link',
+  'image'
 ])
 const WIDGET_STATUSES = new Set(['draft', 'processing', 'ready', 'error', 'archived'])
 const BASE_KEYS = new Set([
@@ -57,41 +53,18 @@ function scheduleEntries(value) {
   })
 }
 
-function goalItems(value) {
-  if (!Array.isArray(value) || value.length > 200) throw new HttpError('invalid_payload', 400)
-  return value.map((item) => {
-    if (!isRecord(item) || !text(item.id, 128) || !text(item.text, 1000) || typeof item.done !== 'boolean') {
-      throw new HttpError('invalid_payload', 400)
-    }
-    return { id: item.id, text: item.text, done: item.done }
-  })
-}
-
 function todoItems(value) {
-  if (!Array.isArray(value) || value.length > 300) throw new HttpError('invalid_payload', 400)
+  if (!Array.isArray(value) || value.length > 200) throw new HttpError('invalid_payload', 400)
   return value.map((item) => {
     if (!isRecord(item) || !text(item.id, 128) || !text(item.text, 1000) || typeof item.done !== 'boolean'
       || (item.dueAt !== undefined && item.dueAt !== null && !isIsoDate(item.dueAt))) {
       throw new HttpError('invalid_payload', 400)
     }
-    return { id: item.id, text: item.text, done: item.done, ...(item.dueAt === undefined ? {} : { dueAt: item.dueAt }) }
-  })
-}
-
-function examEntries(value) {
-  if (!Array.isArray(value) || value.length > 200) throw new HttpError('invalid_payload', 400)
-  return value.map((entry) => {
-    if (!isRecord(entry) || !text(entry.id, 128) || !text(entry.title, 300) || !isIsoDate(entry.date)
-      || (entry.location !== undefined && !text(entry.location, 300, false))
-      || (entry.notes !== undefined && !text(entry.notes, 4000, false))) {
-      throw new HttpError('invalid_payload', 400)
-    }
     return {
-      id: entry.id,
-      title: entry.title,
-      date: entry.date,
-      ...(entry.location === undefined ? {} : { location: entry.location }),
-      ...(entry.notes === undefined ? {} : { notes: entry.notes })
+      id: item.id,
+      text: item.text,
+      done: item.done,
+      ...(item.dueAt === undefined ? {} : { dueAt: item.dueAt })
     }
   })
 }
@@ -99,29 +72,17 @@ function examEntries(value) {
 function sanitizeContent(type, value) {
   if (!isRecord(value)) throw new HttpError('invalid_payload', 400)
   switch (type) {
-    case 'timetable':
+    case 'schedule':
       return { entries: scheduleEntries(value.entries) }
-    case 'learning_goals':
-      if (value.target !== undefined && !text(value.target, 2000, false)) throw new HttpError('invalid_payload', 400)
-      return { ...(value.target === undefined ? {} : { target: value.target }), items: goalItems(value.items) }
+    case 'clock-course':
+      return {}
     case 'todo':
-      return { items: todoItems(value.items) }
-    case 'exams':
-      return { entries: examEntries(value.entries) }
+      if (value.note !== undefined && !text(value.note, 2000, false)) throw new HttpError('invalid_payload', 400)
+      return { ...(value.note === undefined ? {} : { note: value.note }), items: todoItems(value.items) }
     case 'note':
       if (!text(value.text, 20000, false)) throw new HttpError('invalid_payload', 400)
       return { text: value.text }
-    case 'time':
-      if (value.mode !== undefined && !['clock', 'countdown'].includes(value.mode)) throw new HttpError('invalid_payload', 400)
-      if (value.countdownTarget !== undefined && !isIsoDate(value.countdownTarget)) throw new HttpError('invalid_payload', 400)
-      return {
-        ...(value.mode === undefined ? {} : { mode: value.mode }),
-        ...(value.countdownTarget === undefined ? {} : { countdownTarget: value.countdownTarget })
-      }
-    case 'decorative':
-      if (!text(value.preset, 100)) throw new HttpError('invalid_payload', 400)
-      return { preset: value.preset }
-    case 'link_material':
+    case 'link':
       if (!text(value.url, 2048) || (value.summary !== undefined && !text(value.summary, 12000, false))
         || (value.monitoringRequested !== undefined && typeof value.monitoringRequested !== 'boolean')) {
         throw new HttpError('invalid_payload', 400)
@@ -131,22 +92,12 @@ function sanitizeContent(type, value) {
         ...(value.summary === undefined ? {} : { summary: value.summary }),
         ...(value.monitoringRequested === undefined ? {} : { monitoringRequested: value.monitoringRequested })
       }
-    case 'image_material':
+    case 'image':
       if (!text(value.imageDataUrl, 2_500_000) || !value.imageDataUrl.startsWith('data:image/')
         || (value.summary !== undefined && !text(value.summary, 12000, false))) {
         throw new HttpError('invalid_payload', 400)
       }
       return { imageDataUrl: value.imageDataUrl, ...(value.summary === undefined ? {} : { summary: value.summary }) }
-    case 'document_material':
-      if (!text(value.fileName, 500) || (value.text !== undefined && !text(value.text, 100000, false))
-        || (value.summary !== undefined && !text(value.summary, 12000, false))) {
-        throw new HttpError('invalid_payload', 400)
-      }
-      return {
-        fileName: value.fileName,
-        ...(value.text === undefined ? {} : { text: value.text }),
-        ...(value.summary === undefined ? {} : { summary: value.summary })
-      }
     default:
       throw new HttpError('invalid_payload', 400)
   }

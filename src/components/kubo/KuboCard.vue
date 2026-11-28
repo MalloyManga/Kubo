@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Calendar, Clock, ExternalLink, GripHorizontal, Image as ImageIcon, Minus, Sparkles, Target } from 'lucide-vue-next'
+import { Calendar, Clock, FileText, GripHorizontal, Image as ImageIcon, Link2, ListChecks, Minus } from 'lucide-vue-next'
 import {
   getCardSizePreset,
-  getScheduleWidgetView,
   parseMinutes,
   resolveCardSizePresetId,
   resolveCurrentAndNextCourse,
@@ -15,12 +14,11 @@ import {
 import { resolveKuboCardBorderState, type WaveBorderMode } from '../../core/kubo-wave'
 import KuboWaveBorder from './KuboWaveBorder.vue'
 import KuboResizeArcIcon from './icons/KuboResizeArcIcon.vue'
-import KuboGoalWidget from './KuboGoalWidget.vue'
-import KuboMaterialWidget from './KuboMaterialWidget.vue'
+import KuboTodoWidget from './KuboTodoWidget.vue'
+import KuboContentWidget from './KuboContentWidget.vue'
 import KuboScheduleWidget from './KuboScheduleWidget.vue'
 
 const { t, locale } = useI18n()
-const weekdayLabel = (dayOfWeek: number) => t(`weekday.${dayOfWeek}`)
 
 const props = withDefaults(defineProps<{
   card: CanvasCard
@@ -66,10 +64,7 @@ const emit = defineEmits<{
   'resize-menu': [cardId: string]
   'select-card': [cardId: string]
   'edit-details': [cardId: string]
-  'update-card': [card: CanvasCard]
   'delete-card': [cardId: string]
-  'ask-kubo': [prompt: string]
-  'follow-link': [payload: { url: string; title: string }]
 }>()
 
 const now = ref(new Date())
@@ -134,10 +129,6 @@ const dateText = computed(() => (
 
 const courseState = computed(() => resolveCurrentAndNextCourse(props.allCards, now.value))
 
-const scheduleView = computed(() => (
-  getScheduleWidgetView(props.card.scheduleEntries ?? [], presetId.value, now.value)
-))
-
 const clockProgressPct = computed(() => {
   const cur = courseState.value.current
   if (!cur) return 0
@@ -148,64 +139,21 @@ const clockProgressPct = computed(() => {
   return Math.max(0, Math.min(100, Math.round(((nowMin - start) / (end - start)) * 100)))
 })
 
-const upcomingSchedulePreview = computed(() => (
-  getScheduleWidgetView(
-    props.allCards.filter((c) => c.type === 'schedule').flatMap((c) => c.scheduleEntries ?? []),
-    'sm',
-    now.value
-  ).visibleEntries.slice(0, 2)
-))
-
-// Title inline edit
-const editingTitle = ref(false)
-const titleDraft = ref('')
-
-function startEditTitle() {
-  if (props.isEditing) {
-    emit('select-card', props.card.id)
-    return
-  }
-  titleDraft.value = props.card.title
-  editingTitle.value = true
-}
-
-function commitTitle() {
-  const next = titleDraft.value.trim()
-  editingTitle.value = false
-  if (next && next !== props.card.title) {
-    emit('update-card', { ...props.card, title: next, updatedAt: new Date().toISOString() })
-  }
-}
-
 const typeMeta = computed(() => {
   switch (props.card.type) {
     case 'schedule':
       return { label: t('card.schedule'), icon: Calendar }
     case 'clock-course':
       return { label: t('card.currentPeriod'), icon: Clock }
-    case 'goal':
-      return { label: t('card.goal'), icon: Target }
-    case 'material':
-      return { label: props.card.material?.kind === 'image' ? t('card.imageMaterial') : props.card.material?.kind === 'link' ? t('card.webLink') : t('card.note'), icon: ImageIcon }
-    case 'agent-update':
-    default:
-      return { label: t('card.agentUpdate'), icon: Sparkles }
+    case 'todo':
+      return { label: t('card.todo'), icon: ListChecks }
+    case 'note':
+      return { label: t('card.note'), icon: FileText }
+    case 'link':
+      return { label: t('card.webLink'), icon: Link2 }
+    case 'image':
+      return { label: t('card.imageMaterial'), icon: ImageIcon }
   }
-})
-
-const scheduleModeLabel = computed(() => {
-  const mode = scheduleView.value.modeLabel
-  const labels: Record<string, string> = {
-    '暂无课表': t('card.noSchedule'),
-    '当前课程': t('card.currentCourse'),
-    '下一节课': t('card.nextClass'),
-    '当前与下节': t('card.currentAndNext'),
-    '近期课程': t('card.upcomingClasses'),
-    '近期安排': t('card.upcomingClasses'),
-    '近期课表': t('card.upcomingSchedule'),
-    '本周总览': t('card.weekOverview')
-  }
-  return labels[mode] ?? mode
 })
 
 const cardInlineStyle = computed(() => {
@@ -250,27 +198,17 @@ function handleCardPointerDown(event: PointerEvent) {
     y: event.clientY
   }
 
-  if (props.isEditing) {
-    emit('select-card', props.card.id)
-  }
+  if (!props.isEditing) return
+  emit('select-card', props.card.id)
   const target = event.target as HTMLElement | null
-  if (target?.closest('button, input, textarea, select, a, [data-resize-handle]') && !props.isEditing) return
-  if (props.isEditing && target?.closest('[data-testid="card-edit-delete"], [data-resize-handle]')) return
+  if (target?.closest('[data-testid="card-edit-delete"], [data-resize-handle]')) return
 
+  event.preventDefault()
+  const currentTarget = event.currentTarget as HTMLElement | null
+  currentTarget?.setPointerCapture?.(event.pointerId)
   if (props.layout === 'freeform') {
-    if (props.isEditing || target?.closest('[data-card-header]')) {
-      event.preventDefault()
-      const currentTarget = event.currentTarget as HTMLElement | null
-      currentTarget?.setPointerCapture?.(event.pointerId)
-      emit('drag-start', { cardId: props.card.id, event })
-    }
-    return
-  }
-
-  if (props.isEditing || target?.closest('[data-card-header]')) {
-    event.preventDefault()
-    const currentTarget = event.currentTarget as HTMLElement | null
-    currentTarget?.setPointerCapture?.(event.pointerId)
+    emit('drag-start', { cardId: props.card.id, event })
+  } else {
     emit('grid-drag-start', { cardId: props.card.id, event })
   }
 }
@@ -401,43 +339,18 @@ function handleResizePointerCancel() {
         ]"
       >
         <div class="flex min-w-0 items-center gap-1.5">
-          <span
-            v-if="card.type === 'agent-update'"
-            class="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md bg-[#02A3FE] text-white"
-            aria-hidden="true"
-          >
-            <span class="h-1.5 w-1.5 rounded-[2px] bg-white"></span>
-          </span>
           <component
             :is="typeMeta.icon"
-            v-else
             class="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500"
             aria-hidden="true"
           />
 
-          <input
-            v-if="editingTitle && !isEditing"
-            v-model="titleDraft"
-            type="text"
-            class="min-h-6 w-full rounded-md bg-[#f7f7f5] px-2 py-0.5 text-xs font-semibold text-zinc-900 focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
-            @blur="commitTitle"
-            @keydown.enter="commitTitle"
-          />
-          <button
-            v-else
-            type="button"
-            class="min-w-0 truncate text-left text-xs font-semibold text-zinc-800 hover:text-zinc-950 dark:text-zinc-200 dark:hover:text-white"
-            :title="isEditing ? t('card.editContent') : t('card.rename')"
-            @click="startEditTitle"
-          >
+          <span class="min-w-0 truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">
             {{ card.title }}
-          </button>
+          </span>
         </div>
 
-        <span v-if="card.type === 'schedule' && !isCompactRow" class="shrink-0 text-[10px] font-medium text-zinc-400 dark:text-zinc-500">
-          {{ scheduleModeLabel }}
-        </span>
-        <GripHorizontal v-else class="h-3.5 w-3.5 shrink-0 text-zinc-300 group-hover:text-zinc-400 dark:text-zinc-600 dark:group-hover:text-zinc-400" aria-hidden="true" />
+        <GripHorizontal class="h-3.5 w-3.5 shrink-0 text-zinc-300 dark:text-zinc-600" aria-hidden="true" />
       </header>
 
       <!-- Apple-Widget Adaptive Card Body (Distinguished Density Per Preset) -->
@@ -456,7 +369,6 @@ function handleResizePointerCancel() {
         :preset-id="presetId"
         :now="now"
         :is-editing="isEditing"
-        @update-card="emit('update-card', $event)"
       />
 
       <!-- 2. Clock & Current Course -->
@@ -467,12 +379,12 @@ function handleResizePointerCancel() {
               <span class="font-mono-tabular text-xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span>
               <p v-if="presetId === 'strip'" class="text-[10px] text-zinc-400">{{ dateText }}</p>
             </div>
-            <div class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-right dark:bg-[#27282e]">
+            <div v-if="courseState.current || courseState.next" class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-right dark:bg-[#27282e]">
               <p class="truncate text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
-                {{ courseState.current?.title || courseState.next?.title || t('card.freeStudy') }}
+                {{ courseState.current?.title || courseState.next?.title }}
               </p>
               <p class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                {{ courseState.current ? t('card.classEndsAt', { time: courseState.current.endTime }) : courseState.next ? t('card.nextAt', { time: courseState.next.startTime }) : dateText }}
+                {{ courseState.current?.endTime || courseState.next?.startTime }}
               </p>
             </div>
           </div>
@@ -489,15 +401,13 @@ function handleResizePointerCancel() {
               </span>
               <span class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">{{ dateText }}</span>
             </div>
-            <p class="mt-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              {{ courseState.status === 'in-class' ? t('card.inClassNow') : courseState.status === 'upcoming' ? t('card.nextClassSoon') : t('card.selfStudy') }}
-            </p>
+
           </div>
 
           <div class="space-y-1.5">
-            <div class="rounded-xl bg-[#f7f7f5] dark:bg-[#27282e]" :class="presetId === 'sm' ? 'p-2' : 'p-2.5'">
+            <div v-if="courseState.current || courseState.next" class="rounded-xl bg-[#f7f7f5] dark:bg-[#27282e]" :class="presetId === 'sm' ? 'p-2' : 'p-2.5'">
               <template v-if="courseState.status === 'in-class' && courseState.current">
-                <p class="truncate text-[10px] font-medium text-[#02A3FE]">{{ t('card.inProgress') }} · {{ courseState.current.endTime }}</p>
+                <p class="truncate text-[10px] font-medium text-[#02A3FE]">{{ courseState.current.endTime }}</p>
                 <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.current.title }}</p>
                 <div v-if="isTallOrLarge" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
                   <div class="h-full rounded-full bg-[#02A3FE]" :style="{ width: `${clockProgressPct}%` }"></div>
@@ -507,69 +417,29 @@ function handleResizePointerCancel() {
                 </p>
               </template>
               <template v-else-if="courseState.status === 'upcoming' && courseState.next">
-                <p class="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">{{ t('card.nextClass') }} · {{ courseState.next.startTime }}</p>
+                <p class="truncate text-[10px] font-medium text-zinc-500 dark:text-zinc-400">{{ courseState.next.startTime }}</p>
                 <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.next.title }}</p>
                 <p v-if="courseState.next.location && presetId !== 'sm'" class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                   {{ courseState.next.location }}
                 </p>
               </template>
-              <template v-else-if="courseState.status === 'free'">
-                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('card.finishedToday') }}</p>
-                <p class="mt-0.5 truncate text-[10px] text-zinc-400">{{ t('card.reviewMaterials') }}</p>
-              </template>
-              <template v-else>
-                <p class="text-xs font-medium text-zinc-700 dark:text-zinc-200">{{ t('card.freePace') }}</p>
-                <p class="mt-0.5 truncate text-[10px] text-zinc-400">{{ t('card.linkSchedule') }}</p>
-              </template>
+
             </div>
 
-            <div
-              v-if="isTallOrLarge && upcomingSchedulePreview.length > 0"
-              class="space-y-1 pt-0.5"
-            >
-              <p class="text-[10px] font-medium text-zinc-400 dark:text-zinc-500">{{ t('card.laterSchedule') }}</p>
-              <div
-                v-for="item in upcomingSchedulePreview"
-                :key="item.id"
-                class="flex items-center justify-between gap-2 rounded-lg bg-[#f7f7f5]/80 px-2.5 py-1 text-[11px] dark:bg-[#27282e]/70"
-              >
-                <span class="truncate font-medium text-zinc-700 dark:text-zinc-200">{{ item.title }}</span>
-                <span class="shrink-0 font-mono-tabular text-[10px] text-zinc-400">{{ weekdayLabel(item.dayOfWeek) }} {{ item.startTime }}</span>
-              </div>
-            </div>
+
           </div>
         </template>
       </template>
 
-      <KuboGoalWidget
-        v-else-if="card.type === 'goal'"
-        :card="card" :preset-id="presetId" :is-editing="isEditing" @update-card="emit('update-card', $event)"
+      <KuboTodoWidget
+        v-else-if="card.type === 'todo'"
+        :card="card" :preset-id="presetId" :is-editing="isEditing"
       />
 
-      <KuboMaterialWidget
-        v-else-if="card.type === 'material'"
-        :card="card" :preset-id="presetId" :is-editing="isEditing" @update-card="emit('update-card', $event)" @follow-link="emit('follow-link', $event)"
+      <KuboContentWidget
+        v-else-if="card.type === 'note' || card.type === 'link' || card.type === 'image'"
+        :card="card" :preset-id="presetId" :is-editing="isEditing"
       />
-
-      <!-- 5. Agent Update Card -->
-      <template v-else>
-        <p
-          class="whitespace-pre-line text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
-          :class="isCompactRow ? 'line-clamp-2' : isTallOrLarge ? 'line-clamp-8' : 'line-clamp-4'"
-        >
-          {{ card.agentBody || t('card.agentFallback') }}
-        </p>
-        <a
-          v-if="card.sourceUrl && !isCompactRow"
-          :href="card.sourceUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[#02A3FE] hover:underline"
-        >
-          <ExternalLink class="h-3 w-3" />
-          {{ t('card.viewSource') }}
-        </a>
-      </template>
       </div>
     </div>
 

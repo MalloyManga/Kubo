@@ -46,7 +46,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 
 当前仓库已经实现这条闭环的 Web 业务逻辑、桌面与安卓采集桥接、账号状态同步和来源扫描。需要特别区分的是：
 
-- **Gemini 学习界面已集成。** 当前前端使用 Kubo Widget 网格（宽屏 6 列、平板/手机 4 列），Workspace 通过本地缓存与 owner-scoped `/workspace` revision/CAS 同步。
+- **Gemini 学习界面已集成。** 当前前端使用 Kubo 六类型 Widget 与有限 Freeform/Grid 画布，本地保存到 `kubo.workspace.v1`。
 - **页面关闭后的定时巡检尚未上线。** Cron 扫描端点已经实现，但新 Function 未发布，托管定时器也未配置。
 - **真实后台推送尚未接通。** Web Push/FCM 的权限、订阅、Token、Service Worker 和本地通知链路已实现；服务商外发 dispatcher 仍是待接线的接口。
 
@@ -60,7 +60,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 | 邮箱验证码认证 | 本地代码与测试已完成，未部署 | `functions/auth-handler.mjs`、`dev/auth.test.mjs` |
 | Resend 验证码投递 | 本地 provider 已接入 Function 入口，未部署 | `functions/email-provider.mjs`、`functions/index.ts` |
 | 状态 `revision` 与 CAS | 本地代码与并发测试已完成，未部署 | `functions/state-handler.mjs`、`dev/state.test.mjs` |
-| 新 Agent Site 数据库 | `function_backend` 和七张业务表已迁移 | `agent-site/deployment-state.json` |
+| 新 Agent Site 数据库 | `function_backend` 和八张业务表已迁移 | `agent-site/deployment-state.json`、`functions/schema.sql` |
 | 新 Agent Site 产品 Function | 未准备、未发布 | `functions: []` |
 | 新 Agent Site 产品前端 | 仅有静态 bootstrap，共享 SPA 未发布 | `agent-site/`、部署记录 |
 | 新 Agent Site Secrets | 尚未配置发布 | `configuredSecrets: []` |
@@ -68,7 +68,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 
 ### 2.2 两个 Site 的边界
 
-- **旧公开 Kubo Site**：`https://studylens-i68p2x8jx2u.qoder.zone`，当前是在线分析 demo。Electron 打包主进程和 Android 远程 WebView 仍指向这里。
+- **旧公开 Kubo Site**：`https://studylens-i68p2x8jx2u.qoder.zone`，当前是在线分析 demo。Android 远程 WebView 仍指向这里；Electron 桌面端已改为加载本地 `dist/index.html`。
 - **新 Kubo Agent Site**（平台显示名已改为 Kubo）：`https://studylens-agent-i68p2x8jx2u.qoder.zone`，当前私有、未发布。数据库已就绪，但产品 Function、前端和 Secrets 尚未发布。
 
 部署状态记录见 [`agent-site/deployment-state.json`](agent-site/deployment-state.json)。构建、测试、`cap sync`、Electron 打包和 Git 推送都不会自动发布 Qoder Site。
@@ -152,7 +152,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 
 ### 3.7 Electron 与 Android 壳层
 
-- **Electron**：透明全屏框选窗、原生截图裁剪、托盘、全局快捷键、独立 Agent 窗口和上下文 IPC。
+- **Electron**：单窗口加载当前 Kubo 前端，不保留旧截图、托盘或独立聊天窗。
 - **Android**：Capacitor WebView、系统相册选图、Vue/Canvas 裁剪、Kotlin 通知插件和 Firebase Messaging 服务。
 
 两者共享同一套 Web UI 与 API 客户端；采集和系统通知由各自原生层补齐。
@@ -163,7 +163,7 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 flowchart TB
     SPA["共享 Vue 3 + TypeScript SPA<br/>components / composables / core"]
     WEB["浏览器<br/>Notification / Service Worker"]
-    DESK["Electron<br/>截图 / 托盘 / Agent 窗口"]
+    DESK["Electron 桌面端<br/>单窗口 · 当前前端"]
     ANDROID["Capacitor Android<br/>相册 / 原生通知 / FCM Token"]
 
     SPA --> WEB
@@ -225,7 +225,7 @@ flowchart TB
 │   ├── email-provider.mjs       # Resend 验证码投递
 │   ├── schema.sql               # 新数据库完整 schema
 │   └── migrations/              # 已迁移数据库的增量迁移
-├── electron/                    # 主进程与受限 preload 桥接
+├── electron/                    # 单窗口 Electron 入口
 ├── android/                     # Capacitor Android 工程与 Kotlin 插件
 ├── public/                      # sw.js 等静态资源
 ├── dev/                         # 本地 Function server 与后端测试
@@ -370,33 +370,25 @@ node dev/function-local.mjs
 - 真实 DeepSeek Agent 链路；
 - 真实 Web Push/FCM 外发；
 - Cron 生产调度；
-- 最新 Android/Windows 包真机端到端验收。
+- 最新 Android 与 Electron 桌面端包真机端到端验收。
 
 ## 11. Electron 桌面端
 
-### 11.1 加载地址与打包边界
+### 11.1 单窗口加载当前前端
 
-- 开发模式：主窗口、截图窗和 Agent 窗加载 `http://127.0.0.1:5173`；Agent 窗追加 `#agent`。
-- 打包模式：`electron/main.cjs` 中的 `SITE_URL` 固定为旧公开 Site URL，主窗口从远端加载页面，**不是加载 `dist/` 中的本地构建**。
-- 因此当前打包 UI 需要互联网连接。`electron-builder.yml` 虽然包含 `dist/**/*`，但主进程没有用 `loadFile` 加载它。
-- 将打包 UI 改为可配置 URL、内嵌 `dist` 或离线模式，属于额外配置/打包工作；除非该实现已存在于当前工作区，否则不能视为已合并能力。
+Electron 只负责把当前 Kubo 前端打包成桌面程序：
+
+- 开发模式加载 `http://127.0.0.1:5173`；
+- 打包模式加载 `dist/index.html`；
+- 不保留旧截图窗、托盘、独立聊天窗或 IPC 桥接；
+- 登录、画布、搜索、贪吃蛇、Floating 对话和设置全部使用同一套网页端代码；
+- 右下角 Floating 是主窗口内的面板，不单独登录。
 
 地址配置见 [`electron/main.cjs`](electron/main.cjs)，打包配置见 [`electron-builder.yml`](electron-builder.yml)。
 
-### 11.2 原生能力与 Web 边界
+### 11.2 安全边界
 
-Electron 主进程负责：
-
-- 透明、无边框、置顶的全屏框选窗；
-- `desktopCapturer` 获取主显示器并裁剪 PNG；
-- 系统托盘和 `CommandOrControl+Shift+L` 截图快捷键；
-- 独立 `480 × 760` Agent 窗口；
-- 截图结果到 Agent 窗口的上下文广播；
-- 窗口关闭默认隐藏，退出由托盘菜单或应用生命周期处理。
-
-`electron/preload.cjs` 通过 `contextBridge` 暴露受限 `window.kubo` API。两个窗口均启用 `contextIsolation`、关闭 `nodeIntegration` 并启用 `sandbox`。敏感 IPC 会检查发送方是否为对应窗口的 `mainFrame`。
-
-UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web 代码完成。Electron 不直接实现这些业务 API，也不绕过 Function 的用户认证。
+Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `sandbox: true`。新窗口打开被拒绝，导航只允许本地构建文件或开发地址。
 
 ## 12. Android 端
 
@@ -604,7 +596,7 @@ UI 渲染、分析 provider 选择、Agent 状态和 HTTP 请求仍由共享 Web
 3. 准备并发布新 Site Function 与共享 SPA，先保持私有/测试范围。
 4. 验证 `/health`、真实验证码、刷新 Cookie、双账号隔离、revision 冲突、Agent 和扫描。
 5. 实现并接入真实 Web Push/FCM dispatcher，配置 Cron 调度，再做页面关闭后的外发验收。
-6. 更新 Electron 与 Android 的新 Site 地址，重建并完成 Windows/Android 真机 E2E。
+6. 更新 Electron 与 Android 的新 Site 地址，重建并完成桌面端/Android 真机 E2E。
 7. 应用 Workspace migration，并验收真实云端 Widget 同步、409 冲突和双端布局。
 8. 根据真实使用反馈再决定协同编辑、语义记忆、离线包或分布式限流，不提前写入已实现能力。
 

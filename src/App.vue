@@ -8,6 +8,7 @@ import { Capacitor } from '@capacitor/core'
 import CaptureOverlay from './components/CaptureOverlay.vue'
 import ImageCropOverlay from './components/ImageCropOverlay.vue'
 import ResultPanel from './components/ResultPanel.vue'
+import KuboAuthGate from './components/kubo/KuboAuthGate.vue'
 import KuboCanvas from './components/kubo/KuboCanvas.vue'
 import KuboChatDialog from './components/kubo/KuboChatDialog.vue'
 import KuboDesktopChat from './components/kubo/KuboDesktopChat.vue'
@@ -24,6 +25,7 @@ import KuboSnakeEasterEgg from './components/kubo/KuboSnakeEasterEgg.vue'
 import KuboTopLeftProfile from './components/kubo/KuboTopLeftProfile.vue'
 import KuboWindowsSearch from './components/kubo/KuboWindowsSearch.vue'
 import { getKuboWorkspaceCardIds } from './core/kubo-workspace'
+import { loadKuboLocalSession, type KuboLocalSession } from './core/kubo-demo-auth'
 import { AnalysisService } from './core/analysis-service'
 import { AgentClient } from './core/agent-client'
 import { createSessionTokenStorage } from './core/auth-client'
@@ -45,7 +47,6 @@ import { MemoryAnalysisCache } from './core/cache'
 import { DeepSeekProvider } from './core/deepseek-provider'
 import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
 import {
-  createCanvasCard,
   createDefaultCanvasSettings,
   getMatchingCardIds,
   interpretLocalCanvasCommand,
@@ -133,13 +134,6 @@ const deviceKind = computed<DeviceKind>(() => {
   return viewportWidth.value >= 1024 ? 'desktop' : 'phone'
 })
 const isDesktop = computed(() => deviceKind.value === 'desktop')
-const isWindowsDesktop = computed(() => {
-  if (typeof navigator === 'undefined') return false
-  if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('windowsPreview') === '1') return true
-  const userAgentData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
-  const platform = userAgentData?.platform ?? navigator.platform
-  return /win/i.test(platform) || /windows/i.test(navigator.userAgent)
-})
 const isTablet = computed(() => deviceKind.value === 'tablet')
 const canvasGridColumns = computed(() => {
   if (!isTablet.value) return 4
@@ -162,6 +156,7 @@ function applyThemeClass() {
 
 // Workspace & Identity state
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
+const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
 const sharedIdentity = ref<KuboIdentity>(loadKuboIdentity())
 const agentPresets = ref<KuboAgentPresetsState>(loadKuboAgentPresets(
   sharedIdentity.value,
@@ -201,8 +196,12 @@ const identity = computed<KuboIdentity>({
     })
   }
 })
+const customAgentAvatarUrl = computed(() => {
+  const avatarUrl = getActiveKuboAgentPreset(agentPresets.value).agentAvatarUrl ?? ''
+  return avatarUrl.startsWith('data:image/') ? avatarUrl : ''
+})
 const chatAgentAvatarUrl = computed(() => (
-  getActiveKuboAgentPreset(agentPresets.value).agentAvatarUrl || getKuboAgentPresetDefinition('kubor').avatarUrl
+  customAgentAvatarUrl.value || getKuboAgentPresetDefinition('kubor').avatarUrl
 ))
 const { languagePreference } = useAppLanguage(computed({
   get: () => workspace.value.settings,
@@ -756,8 +755,8 @@ function handleFollowLink(payload: { url: string; title: string }) {
   workspace.value = {
     ...workspace.value,
     cards: workspace.value.cards.map((card) => (
-      card.type === 'material' && card.material?.url === payload.url
-        ? { ...card, material: { ...card.material, monitoringActive: true } }
+      card.type === 'link' && card.linkUrl === payload.url
+        ? { ...card, monitoringActive: true }
         : card
     ))
   }
@@ -820,13 +819,6 @@ async function scanAgentSources(automatic = false) {
         : source
     })
     commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, response.result))
-    if (response.result.notification) {
-      const updateCard = createCanvasCard('agent-update', {
-        title: response.result.notification.title,
-        agentBody: response.result.notification.body
-      })
-      updateCards([...workspace.value.cards, updateCard])
-    }
   } catch (error) {
     if (!automatic) agentError.value = error instanceof Error ? error.message : t('errors.scanFailed')
   } finally {
@@ -1038,8 +1030,14 @@ onBeforeUnmount(() => {
     <KuboWidgetMatrixPreview />
   </main>
 
-  <!-- Electron Standalone Agent Window -->
-  <main v-else-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
+  <KuboAuthGate
+    v-else-if="!localSession"
+    @authenticated="localSession = $event"
+  />
+
+  <template v-else>
+    <!-- Electron Standalone Agent Window -->
+    <main v-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
     <KuboChatDialog
       :open="true"
       :standalone="true"
@@ -1087,7 +1085,7 @@ onBeforeUnmount(() => {
             @open-support="isSupportOpen = true"
           />
           <KuboWindowsSearch
-            v-if="isWindowsDesktop && workspace.settings.showWindowsSearch"
+            v-if="isDesktop && workspace.settings.showWindowsSearch"
             class="absolute top-full left-0 mt-2.5 w-auto"
             :query="canvasSearchQuery"
             :match-count="matchedCardIds.length"
@@ -1110,7 +1108,7 @@ onBeforeUnmount(() => {
         :display-name="identity.displayName"
         :user-name="identity.userName"
         :agent-name="identity.agentName"
-        :agent-avatar-url="identity.agentAvatarUrl"
+        :agent-avatar-url="customAgentAvatarUrl"
         :avatar-tone="identity.avatarTone"
         :user-avatar-url="identity.userAvatarUrl"
         :is-authenticated="isAuthenticated"
@@ -1153,7 +1151,7 @@ onBeforeUnmount(() => {
           :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
           :kubor-workspace="workspace.kuborWorkspace"
-          :is-windows-desktop="isWindowsDesktop"
+          :is-desktop="isDesktop"
           :read-locked-card-ids="readingCardIds"
           :search-query="canvasSearchQuery"
           :active-match-id="activeMatchId"
@@ -1252,14 +1250,14 @@ onBeforeUnmount(() => {
         class="fixed right-6 bottom-6 z-30"
       >
         <button
-          v-if="identity.agentAvatarUrl"
+          v-if="customAgentAvatarUrl"
           type="button"
           data-testid="kubo-agent-avatar-button"
           :aria-label="t('nav.openAgent', { name: identity.agentName })"
           class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35 sm:h-16 sm:w-16 dark:bg-[#23252b] dark:ring-white/10"
           @click="openAgent"
         >
-          <img :src="identity.agentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
+          <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
           <span
             v-if="agentUnreadCount > 0"
             class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
@@ -1309,7 +1307,7 @@ onBeforeUnmount(() => {
         :identity="identity"
         :agent-presets="agentPresets"
         :is-mobile="!isDesktop"
-        :is-windows-desktop="isWindowsDesktop"
+        :is-desktop="isDesktop"
         :canvas-settings="workspace.settings"
         :language="languagePreference"
         :card-count="workspace.cards.length"
@@ -1399,13 +1397,13 @@ onBeforeUnmount(() => {
       class="fixed bottom-6 right-6 z-50"
     >
       <button
-        v-if="identity.agentAvatarUrl"
+        v-if="customAgentAvatarUrl"
         type="button"
         :aria-label="t('nav.openAgent', { name: identity.agentName })"
         class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35 sm:h-16 sm:w-16 dark:bg-[#23252b] dark:ring-white/10"
         @click="openAgent"
       >
-        <img :src="identity.agentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
+        <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
         <span
           v-if="agentUnreadCount > 0"
           class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
@@ -1420,5 +1418,6 @@ onBeforeUnmount(() => {
         @click="openAgent"
       />
     </div>
+  </template>
   </template>
 </template>

@@ -24,7 +24,7 @@ Kubo 的长期方向不是普通聊天工具，而是由多个具有持续存在
 - 身份与人格独立：Agent 名、头像、Emoji、`IDENTITY.md`、`SOUL.md`、Energy。
 - Memory/关注、Canvas/View、Account/Model、用户资料、语言、主题、卡片保持共享。
 - 本地预设登录，不做真实密码认证。
-- Windows 搜索、Windows Workspace 上下文范围、桌面贪吃蛇等明确的平台功能。
+- 桌面端搜索、Workspace 上下文范围、桌面贪吃蛇等明确的平台功能。
 
 当前不做：
 
@@ -44,7 +44,7 @@ Kubo 的长期方向不是普通聊天工具，而是由多个具有持续存在
 type CanvasCardType =
   | 'schedule'
   | 'clock-course'
-  | 'goal'
+  | 'todo'
   | 'note'
   | 'link'
   | 'image'
@@ -54,7 +54,7 @@ type CanvasCardType =
 
 - `schedule`：课表。
 - `clock-course`：时间与当前课程。
-- `goal`：学习目标/待办集合。
+- `todo`：待办集合。
 - `note`：随手笔记。
 - `link`：网页链接。
 - `image`：图片材料。
@@ -63,17 +63,17 @@ type CanvasCardType =
 
 ### 3.2 绝对禁止的类型简化
 
-- 禁止把链接、图片、文档、笔记合并成一个 `material` 类型。
-- 禁止新增特殊 `agent-update` 类型。
+- 禁止把链接、图片、笔记合并成一个非正式类型。
+- 禁止新增特殊 Agent 动态类型。
 - 禁止把呈现状态升级为对象类型。
-- 禁止为预览编写 `PreviewCardType` 等简化替代联合类型。
+- 禁止为预览编写简化替代联合类型。
 - 禁止让预览组件脱离生产类型和组件，自行创造产品 taxonomy。
 - 任何类型变更必须先列清单，说明新增、合并、删除和迁移影响，再取得 Malloy 逐项明确批准。
 
 ### 3.3 已确认的事故来源
 
-- `agent-update` 最早由 AI 提议，Malloy 明确反对；它通过 Gemini 基线恢复提交 `67998ba` 成为历史遗留。
-- `material.kind: 'link' | 'image' | 'note'` 来自 Gemini 基线，不是 Malloy 的产品决策。
+- 特殊 Agent 动态类型最早由 AI 提议，Malloy 明确反对；旧实现曾通过 Gemini 基线恢复提交 `67998ba` 成为历史遗留。
+- Gemini 基线代码本身把链接、图片、笔记放在同一个非正式材料载荷中；这不是 Malloy 的产品决策。
 - 预览矩阵曾错误地把正式类型简化为四类型联合，导致链接、图片、文档被合并。
 - 正式规范 `docs/widget-system.md` 已明确：不存在特殊 Agent 动态类型，Agent 创建项使用正式类型并附加来源元数据。
 
@@ -89,7 +89,7 @@ type CanvasCardType =
 
 - 桌面使用大有限 Freeform 画布，不循环、不反弹、不跳景。
 - 卡片包围盒加大留白决定相机边界；越界时对应边缘出现 `#02A3FE` 光晕。
-- Windows 不做 minimap，不做 wheel zoom。
+- 桌面端不做 minimap，不做 wheel zoom。
 - 平板横屏 12 列、竖屏 6 列；手机 4 列。
 - 卡片不能重叠；新卡片自动寻找空位。
 - 拖拽时被拖卡片跟手，其他卡片平滑避让；松手吸附，不允许瞬移。
@@ -106,8 +106,8 @@ type CanvasCardType =
 
 - 搜索命中使用静态灰框，当前命中使用静态蓝框。
 - 波浪只用于 Agent 操作/处理状态，并通过波高渐入渐出。
-- Windows 搜索位于左上角个人胶囊下方，固定 240px，可在设置中隐藏。
-- 贪吃蛇只在 Windows 桌面出现，使用 24px 背景点阵。
+- 桌面端搜索位于左上角个人胶囊下方，固定 240px，可在设置中隐藏。
+- 贪吃蛇在桌面网页端与 Electron 桌面端出现，使用 24px 背景点阵。
 - 空闲头像为发光蓝色圆点；鼠标移动不隐藏，点击其他区域、拖动画布或按键才隐藏。
 - 游戏不写 Workspace、卡片或 Agent 状态。
 

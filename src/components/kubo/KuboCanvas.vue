@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCanvasGestures } from '../../composables/use-canvas-gestures'
-import { Calendar, Camera, Clock, FileText, Frame, ImagePlus, Link2, Plus, SlidersHorizontal, Target, X } from 'lucide-vue-next'
+import { Calendar, Camera, Clock, FileText, Frame, ImagePlus, Link2, ListChecks, Plus, SlidersHorizontal, X } from 'lucide-vue-next'
 import {
   applyCardSizePreset,
   CARD_SIZE_PRESETS,
@@ -41,7 +41,7 @@ const props = withDefaults(defineProps<{
   onResizeDockOpenChange?: (open: boolean) => void
   gridColumns?: 2 | 4 | 6 | 12
   kuborWorkspace?: KuboWorkspaceRegion | null
-  isWindowsDesktop?: boolean
+  isDesktop?: boolean
   readLockedCardIds?: ReadonlySet<string>
 }>(), {
   canScreenCapture: false,
@@ -52,7 +52,7 @@ const props = withDefaults(defineProps<{
   showFinishButton: true,
   gridColumns: 4,
   kuborWorkspace: null,
-  isWindowsDesktop: false,
+  isDesktop: false,
   readLockedCardIds: undefined
 })
 
@@ -293,17 +293,14 @@ function applyPresetToSelected(presetId: CardSizePresetId) {
   props.onResizeDockOpenChange?.(false)
 }
 
-function addLinkMaterial() {
+function addLinkCard() {
   const raw = linkUrlDraft.value.trim()
   if (!raw) return
   const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-  addCard('material', {
+  addCard('link', {
     title: extractHostname(normalized),
-    material: {
-      kind: 'link',
-      url: normalized,
-      summary: ''
-    }
+    linkUrl: normalized,
+    summary: ''
   })
   linkUrlDraft.value = ''
   showLinkInput.value = false
@@ -317,13 +314,10 @@ function handleImageFiles(files: FileList | null) {
   reader.onload = () => {
     const dataUrl = typeof reader.result === 'string' ? reader.result : ''
     if (!dataUrl) return
-    addCard('material', {
+    addCard('image', {
       title: file.name.replace(/\.[^.]+$/, '') || t('canvas.imageMaterial'),
-      material: {
-        kind: 'image',
-        imageDataUrl: dataUrl,
-        summary: ''
-      }
+      imageDataUrl: dataUrl,
+      summary: ''
     })
   }
   reader.readAsDataURL(file)
@@ -338,11 +332,11 @@ function handleCanvasDoubleClick(event: MouseEvent) {
   const localX = rect ? (event.clientX - rect.left - props.settings.panX) / zoom : 144
   const localY = rect ? (event.clientY - rect.top - props.settings.panY) / zoom : 144
   const snapped = snapCardPosition(Math.max(48, localX - 144), Math.max(72, localY - 40), props.settings.gridSnap)
-  addCard('material', {
+  addCard('note', {
     x: snapped.x,
     y: snapped.y,
     title: t('canvas.newIdea'),
-    material: { kind: 'note', summary: '' }
+    noteText: ''
   })
 }
 
@@ -366,14 +360,15 @@ function handlePaste(event: ClipboardEvent) {
   const text = event.clipboardData?.getData('text/plain')?.trim()
   if (!text) return
   if (/^https?:\/\/\S+$/i.test(text)) {
-    addCard('material', {
+    addCard('link', {
       title: extractHostname(text),
-      material: { kind: 'link', url: text, summary: '' }
+      linkUrl: text,
+      summary: ''
     })
   } else {
-    addCard('material', {
+    addCard('note', {
       title: t('canvas.clipboardNote'),
-      material: { kind: 'note', summary: text }
+      noteText: text
     })
   }
 }
@@ -387,9 +382,10 @@ function handleDrop(event: DragEvent) {
   }
   const text = event.dataTransfer?.getData('text/plain')?.trim()
   if (text && /^https?:\/\//i.test(text)) {
-    addCard('material', {
+    addCard('link', {
       title: extractHostname(text),
-      material: { kind: 'link', url: text, summary: '' }
+      linkUrl: text,
+      summary: ''
     })
   }
 }
@@ -529,7 +525,7 @@ onBeforeUnmount(() => {
       ></div>
 
       <KuboWorkspaceRegionOverlay
-        v-if="isWindowsDesktop && kuborWorkspace"
+        v-if="isDesktop && kuborWorkspace"
         :region="kuborWorkspace"
         :cards="cards"
         :zoom="settings.zoom"
@@ -563,10 +559,7 @@ onBeforeUnmount(() => {
         @drag-start="startCardDrag"
         @resize-start="startCardResize"
         @resize-menu="openResizeMenu"
-        @update-card="updateCard"
         @delete-card="deleteCard"
-        @ask-kubo="emit('ask-kubo', $event)"
-        @follow-link="emit('follow-link', $event)"
       />
     </div>
 
@@ -642,10 +635,7 @@ onBeforeUnmount(() => {
         @grid-drag-start="startGridCardDrag"
         @resize-start="startCardResize"
         @resize-menu="openResizeMenu"
-        @update-card="updateCard"
         @delete-card="deleteCard"
-        @ask-kubo="emit('ask-kubo', $event)"
-        @follow-link="emit('follow-link', $event)"
       />
     </div>
 
@@ -776,12 +766,12 @@ onBeforeUnmount(() => {
             type="url"
             :placeholder="t('canvas.linkPlaceholder')"
             class="min-w-0 flex-1 rounded-xl bg-white/80 px-2.5 py-2 text-xs text-zinc-900 focus:outline-none dark:bg-zinc-800/85 dark:text-zinc-100"
-            @keydown.enter="addLinkMaterial"
+            @keydown.enter="addLinkCard"
           />
           <button
             type="button"
             class="rounded-xl bg-zinc-900 px-3 py-2 text-xs font-medium text-white dark:bg-[#02A3FE]"
-            @click="addLinkMaterial"
+            @click="addLinkCard"
           >
             {{ t('canvas.place') }}
           </button>
@@ -815,10 +805,10 @@ onBeforeUnmount(() => {
           <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('clock-course')">
             <Clock class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.clockCard') }}
           </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('goal')">
-            <Target class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.goalCard') }}
+          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('todo')">
+            <ListChecks class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.todoCard') }}
           </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('material', { title: '随手笔记', material: { kind: 'note', summary: '' } })">
+          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('note', { title: '随手笔记', noteText: '' })">
             <FileText class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.noteCard') }}
           </button>
           <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerLinkInput">
@@ -836,7 +826,7 @@ onBeforeUnmount(() => {
             <Camera class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.captureImage') }}
           </button>
 
-          <template v-if="isWindowsDesktop && isEditing">
+          <template v-if="isDesktop && isEditing">
             <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
             <button
               v-if="!kuborWorkspace"

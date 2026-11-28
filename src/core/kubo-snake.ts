@@ -47,8 +47,8 @@ export function isSnakePointEqual(a: SnakePoint, b: SnakePoint): boolean {
   return a.x === b.x && a.y === b.y
 }
 
-export function isWindowsDesktopPlatform(platform: string, userAgent: string, hasFinePointer: boolean): boolean {
-  return hasFinePointer && (/win/i.test(platform) || /windows/i.test(userAgent))
+export function isDesktopPointerPlatform(userAgent: string, hasFinePointer: boolean): boolean {
+  return hasFinePointer && !/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)
 }
 
 export function buildSnakeBlockedCells(

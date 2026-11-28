@@ -4,7 +4,7 @@ import type { LanguagePreference } from './locale'
 
 export type { LanguagePreference } from './locale'
 
-export type CanvasCardType = 'schedule' | 'clock-course' | 'goal' | 'material' | 'agent-update'
+export type CanvasCardType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image'
 export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
 export const KUBO_GRID_SIZE = 24
 export const KUBO_MIN_ZOOM = 0.6
@@ -48,19 +48,11 @@ export interface ScheduleEntry {
   location?: string
 }
 
-export interface GoalChecklistItem {
+export interface TodoItem {
   id: string
   text: string
   done: boolean
-}
-
-export interface MaterialPayload {
-  kind: 'link' | 'image' | 'note'
-  url?: string
-  imageDataUrl?: string
-  summary?: string
-  monitoringRequested?: boolean
-  monitoringActive?: boolean
+  dueAt?: string | null
 }
 
 export interface CanvasCard {
@@ -77,11 +69,14 @@ export interface CanvasCard {
   createdAt: string
   updatedAt: string
   scheduleEntries?: ScheduleEntry[]
-  goalTarget?: string
-  goalItems?: GoalChecklistItem[]
-  material?: MaterialPayload
-  agentBody?: string
-  sourceUrl?: string
+  todoNote?: string
+  todoItems?: TodoItem[]
+  noteText?: string
+  linkUrl?: string
+  imageDataUrl?: string
+  summary?: string
+  monitoringRequested?: boolean
+  monitoringActive?: boolean
 }
 
 export interface CanvasSettings {

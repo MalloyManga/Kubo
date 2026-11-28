@@ -7,9 +7,9 @@ import { clampZoom, KUBO_MAX_ZOOM, KUBO_MIN_ZOOM, type CanvasLayoutPreference, t
 const props = withDefaults(defineProps<{
   canvasSettings: CanvasSettings
   cardCount: number
-  isWindowsDesktop?: boolean
+  isDesktop?: boolean
 }>(), {
-  isWindowsDesktop: false
+  isDesktop: false
 })
 const emit = defineEmits<{
   'update:canvasSettings': [CanvasSettings]
@@ -104,7 +104,7 @@ function handleConfirmClear() {
       </div>
     </div>
 
-    <div v-if="isWindowsDesktop" class="flex items-center justify-between gap-4 py-4">
+    <div v-if="isDesktop" class="flex items-center justify-between gap-4 py-4">
       <div>
         <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.windowsSearch') }}</p>
         <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.windowsSearchDescription') }}</p>

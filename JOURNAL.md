@@ -24,7 +24,7 @@
   10. `dd42445 feat: localize pricing page copy`
   11. `c2ad7b4 feat: add local first-run login components`
   12. `c6e13d4 feat: add widget review matrix component`
-  13. `8f9209c feat: add Windows search and workspace context`
+  13. `8f9209c feat: add desktop search and workspace context`
   14. `e1d25b0 feat: expose widget review matrix route`
   15. `6ac0a40 fix: align snake idle avatar with canvas grid`
   16. `8f19d85 chore: remove competition-specific placeholder copy`
@@ -60,14 +60,14 @@
 
 - 已完成：**Kubo 展示名与文档改名**，Session ID `effa6e65-4474-5213-a4d0-00f93bd92d96`。主 Session 独立复核类型检查、130 项测试、构建和 `git diff --check` 均通过；`src` 可见旧展示名与旧 GitHub 链接已清零。Qoder Site 平台显示名已于 2026-11-28 从 `StudyLens Agent` 改为 `Kubo`，Site/Project ID、host、subdomain、数据库、Secrets 和部署状态保持不变。
 - 已完成：**多 Kubor 身份与人格预设**，Session ID `c9f0dd9c-2326-537d-ad3b-fe0ba647e7a8`。主 Session 独立复核类型检查、138 项测试、构建和 `git diff --check` 均通过；五预设身份/人格独立，共享工作区、记忆与账号不变。
-- 已完成：**大有限画布与边界光晕**，Session ID `dd342c88-3eff-5f52-a42a-6533dca84e06`。主 Session 已审查实际 diff；完整类型检查、23 个测试文件/156 项测试、生产构建和 `git diff --check` 均通过。Session 浏览器验证四边钳制、光晕、淡出和 Grid 无回归；Windows Electron 真机待 Malloy 验证。
+- 已完成：**大有限画布与边界光晕**，Session ID `dd342c88-3eff-5f52-a42a-6533dca84e06`。主 Session 已审查实际 diff；完整类型检查、23 个测试文件/156 项测试、生产构建和 `git diff --check` 均通过。Session 浏览器验证四边钳制、光晕、淡出和 Grid 无回归；Electron 桌面端真机待 Malloy 验证。
 - 已完成：**搜索静态边框与波浪波高动画**，Session ID `ca6755fd-0276-5532-a8bb-6fee5b346f55`。主 Session 已审查实际 diff；完整类型检查、23 个测试文件/156 项测试、生产构建和 `git diff --check` 均通过。普通命中灰框、当前命中蓝框、搜索优先无波浪，Agent 波浪通过 0→1 波高渐入渐出。
-- 已完成：**Windows 桌面贪吃蛇**，Session ID `5eab4c02-b017-584b-a6af-1402d83c79f2`。主 Session 已审查实际 diff；完整类型检查、23 个测试文件/156 项测试、生产构建和 `git diff --check` 均通过。浏览器模拟 Windows 验证通过；Windows Electron 真机待 Malloy 验证。
+- 已完成：**桌面贪吃蛇**，Session ID `5eab4c02-b017-584b-a6af-1402d83c79f2`。主 Session 已审查实际 diff；完整类型检查、23 个测试文件/156 项测试、生产构建和 `git diff --check` 均通过。浏览器模拟桌面端 验证通过；Electron 桌面端真机待 Malloy 验证。
 - 学生 Session：**Kubo 学生 Session**，Session ID `f34066c1-c384-5bc3-a4f2-328c301d34c2`。本轮只阅读 AGENTS.md、JOURNAL.md、`/Users/malloy/Downloads/Kubo_Kubor_Design.md`、Widget/Pricing 文档和项目记忆，汇报对工作区域 idea 的理解；不修改代码。未来通过决策卡和简单任务逐步培养，退休前需完成毕业考核。
 - 部分完成：**多 Kubor 展示与锁定体验补全**，Session ID `33c04623-5875-5ec2-ac66-8f81b03fc22e`。锁定罗盘、角色主题、Haptics、素材迁移、聊天静态头像、云端同步暂不可用和罗盘动态/静态状态均已实现；主 Session 独立复核类型检查、24 个测试文件/163 项测试、生产构建和 `git diff --check` 均通过。顶部大头像单图标方案与 Pricing 中文文案仍待 Malloy 审查后实施。
   - Kubor 是唯一真正激活的 Agent；其他 Kubor 只在设置中展示和只读预览，不能出现在首页面对话框。
   - 未解锁项点击进入 Pricing；状态文案：Kube「在GitHub走丢了」、Kubi「在稿纸上找灵感」、Kubo?「在云端做白日梦」、Kumo「在资料海里睡着了」。
-  - 五头像选择器移到 Persona 最下方并改为可拖拽罗盘；Active 高亮，未解锁项弱化。手机端保留整页横滑 + 罗盘，Windows 使用最下方罗盘；Android 在罗盘吸附到新预设时尝试 Capacitor Haptics 震动。
+  - 五头像选择器移到 Persona 最下方并改为可拖拽罗盘；Active 高亮，未解锁项弱化。手机端保留整页横滑 + 罗盘，桌面端使用最下方罗盘；Android 在罗盘吸附到新预设时尝试 Capacitor Haptics 震动。
   - 蓝色 Kubor 使用图标按钮切换动态 Orb/静态头像，并保留头像编辑；其他 Kubor 只有静态图片，不显示动态头像、恢复按钮或头像旁边的铅笔/上传入口。
   - 指纹 Icon、Energy 滑块、SOUL/MEMORY 卡片和状态文案按角色配色；未解锁身份页只读。
 
@@ -90,9 +90,9 @@
    - 搜索命中从波浪动画改为静态边框。
    - 当前命中为蓝色高亮边框，其余命中为灰色边框。
    - 波浪只保留给 Agent 正在操作/生成的卡片。
-5. **Windows 搜索胶囊（待实施）**
-   - 当前只有手机/平板底部搜索入口，Windows 桌面没有搜索胶囊。
-   - 目标：Windows 搜索位于左上角个人胶囊下方，默认折叠为圆形，展开后与个人胶囊同宽；Settings 可隐藏，平板保持可见。
+5. **桌面端搜索胶囊（待实施）**
+   - 当前只有手机/平板底部搜索入口，桌面端没有搜索胶囊。
+   - 目标：桌面端搜索位于左上角个人胶囊下方，默认折叠为圆形，展开后与个人胶囊同宽；Settings 可隐藏，平板保持可见。
    - 复用现有 canvasSearchQuery、matchedCardIds 和 stepSearchMatch，不新增后端能力。
 
 ## 4. Operate Widgets 模式（当前未提交）
@@ -127,8 +127,8 @@ Malloy 已确认 B 方案，并在最后一轮追加了以下细节：
 - 手机和平板使用跟手的 Home/Inbox 横向分页，松手后吸附最近页面。
 - 桌面画布循环的是**镜头/视口**，不是卡片本身。
 - 卡片不拆分、不在 seam 复制；拖卡片越界时限制或扩展内容边界。
-- Windows 不做缩略图，不做滚轮缩放。
-- macOS 使用三指拖拽画布；Windows 使用鼠标左键长按拖拽。
+- 桌面端不做缩略图，不做滚轮缩放。
+- macOS 使用三指拖拽画布；桌面端使用鼠标左键长按拖拽。
 - 卡片绝不能重叠；新卡片自动寻找空位置。
 - 拖拽时被拖动卡片跟手，其他卡片平滑避让；松手平滑吸附，不允许瞬移。
 - 蓝色虚线框必须显示最终最近目标槽位；目标占用时自动让位；拖回原槽位时撤销重排和锁定。
@@ -140,7 +140,7 @@ Malloy 已确认 B 方案，并在最后一轮追加了以下细节：
 
 ## 6. 聊天与附件
 
-- Windows/Electron：链接在输入框内显示为**行内原子胶囊**，光标跳过整颗胶囊，Backspace/Delete 一次删除整颗。
+- 桌面网页端与 Electron 桌面端：链接在输入框内显示为**行内原子胶囊**，光标跳过整颗胶囊，Backspace/Delete 一次删除整颗。
 - Android 手机/平板：附件使用透明容器中的独立胶囊，纵向排列，不使用实色整条背景。
 - 桌面版聊天已有拍照、相册、文档、链接附件入口。
 - 手机/平板全屏聊天已有拍照、相册、文档、链接附件入口。
@@ -258,10 +258,10 @@ Agent 与形状/颜色/方向：
 
 ### 14.2 桌面画布讨论过程
 
-- 早期实现是 `panX` 取模循环；Malloy 在 Windows 实测后认为体验不好。
+- 早期实现是 `panX` 取模循环；Malloy 在 桌面端实测后认为体验不好。
 - 已改为大有限 Freeform 画布：卡片包围盒 + 1600/1200 留白，相机到边界钳制，不循环、不回弹、不跳景。
 - 继续向边界外推时对应边缘出现 `#02A3FE` 光晕，停止推动或向内移动后淡出。
-- 明确不做 Windows minimap，不做 wheel zoom。
+- 明确不做 桌面端 minimap，不做 wheel zoom。
 
 ### 14.3 多 Kubor 讨论过程与最终范围
 
@@ -297,17 +297,17 @@ Agent 与形状/颜色/方向：
 - 已提供 `clearKuboLocalSession()`，供以后“退出登录”使用。
 - 最后打包时的用户名分流：Qoder Site 用 `Maloy`，Electron/APK 用 `Xiaoming`；本轮不实施。
 
-### 14.6 Windows 搜索胶囊
+### 14.6 桌面端搜索胶囊
 
-- 早期只有手机/平板底部搜索入口，Windows 桌面没有可见搜索胶囊。
+- 早期只有手机/平板底部搜索入口，桌面端没有可见搜索胶囊。
 - 已实现 `KuboWindowsSearch.vue`：位于左上角个人胶囊下方，默认折叠圆形，展开固定 240px。
 - 支持输入、清除、上一条/下一条命中；复用现有 `canvasSearchQuery`、`matchedCardIds`、`stepSearchMatch`。
-- Settings 可关闭 Windows 搜索；平板保持原逻辑。
-- 开发机是 macOS，产品代码按 Windows 门控；新增仅开发环境有效的 `?windowsPreview=1` 供 Mac 测试，正式打包忽略该参数。
+- Settings 可关闭 桌面端搜索；平板保持原逻辑。
+- 开发机是 macOS，产品代码按桌面指针能力门控；`?windowsPreview=1` 已不再需要。
 
 ### 14.7 贪吃蛇最终契约与修订过程
 
-- 只允许 Windows 桌面；开发预览可用 `?windowsPreview=1`。
+- 只允许 桌面端；开发预览可用 `?windowsPreview=1`。
 - 背景点阵是 24px；贪吃蛇网格同步为 24px，头像中心严格落在背景点阵中心。
 - 空闲触发时间当前为 `IDLE_AVATAR_MS = 1_000`，这是 Malloy 为实测调整的值，正式发布时间待定。
 - 头像随机选择当前可见画布内的空闲背景点，空画布也会出现。
@@ -319,30 +319,30 @@ Agent 与形状/颜色/方向：
 - 页面隐藏时暂停；减少动态效果偏好关闭待机动画。
 - 已放弃 Angry Expression 作为蛇头，也放弃上下漂浮动画。
 
-### 14.8 拟人化与 Windows Workspace 设计结论
+### 14.8 拟人化与 桌面端 Workspace 设计结论
 
 - 拟人化不采用“Skill 或 System Prompt 二选一”。
 - 推荐：System Prompt 管稳定人格与边界；客户端 Presence Context 管时间/活动状态；Memory 管共同经历；Skill runtime 等真实 Agent API 和复杂流程后再做。
 - 生活感只出现在开场、长时间未互动回归、用户主动关心状态；紧急任务、报错、焦虑表达时抑制。
-- Windows Workspace 定位为 Agent 上下文范围，不是安全沙箱。
-- 推荐跨平台最小数据模型、Windows-only 交互；区域内自动进入上下文，区域外默认不进入，用户显式提问时单轮附加只读快照。
+- 桌面端 Workspace 定位为 Agent 上下文范围，不是安全沙箱。
+- 推荐跨平台最小数据模型、桌面端交互；区域内自动进入上下文，区域外默认不进入，用户显式提问时单轮附加只读快照。
 - 卡片按中心点归属；首次开启边界包住全部现有卡片；隐藏边界不等于停用范围。
 - 不做 `ownerKuborId`、多工作区、多 Agent、区域级独立 Memory。
 - 学生 Session 已完成相关功能；按 Malloy 要求，主 Session 本轮不核验其功能。
 
 ### 14.9 提交与验证状态
 
-- Windows 搜索、本地登录、24 卡预览矩阵、Windows Workspace、贪吃蛇交互修正、双语文案均已按功能提交。
+- 桌面端搜索、本地登录、24 卡预览矩阵、桌面端 Workspace、贪吃蛇交互修正、双语文案均已按功能提交。
 - 提交前完整验收：类型检查、26 个测试文件/183 项测试、生产构建、`git diff --check` 通过。
 - 本轮贪吃蛇定向测试：12/12 通过。
-- Windows Electron 真机、Android 真机、真实后端/API、邮件、推送、云同步仍未验收。
+- Electron 桌面端真机、Android 真机、真实后端/API、邮件、推送、云同步仍未验收。
 - 当前不推送、不部署、不改 Secrets、不执行线上迁移。
 
 ### 14.10 下一步
 
 1. 本对话逐渐转为只读参考，学生 Session 成为主要执行 Session。
 2. Malloy 在学生 Session 中直接查看回答、直接回复，不再由主 Session 转述。
-3. Windows 实测搜索胶囊、贪吃蛇、有限画布和 Workspace。
+3. 桌面端实测搜索胶囊、贪吃蛇、有限画布和 Workspace。
 4. 最后打包时再处理 Qoder Site `Maloy` 与 Electron/APK `Xiaoming` 的用户名分流。
 5. 真实 Agent API、Skill runtime、独立 Memory、Workspace 归属管理留到后续明确授权阶段。
 
@@ -364,8 +364,8 @@ Agent 与形状/颜色/方向：
 
 - Activity Group、Rolling Cubes、生成式吉祥物、大范围玻璃重设计等非 Gemini 基线元素。
 - 把搜索状态做成持续波浪动画，而不是静态边框。
-- 把 Agent 主动行为做成特殊 `agent-update` 卡片类型。
-- 把链接、图片、文档、笔记合并成一个 `material` 类型。
+- 把 Agent 主动行为做成特殊卡片类型。
+- 把链接、图片、笔记合并成一个非正式类型。
 - 在预览矩阵中自创简化联合类型，脱离正式产品类型契约。
 - 自创装饰 Widget 方向，而没有等待 Malloy 给出明确需求。
 - 增加未经要求的标签、说明、状态胶囊和解释性文案。
@@ -380,8 +380,8 @@ Agent 与形状/颜色/方向：
 > “agent动态卡片 我觉得也是我们传统的那些卡片好了……你说的专门的agent卡片 我觉得不合理”
 
 - AI 随后也明确同意取消特殊类型，Agent 应直接使用普通 Widget 工具。
-- 但 `agent-update` 仍通过 Gemini 基线恢复提交 `67998ba` 进入代码，成为历史遗留。
-- 2026-11-28 的预览矩阵又错误地把 `agent-update` 当成正式类型展示，Malloy 发现后要求删除。
+- 但特殊 Agent 卡片类型仍通过 Gemini 基线恢复提交 `67998ba` 进入代码，成为历史遗留。
+- 2026-11-28 的预览矩阵又错误地把特殊 Agent 类型当成正式类型展示，Malloy 发现后要求删除。
 - 正式规范 `docs/widget-system.md` 明确规定：不存在特殊 Agent 动态 Widget 类型，Agent 创建项使用正式类型并附加来源元数据。
 
 ### 15.4 Material 合并方案溯源
@@ -390,17 +390,73 @@ Agent 与形状/颜色/方向：
 - 2026-11-26 11:29，AI 自行提出“材料卡片：图片、链接、一段文字”和“同一张材料卡”。
 - 没有找到 Malloy 明确批准该类型合并的原话。
 - Malloy 后来使用“材料卡片”一词是在批评预览内容和留白，不是确认类型边界。
-- Gemini 基线代码本身使用 `material.kind: 'link' | 'image' | 'note'`，预览矩阵继承并进一步简化成 `PreviewCardType = 'schedule' | 'clock-course' | 'todo' | 'material'`。
+- Gemini 基线代码本身把链接、图片、笔记放在同一个非正式材料载荷中，预览矩阵又进一步简化成替代联合类型。
 - 这是 AI 的简化，不是 Malloy 的产品设计。
 
 ### 15.5 绝对避免规则
 
 已写入 `AGENTS.md`：
 
-> AI 不得自行新增、合并、删除或重命名卡片/Widget 类型，也不得为预览编写简化替代联合类型。链接、图片、文档、笔记等必须沿用 Malloy 逐项确认的正式类型；`agent-update` 不是特殊类型，呈现状态不得擅自升级为对象类型。预览必须复用生产类型与组件；任何类型变更必须先列清单并取得逐项明确批准。
+> AI 不得自行新增、合并、删除或重命名卡片/Widget 类型，也不得为预览编写简化替代联合类型。当前正式类型只有 `schedule / clock-course / todo / note / link / image`；呈现状态不得擅自升级为对象类型。预览必须复用生产类型与组件；任何类型变更必须先列清单并取得逐项明确批准。
 
 ### 15.6 当前类型修正状态
 
-- 学生 Session 正在把代码中的历史类型收敛到六类型基线：`schedule / clock-course / goal / note / link / image`，并补充旧数据迁移。
-- 主 Session 按 Malloy 要求不核验学生 Session 的功能实现，只在本文记录事实与边界。
-- 文档类型、装饰类型等后续正式类型仍须 Malloy 逐项确认，AI 不得自行合并或删除。
+- 本地画布与云端 Workspace 代码统一使用六类型：`schedule / clock-course / todo / note / link / image`。
+- 不为旧类型提供兼容、迁移或别名；加载到旧类型时直接忽略。
+- `todo` 步骤支持可选 `dueAt`，用户与 Agent 共用同一份数据。
+- 预览矩阵不在本次 Web/Site 修改范围内，保持学生 Session 版本。
+
+## 16. 2026-11-28 Web/Site 修正记录
+
+### 16.1 平台术语
+
+- 产品平台统一称为：网页端、Electron 桌面端、手机、平板。
+- “Windows 端”不再作为网页端的代称；只有确实强调操作系统时才写“Windows 浏览器”。
+- Electron 桌面端是单窗口加载当前前端的桌面壳层，不保留旧截图窗、托盘、独立聊天窗或 IPC。
+
+### 16.2 登录
+
+- 网页端、Electron 桌面端、手机和平板都显示本地登录页。
+- 内部 `#widget-matrix` 调试页面不显示登录。
+- 本地登录只保存 `signedIn`、`agreementVersion`、`agreedAt`，不保存密码。
+- Electron 右下角 Floating 是主窗口内面板，共用主窗口登录状态，不再次登录。
+
+### 16.3 头像修复
+
+本次只记录 Malloy 明确点名的位置规则，不建立全局权威源：
+
+- 画布右下角悬浮 Kubor：默认动态；用户上传自定义图片时显示自定义图片。
+- 桌面聊天页顶部“画布空白”左侧：始终动态。
+- 桌面聊天页空状态 “How can I help you today?” 上方：始终静态。
+- 聊天消息列表与正在输入旁：静态。
+- 手机/平板底部 Ask Kubor：保持现状。
+- Settings 最下方罗盘：当前聚焦默认 Kubor 时动态；聚焦其他 Kubor 时，默认蓝色 Kubor 静态。
+- Settings 顶部大头像的铅笔：只控制该顶部头像的动态/静态，不影响其他位置。
+
+### 16.4 搜索与贪吃蛇
+
+- 桌面网页端与 Electron 桌面端都显示搜索胶囊和贪吃蛇。
+- 搜索命中不自动移动 Freeform 镜头。
+- 贪吃蛇空闲触发时间为 60 秒。
+- 贪吃蛇使用 24px 点阵；鼠标移动不隐藏，点击其他区域、拖动画布或按键才隐藏。
+- 贪吃蛇不写 Workspace、Widget 或 Agent 状态。
+
+## 17. 2026-11-29 Todo 类型与新 Logo 修正
+
+### 17.1 六类型最终口径
+
+Malloy 明确确认：`goal` 是错误旧称，当前六类型最终为：
+
+`schedule / clock-course / todo / note / link / image`
+
+- 本地画布、客户端 Workspace 类型、Function Workspace 校验和文档统一使用 `todo`。
+- `todo` 使用 `todoItems` 和可选 `dueAt`。
+- 不为 `goal`、`material`、`agent-update` 提供兼容、迁移或别名；加载到旧类型时直接忽略。
+
+### 17.2 新 Logo
+
+- 新 Logo 与旧图标为同一蓝色 Kubor 鬼脸设计。
+- 新母版为 2494×2452、带透明通道的高清 PNG；已居中裁切为 1024×1024 主图标。
+- 已替换 Web favicon、PWA 图标、Electron 图标和 Android 各密度 launcher/foreground 图标。
+- 高清母版保留为 `src/assets/kubo-logo-source.png`，标准化主图标为 `src/assets/kubo-logo.png`。
+- 角色头像素材不变。

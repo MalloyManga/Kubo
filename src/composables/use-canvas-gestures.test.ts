@@ -5,8 +5,8 @@ import { useCanvasGestures } from './use-canvas-gestures'
 
 function createHarness() {
   const cards = ref<CanvasCard[]>([
-    createCanvasCard('goal', { id: 'a', x: 0, y: 0, sizePreset: 'sm' }),
-    createCanvasCard('goal', { id: 'b', x: 288, y: 0, sizePreset: 'sm' })
+    createCanvasCard('todo', { id: 'a', x: 0, y: 0, sizePreset: 'sm' }),
+    createCanvasCard('todo', { id: 'b', x: 288, y: 0, sizePreset: 'sm' })
   ])
   const props: {
     cards: CanvasCard[]

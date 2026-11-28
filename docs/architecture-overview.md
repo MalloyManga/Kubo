@@ -6,7 +6,7 @@
 
 ## 1. 总体拓扑
 
-Kubo 使用一套 Vue 3 + TypeScript SPA，分别运行在普通浏览器、Electron Windows 和 Capacitor Android WebView 中。三个壳层共享组件、composables、core 类型与客户端逻辑；屏幕捕获、相册选择和原生通知等能力由壳层补齐。
+Kubo 使用一套 Vue 3 + TypeScript SPA，分别运行在网页端、Electron 桌面端和 Capacitor Android WebView 中。三个壳层共享组件、composables、core 类型与客户端逻辑；Android 相册选择和原生通知等能力由壳层补齐。
 
 生产环境中的页面与 API 使用同一 Site Origin，客户端调用同源 `/functions/v1/app/*`。开发环境有两个显式例外：Vite 默认运行在 `127.0.0.1:5173`，本地 Function 默认运行在 `127.0.0.1:8000`。
 
@@ -15,7 +15,7 @@ flowchart TB
     SPA["共享 Vue 3 + TypeScript SPA<br/>Vite 构建 · components / composables / core"]
 
     BROWSER["浏览器 Shell<br/>Web Notification / Service Worker"]
-    ELECTRON["Electron Windows Shell<br/>透明截图窗 · 独立 Agent 窗 · 托盘"]
+    ELECTRON["Electron 桌面端<br/>单窗口 · 当前前端"]
     ANDROID["Capacitor Android Shell<br/>远程 server.url · Camera · 原生通知桥接"]
 
     SPA -->|"同一套前端代码"| BROWSER
@@ -49,7 +49,7 @@ flowchart TB
 
 ## 2. 共享 Web 前端栈与代码分层
 
-技术栈为 Vue 3、TypeScript、Vite 和 Tailwind CSS 4；依赖与脚本见 `package.json:9-42`，构建插件见 `vite.config.ts:1-15`。应用没有引入前端路由库，Electron 的独立 Agent 窗口通过 `#agent` 哈希切换为独立视图。
+技术栈为 Vue 3、TypeScript、Vite 和 Tailwind CSS 4；依赖与脚本见 `package.json:9-42`，构建插件见 `vite.config.ts:1-15`。应用没有引入前端路由库，预览矩阵通过 `#widget-matrix` 哈希进入内部调试页面。
 
 | 层级               | 位置                         | 职责                                                                                                                                                                                                                |
 | ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,7 +58,7 @@ flowchart TB
 | 组合式逻辑         | `src/composables/`           | `use-capture-analysis.ts` 处理捕获链路，`use-analysis-preferences.ts` 选择模型提供方，`use-agent.ts` 组织 Agent 状态与生命周期，`use-agent-account.ts` 处理登录和同步，`use-push-notifications.ts` 处理通知。       |
 | 核心领域与基础设施 | `src/core/`                  | `types.ts`/`agent-types.ts` 定义契约，`schema.ts` 与 `agent-store.ts` 做校验和本地状态操作，`agent-client.ts`/`auth-client.ts` 封装 HTTP 与令牌，provider/cache/notifications/image-crop 等模块处理可复用基础能力。 |
 
-`App.vue` 创建并串联各个 composables，见 `src/App.vue:16-28`；核心模块不依赖 Vue 组件，组件也不直接访问数据库。共享 SPA 在 Electron 独立窗口中只改变入口模式，不复制业务实现，见 `src/composables/use-agent.ts:41-45`。
+`App.vue` 创建并串联各个 composables，见 `src/App.vue:16-28`；核心模块不依赖 Vue 组件，组件也不直接访问数据库。共享 SPA 在 Electron 单窗口中直接运行当前前端，不复制业务实现。
 
 ## 3. 浏览器能力与限制
 
@@ -72,43 +72,23 @@ flowchart TB
 
 **浏览器不具备的能力：**
 
-- 不能通过浏览器截取屏幕或桌面窗口。框选完成后若不存在 `window.kubo`，代码会明确提示“浏览器预览不支持真实截屏，请使用 Electron 桌面端”，见 `src/composables/use-capture-analysis.ts:65-81`。
-- 没有 Electron 托盘、全局快捷键、透明全屏覆盖窗和 `desktopCapturer`。
+- 不能通过浏览器或当前 Electron 壳层截取屏幕；Android 可从相册选择图片。
 - 没有 Capacitor Camera 或 Android 原生通知插件。
 - Web Push 依赖 HTTPS、浏览器支持、用户授权、正确部署的 `/sw.js` 和 VAPID 公钥；不是所有浏览器环境都可用。
 
-因此，浏览器适合分析 demo 和账号/Agent 的 Web 使用，不能替代 Electron 的真实屏幕截图链路或 Android 的相册/原生通知链路。
+因此，网页端与 Electron 桌面端适合当前 Kubo 前端体验；Android 额外提供相册选择和原生通知链路。
 
-## 4. Electron：主进程、preload、IPC 与桌面窗口
+## 4. Electron：单窗口桌面壳层
 
-### 4.1 主进程与 preload
+Electron 主进程位于 `electron/main.cjs`，只创建一个正常桌面窗口：
 
-Electron 主进程位于 `electron/main.cjs`，通过 preload 向渲染进程暴露受限的 `window.kubo` 桥接，见 `electron/preload.cjs:3-23`。两个窗口均启用 `contextIsolation: true`、`nodeIntegration: false` 和 `sandbox: true`，渲染代码不能直接使用 Node API。
+- 开发模式加载 `http://127.0.0.1:5173`；
+- 打包模式加载 `dist/index.html`；
+- 不保留旧截图窗、托盘、独立聊天窗或 IPC 桥接；
+- 登录、画布、搜索、贪吃蛇、Floating 对话和设置全部使用当前网页端代码；
+- 右下角 Floating 是主窗口内的面板，不单独登录。
 
-主进程限制新窗口打开，并在 `will-navigate` 中校验目标 Origin：开发环境只允许 `http://127.0.0.1:5173`，打包环境只允许 `SITE_URL`，见 `electron/main.cjs:30-36`、`electron/main.cjs:75-86`、`electron/main.cjs:125-145`。
-
-### 4.2 透明截图窗口
-
-截图窗覆盖主显示器，默认隐藏，配置为透明、无边框、置顶、跳过任务栏且不可调整大小；关闭按钮默认只隐藏窗口，不退出应用，见 `electron/main.cjs:46-93`。
-
-截图流程为：
-
-1. 渲染层框选区域，通过 `capture:screen` IPC 发送矩形。
-2. 主进程将矩形限制在主显示器范围内。
-3. 调用 `desktopCapturer.getSources({ types: ['screen'] })` 获取主显示器缩略图。
-4. 使用 Electron 原生图片裁剪得到 PNG data URL，再交给共享分析服务，见 `electron/main.cjs:158-192`。
-
-系统屏幕录制权限缺失或截图为空时，错误会传回渲染层，而不会静默生成图片。
-
-### 4.3 独立 Agent 窗口与上下文
-
-Agent 使用独立的 `480 × 760` `BrowserWindow`，加载同一 Site 的 `#agent` 视图，拥有自己的窗口生命周期，见 `electron/main.cjs:108-152`。截图窗通过 `agent:set-context` 保存当前分析结果；主进程将其广播给 Agent 窗口，Agent 窗口也可通过 `agent:get-context` 读取，见 `electron/main.cjs:229-237`。
-
-### 4.4 托盘、全局快捷键和可信发送方
-
-应用启动时创建托盘菜单，提供截图、打开 Agent 和退出入口，并注册 `CommandOrControl+Shift+L` 作为截图快捷键，见 `electron/main.cjs:13-28`、`electron/main.cjs:194-203`。
-
-所有敏感 IPC 都检查 `event.senderFrame` 是否等于对应窗口的 `webContents.mainFrame`，并且窗口必须存在，见 `electron/main.cjs:38-44`、`electron/main.cjs:205-237`。这可以拒绝子框架、其他窗口或已销毁窗口发起的 capture/Agent 请求；它不是应用层用户认证，API 仍由 Function 的 Bearer 会话保护。
+窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `sandbox: true`。新窗口打开被拒绝，导航只允许本地构建文件或开发地址。
 
 ## 5. Android：Capacitor WebView、相机裁剪与通知
 
@@ -226,7 +206,7 @@ Kubo 采用**本地优先、整文档覆盖、乐观并发控制**的同步方�
 4. **整文档 CAS**：`PUT /state` 上传完整 JSON 文档和 base revision。服务端执行带 `owner_id + revision` 条件的原子更新并递增 revision；首次写入使用 `insertIfAbsent`，并发首次写入只允许一个 revision-zero 写入者成功，见 `functions/state-handler.mjs:168-198`。
 5. **冲突保护**：过期 revision 返回 409 `state_conflict`，不重试、不覆盖远端。客户端保留本地内容和已观察 revision，标记 `hasRemoteConflict`，停止自动保存和 focus 自动刷新，避免冲突后静默覆盖；用户主动刷新并处理后再恢复同步，见 `src/composables/use-agent-account.ts:83-155`、`src/composables/use-agent-account.ts:243-245`。
 6. **刷新时机**：窗口 focus、应用挂载/重新打开、验证码登录成功时读取远端；远端为空时以 revision 0 上传本地状态，并采用服务端返回的新 revision，见 `src/composables/use-agent-account.ts:122-155`、`src/composables/use-agent-account.ts:172-210`。
-7. **同 Origin 本地窗口协作**：storage/custom event 让同 Origin 的标签页或 Electron 窗口更新本地视图，见 `src/composables/use-agent.ts:208-214`、`src/composables/use-agent.ts:255-258`。
+7. **同 Origin 本地窗口协作**：storage/custom event 让同 Origin 的标签页更新本地视图，见 `src/composables/use-agent.ts:208-214`、`src/composables/use-agent.ts:255-258`。
 
 客户端和 Function 的最大状态体积均为 512 KiB，见 `src/core/agent-client.ts:358-382`、`functions/state-handler.mjs:115-118`。**该实现不是实时协同编辑。** 没有 WebSocket、OT/CRDT、字段级合并或自动冲突解决；revision CAS 阻止陈旧整文档覆盖，但冲突仍需用户主动处理。串行队列只约束单页面的请求顺序，不提供跨设备锁。
 
@@ -282,7 +262,7 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 | Hosted `/analyze`        | 无客户端 Key 时的分析兜底，把图片发送到同源 Function，由服务端调用 DeepSeek。                               | `src/core/hosted-analysis-provider.ts:17-65`                                          |
 | Function DeepSeek        | `/analyze`、`/agent` 和变化来源扫描统一调用 `deepseek-flash`；Agent/扫描没有 LM Studio 或 hosted 二级回退。 | `functions/handler.mjs:302-356`、`functions/agent-handler.mjs:132-183`                |
 
-开发模式默认选择 LM Studio，生产构建默认选择 DeepSeek；Electron 默认固定 DeepSeek 模型和 API 地址，见 `src/composables/use-analysis-preferences.ts:29-77`。分析结果先经 Zod schema 校验，再由共享过滤逻辑按用户水平处理，见 `src/core/analysis-service.ts:16-28`。
+开发模式默认选择 LM Studio，生产构建默认选择 DeepSeek；Electron 与网页端共用同一套 provider 选择逻辑，见 `src/composables/use-analysis-preferences.ts:29-77`。分析结果先经 Zod schema 校验，再由共享过滤逻辑按用户水平处理，见 `src/core/analysis-service.ts:16-28`。
 
 **当前产品没有端侧模型。** LM Studio 运行在开发者机器上，仅用于调试；Android 包内没有 llama.cpp 或其他本地推理运行时。
 
@@ -299,7 +279,7 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 | 产品 Function | 旧公开分析链路                                    | `functions: []`，尚未准备或发布产品 Function     |
 | 产品前端      | 旧版公开分析 demo                                 | 只有静态 bootstrap，尚未发布共享 SPA             |
 | Secrets       | 旧分析链路已有模型配置                            | `configuredSecrets: []`                          |
-| 壳层指向      | 浏览器 demo、Electron 和 Android 当前都指向此地址 | 尚未切换                                         |
+| 壳层指向      | 浏览器 demo 与 Android 当前指向此地址；Electron 桌面端加载本地 `dist` | 尚未切换                                         |
 
 关键证据见 `JOURNAL.md:102-158` 和 `agent-site/deployment-state.json:7-69`。需要特别区分：
 

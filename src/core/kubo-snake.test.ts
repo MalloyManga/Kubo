@@ -3,7 +3,7 @@ import {
   buildSnakeBlockedCells,
   createSnakeGame,
   findSnakeAvatarCell,
-  isWindowsDesktopPlatform,
+  isDesktopPointerPlatform,
   snakeCellKey,
   type SnakePoint
 } from './kubo-snake'
@@ -17,10 +17,11 @@ function expectClearArea(point: SnakePoint, blocked: ReadonlySet<string>, radius
 }
 
 describe('kubo snake board', () => {
-  it('only enables the Windows desktop pointer profile', () => {
-    expect(isWindowsDesktopPlatform('Win32', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', true)).toBe(true)
-    expect(isWindowsDesktopPlatform('MacIntel', 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', true)).toBe(false)
-    expect(isWindowsDesktopPlatform('Win32', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', false)).toBe(false)
+  it('only enables the desktop pointer profile', () => {
+    expect(isDesktopPointerPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', true)).toBe(true)
+    expect(isDesktopPointerPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X)', true)).toBe(true)
+    expect(isDesktopPointerPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS)', true)).toBe(false)
+    expect(isDesktopPointerPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', false)).toBe(false)
   })
 
   it('marks grid cells overlapped by visible card rectangles', () => {

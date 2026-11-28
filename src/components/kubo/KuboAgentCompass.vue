@@ -40,8 +40,7 @@ const choices = computed(() => KUBO_AGENT_PRESET_DEFINITIONS.map((definition, in
     definition,
     preset: props.agentPresets.presets[definition.id],
     showDynamicOrb: definition.id === 'kubor'
-      && props.agentPresets.focusedPresetId === 'kubor'
-      && props.agentPresets.presets.kubor.avatarMode === 'orb',
+      && props.agentPresets.focusedPresetId === 'kubor',
     staticAvatarUrl: props.agentPresets.presets[definition.id].agentAvatarUrl || definition.avatarUrl,
     offset,
     style: {
