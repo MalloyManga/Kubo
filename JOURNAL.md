@@ -4,6 +4,8 @@
 
 > 状态口径：**已提交**指进入 Git 历史；**已实现**指仓库存在可运行代码；**已部署/真机验收**必须另有证据。后台 Session 的“已启动”不等于完成，主 Session 必须核验实际 diff、测试和文件。
 
+完整压缩后交接文档见 [docs/handoff/README.md](docs/handoff/README.md)。
+
 ## 1. 当前检查点
 
 - 产品名：**Kubo**；默认吉祥物/Agent：**Kubor**。
