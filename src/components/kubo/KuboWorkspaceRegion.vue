@@ -127,13 +127,15 @@ onBeforeUnmount(() => {
 <template>
   <div
     data-testid="kubo-workspace-region"
-    class="pointer-events-none absolute rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)]"
+    data-no-pan
+    class="pointer-events-auto absolute cursor-grab rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)] active:cursor-grabbing"
     :style="{
       left: `${region.x}px`,
       top: `${region.y}px`,
       width: `${region.width}px`,
       height: `${region.height}px`
     }"
+    @pointerdown="startMove"
   >
     <div
       data-testid="kubo-workspace-move-top"

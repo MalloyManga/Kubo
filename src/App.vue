@@ -20,10 +20,10 @@ import KuboMobileInboxPage from './components/kubo/KuboMobileInboxPage.vue'
 import KuboOrb from './components/kubo/KuboOrb.vue'
 import KuboPricingPage from './components/kubo/KuboPricingPage.vue'
 import KuboProfileSettingsHub, { type SettingsSection } from './components/kubo/KuboProfileSettingsHub.vue'
-import KuboWidgetMatrixPreview from './components/kubo/KuboWidgetMatrixPreview.vue'
 import KuboSnakeEasterEgg from './components/kubo/KuboSnakeEasterEgg.vue'
 import KuboTopLeftProfile from './components/kubo/KuboTopLeftProfile.vue'
 import KuboWindowsSearch from './components/kubo/KuboWindowsSearch.vue'
+import KuboWindowControls from './components/kubo/KuboWindowControls.vue'
 import { getKuboWorkspaceCardIds } from './core/kubo-workspace'
 import { loadKuboLocalSession, type KuboLocalSession } from './core/kubo-demo-auth'
 import { AnalysisService } from './core/analysis-service'
@@ -121,8 +121,6 @@ const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').tri
 // Viewport & Theme tracking
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
 const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
-const locationHash = ref(typeof window !== 'undefined' ? window.location.hash : '')
-const isWidgetMatrixPreview = computed(() => locationHash.value === '#widget-matrix')
 const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
 const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
 const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
@@ -229,6 +227,7 @@ const canvasSearchQuery = ref('')
 const activeMatchIndex = ref(0)
 const readingCardIds = ref<ReadonlySet<string>>(new Set())
 const canvasRef = ref<InstanceType<typeof KuboCanvas> | null>(null)
+const isCanvasPanning = ref(false)
 const feedbackStatus = ref<'idle' | 'loading' | 'saved'>('idle')
 const feedbackLabel = ref('')
 let feedbackLoadingTimer: number | undefined
@@ -953,10 +952,6 @@ function handleResize() {
   viewportHeight.value = window.innerHeight
 }
 
-function handleHashChange() {
-  locationHash.value = window.location.hash
-}
-
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') {
     void scanAgentSources(true)
@@ -986,7 +981,6 @@ onMounted(() => {
     void electronBridge()?.setAgentContext(result.value)
   }
   window.addEventListener('resize', handleResize)
-  window.addEventListener('hashchange', handleHashChange)
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.addEventListener('focus', handleWindowFocus)
@@ -1015,7 +1009,6 @@ onBeforeUnmount(() => {
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
   window.removeEventListener('resize', handleResize)
-  window.removeEventListener('hashchange', handleHashChange)
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.removeEventListener('focus', handleWindowFocus)
@@ -1026,12 +1019,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main v-if="isWidgetMatrixPreview" class="min-h-dvh">
-    <KuboWidgetMatrixPreview />
-  </main>
+  <KuboWindowControls />
 
   <KuboAuthGate
-    v-else-if="!localSession"
+    v-if="!localSession"
     @authenticated="localSession = $event"
   />
 
@@ -1070,9 +1061,9 @@ onBeforeUnmount(() => {
     />
 
     <!-- Main Kubo Canvas Shell -->
-    <main v-if="!isElectron" class="relative flex min-h-dvh w-full bg-[#f5f5f2] text-zinc-900 overflow-hidden dark:bg-[#111214] dark:text-zinc-100">
+    <main class="relative flex min-h-dvh w-full bg-[#f5f5f2] text-zinc-900 overflow-hidden dark:bg-[#111214] dark:text-zinc-100">
       <!-- Desktop Top-Left Profile Entry + Windows Search + Compact Inbox -->
-      <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-start gap-2.5">
+      <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-start gap-2.5" style="-webkit-app-region: no-drag">
         <div class="relative min-w-0">
           <KuboTopLeftProfile
             :display-name="identity.displayName"
@@ -1160,6 +1151,7 @@ onBeforeUnmount(() => {
           :resize-dock-open="resizeDockOpen"
           :on-card-operation="handleCardOperation"
           :on-resize-dock-open-change="setResizeDockOpen"
+          @pan-change="isCanvasPanning = $event"
           @update:cards="updateCards"
           @update:kubor-workspace="updateKuboWorkspaceRegion"
           @update:settings="updateCanvasSettings"
@@ -1276,7 +1268,7 @@ onBeforeUnmount(() => {
 
       <!-- Custom Rounded-Cube Loading / Save Feedback -->
       <KuboFeedbackMotion :status="feedbackStatus" :label="feedbackLabel" />
-      <KuboSnakeEasterEgg />
+      <KuboSnakeEasterEgg :is-panning="isCanvasPanning" />
 
       <!-- Mobile / Tablet Fullscreen Kubor Chat View -->
       <KuboChatDialog
@@ -1381,9 +1373,9 @@ onBeforeUnmount(() => {
 
     <!-- Electron Floating Result Overlay (Preserved) -->
     <ResultPanel
-      v-else-if="mode === 'result' && result && selectionRect"
-      :result="result"
-      :rect="selectionRect"
+      v-if="mode === 'result' && result && selectionRect"
+      :result="result!"
+      :rect="selectionRect!"
       :from-cache="fromCache"
       :review-count="reviewCount"
       notice=""

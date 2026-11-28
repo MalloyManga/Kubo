@@ -110,28 +110,15 @@ onBeforeUnmount(() => {
     class="fixed inset-0 z-[70] overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
   >
     <div class="grid min-h-dvh w-full grid-cols-1 lg:grid-cols-2">
-      <div class="relative flex min-h-[42dvh] items-start overflow-hidden bg-[#eaf5ff] px-6 py-10 sm:min-h-[48dvh] lg:min-h-dvh lg:px-14 lg:py-14 dark:bg-[#111c2a]">
+      <div class="relative min-h-[42dvh] overflow-hidden bg-[#eaf5ff] sm:min-h-[48dvh] lg:min-h-dvh dark:bg-[#111c2a]">
         <img
           :src="companionsImage"
           :alt="t('auth.illustrationAlt')"
           class="absolute inset-0 h-full w-full object-cover"
         />
-        <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#eaf5ff]/90 via-[#eaf5ff]/35 to-transparent lg:from-[#eaf5ff]/85 lg:via-[#eaf5ff]/20 dark:from-[#111c2a]/90 dark:via-[#111c2a]/30" />
-        <div class="relative z-10 mx-auto w-full max-w-xl text-center">
-          <div class="inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/65 px-3.5 py-1.5 text-xs font-bold tracking-[0.16em] text-[#0288da] shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-white/8 dark:text-[#52bcff]">
-            <ShieldCheck class="h-4 w-4" />
-            <span>Kubo</span>
-          </div>
-          <h1 class="mt-5 text-3xl font-bold tracking-tight text-balance text-zinc-950 sm:text-4xl dark:text-white">
-            {{ t('auth.heroTitle') }}
-          </h1>
-          <p class="mx-auto mt-3 max-w-md text-sm leading-relaxed text-pretty text-zinc-600 sm:text-base dark:text-zinc-300">
-            {{ t('auth.heroDescription') }}
-          </p>
-        </div>
       </div>
 
-      <div class="flex min-h-dvh items-center justify-center bg-[#f5f5f2] px-5 py-10 sm:px-10 lg:px-16 dark:bg-[#111214]">
+      <div class="flex min-h-dvh items-center justify-center bg-white px-5 py-10 sm:px-10 lg:px-16">
         <div class="w-full max-w-md">
           <div class="kubo-glass rounded-[32px] border border-white/75 p-6 shadow-[0_24px_70px_rgba(24,24,27,0.10)] sm:p-8 dark:border-white/10 dark:shadow-[0_28px_80px_rgba(0,0,0,0.42)]">
             <div class="flex items-start justify-between gap-4">

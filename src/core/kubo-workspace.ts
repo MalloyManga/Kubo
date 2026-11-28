@@ -1,46 +1,72 @@
-import { CARD_SIZE_PRESETS } from './kubo-card-presets'
+import { CARD_SIZE_PRESETS, getCardSizePreset } from './kubo-card-presets'
 import {
   KUBO_GRID_SIZE,
+  resolveCardSizePresetId,
   type CanvasCard,
   type KuboWorkspaceRegion
 } from './kubo-canvas-types'
 
 export const KUBO_WORKSPACE_EDGE_PADDING = KUBO_GRID_SIZE
 
+interface CardBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 function ceilToGrid(value: number): number {
   return Math.ceil(value / KUBO_GRID_SIZE) * KUBO_GRID_SIZE
 }
 
-function snapToGrid(value: number): number {
-  return Math.round(value / KUBO_GRID_SIZE) * KUBO_GRID_SIZE
+function floorToGrid(value: number): number {
+  return Math.floor(value / KUBO_GRID_SIZE) * KUBO_GRID_SIZE
+}
+
+function getCardBox(card: CanvasCard): CardBox {
+  const preset = getCardSizePreset(resolveCardSizePresetId(card))
+  return {
+    x: card.x,
+    y: card.y,
+    width: preset.width,
+    height: preset.height
+  }
+}
+
+function getRequiredRegion(cards: CanvasCard[]): KuboWorkspaceRegion | null {
+  if (cards.length === 0) return null
+  const boxes = cards.map(getCardBox)
+  const left = Math.min(...boxes.map((box) => box.x)) - KUBO_WORKSPACE_EDGE_PADDING
+  const top = Math.min(...boxes.map((box) => box.y)) - KUBO_WORKSPACE_EDGE_PADDING
+  const right = Math.max(...boxes.map((box) => box.x + box.width)) + KUBO_WORKSPACE_EDGE_PADDING
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + KUBO_WORKSPACE_EDGE_PADDING
+  const x = floorToGrid(left)
+  const y = floorToGrid(top)
+  return {
+    x,
+    y,
+    width: ceilToGrid(right) - x,
+    height: ceilToGrid(bottom) - y
+  }
+}
+
+function getEmptyMinimumSize(): { width: number; height: number } {
+  return {
+    width: Math.max(...CARD_SIZE_PRESETS.map((preset) => preset.width)) + KUBO_WORKSPACE_EDGE_PADDING * 2,
+    height: Math.max(...CARD_SIZE_PRESETS.map((preset) => preset.height)) + KUBO_WORKSPACE_EDGE_PADDING * 2
+  }
 }
 
 export function getKuboWorkspaceMinimumSize(
   cards: CanvasCard[],
   region?: KuboWorkspaceRegion | null
 ): { width: number; height: number } {
-  const maxCardWidth = cards.length > 0
-    ? Math.max(...cards.map((card) => card.width))
-    : Math.max(...CARD_SIZE_PRESETS.map((preset) => preset.width))
-  const maxCardHeight = cards.length > 0
-    ? Math.max(...cards.map((card) => card.height ?? 264))
-    : Math.max(...CARD_SIZE_PRESETS.map((preset) => preset.height))
-
-  let width = maxCardWidth + KUBO_WORKSPACE_EDGE_PADDING * 2
-  let height = maxCardHeight + KUBO_WORKSPACE_EDGE_PADDING * 2
-
-  if (region) {
-    for (const card of cards) {
-      if (!isCardFullyInsideWorkspace(card, region)) continue
-      width = Math.max(width, card.x + card.width - region.x + KUBO_WORKSPACE_EDGE_PADDING)
-      height = Math.max(height, card.y + (card.height ?? 264) - region.y + KUBO_WORKSPACE_EDGE_PADDING)
-    }
-  }
-
-  return {
-    width: ceilToGrid(width),
-    height: ceilToGrid(height)
-  }
+  const scopedCards = region
+    ? cards.filter((card) => !isCardFullyOutsideWorkspace(card, region))
+    : cards
+  const required = getRequiredRegion(scopedCards)
+  if (required) return { width: required.width, height: required.height }
+  return getEmptyMinimumSize()
 }
 
 export function normalizeKuboWorkspaceRegion(
@@ -53,14 +79,34 @@ export function normalizeKuboWorkspaceRegion(
     return null
   }
 
-  const minimum = getKuboWorkspaceMinimumSize(cards)
-  const width = Math.max(minimum.width, Math.round(candidate.width ?? minimum.width))
-  const height = Math.max(minimum.height, Math.round(candidate.height ?? minimum.height))
+  const current: KuboWorkspaceRegion = {
+    x: Number(candidate.x),
+    y: Number(candidate.y),
+    width: Number(candidate.width),
+    height: Number(candidate.height)
+  }
+  const overlappingCards = cards.filter((card) => !isCardFullyOutsideWorkspace(card, current))
+  const required = getRequiredRegion(overlappingCards)
+  const minimum = getEmptyMinimumSize()
+  const left = required ? Math.min(current.x, required.x) : current.x
+  const top = required ? Math.min(current.y, required.y) : current.y
+  const right = Math.max(
+    current.x + current.width,
+    required ? required.x + required.width : left + minimum.width,
+    left + minimum.width
+  )
+  const bottom = Math.max(
+    current.y + current.height,
+    required ? required.y + required.height : top + minimum.height,
+    top + minimum.height
+  )
+  const x = floorToGrid(left)
+  const y = floorToGrid(top)
   return {
-    x: snapToGrid(candidate.x ?? 0),
-    y: snapToGrid(candidate.y ?? 0),
-    width: ceilToGrid(width),
-    height: ceilToGrid(height)
+    x,
+    y,
+    width: ceilToGrid(right) - x,
+    height: ceilToGrid(bottom) - y
   }
 }
 
@@ -68,12 +114,16 @@ export function createKuboWorkspaceRegion(
   cards: CanvasCard[],
   preferred?: { x: number; y: number }
 ): KuboWorkspaceRegion {
-  const minimum = getKuboWorkspaceMinimumSize(cards)
+  const required = getRequiredRegion(cards)
+  if (required) return required
+  const minimum = getEmptyMinimumSize()
+  const x = floorToGrid(preferred?.x ?? 96)
+  const y = floorToGrid(preferred?.y ?? 120)
   return {
-    x: snapToGrid(preferred?.x ?? 96),
-    y: snapToGrid(preferred?.y ?? 120),
-    width: minimum.width,
-    height: minimum.height
+    x,
+    y,
+    width: ceilToGrid(minimum.width),
+    height: ceilToGrid(minimum.height)
   }
 }
 
@@ -81,20 +131,22 @@ export function isCardFullyInsideWorkspace(
   card: CanvasCard,
   region: KuboWorkspaceRegion
 ): boolean {
-  return card.x >= region.x
-    && card.y >= region.y
-    && card.x + card.width <= region.x + region.width
-    && card.y + (card.height ?? 264) <= region.y + region.height
+  const box = getCardBox(card)
+  return box.x >= region.x + KUBO_WORKSPACE_EDGE_PADDING
+    && box.y >= region.y + KUBO_WORKSPACE_EDGE_PADDING
+    && box.x + box.width <= region.x + region.width - KUBO_WORKSPACE_EDGE_PADDING
+    && box.y + box.height <= region.y + region.height - KUBO_WORKSPACE_EDGE_PADDING
 }
 
 export function isCardFullyOutsideWorkspace(
   card: CanvasCard,
   region: KuboWorkspaceRegion
 ): boolean {
-  return card.x + card.width <= region.x
-    || card.y + (card.height ?? 264) <= region.y
-    || card.x >= region.x + region.width
-    || card.y >= region.y + region.height
+  const box = getCardBox(card)
+  return box.x + box.width <= region.x - KUBO_WORKSPACE_EDGE_PADDING
+    || box.y + box.height <= region.y - KUBO_WORKSPACE_EDGE_PADDING
+    || box.x >= region.x + region.width + KUBO_WORKSPACE_EDGE_PADDING
+    || box.y >= region.y + region.height + KUBO_WORKSPACE_EDGE_PADDING
 }
 
 export function doesCardCrossWorkspaceBoundary(
@@ -143,10 +195,31 @@ export function resizeKuboWorkspaceRegion(
   width: number,
   height: number
 ): KuboWorkspaceRegion {
-  const minimum = getKuboWorkspaceMinimumSize(cards, region)
+  const overlappingCards = cards.filter((card) => !isCardFullyOutsideWorkspace(card, region))
+  const required = getRequiredRegion(overlappingCards)
+  const minimum = getEmptyMinimumSize()
+  const left = required ? Math.min(region.x, required.x) : region.x
+  const top = required ? Math.min(region.y, required.y) : region.y
+  const right = Math.max(
+    left + width,
+    required ? required.x + required.width : left + minimum.width,
+    left + minimum.width
+  )
+  const bottom = Math.max(
+    top + height,
+    required ? required.y + required.height : top + minimum.height,
+    top + minimum.height
+  )
+  const x = floorToGrid(left)
+  const y = floorToGrid(top)
   return {
-    ...region,
-    width: ceilToGrid(Math.max(minimum.width, width)),
-    height: ceilToGrid(Math.max(minimum.height, height))
+    x,
+    y,
+    width: ceilToGrid(right) - x,
+    height: ceilToGrid(bottom) - y
   }
+}
+
+function snapToGrid(value: number): number {
+  return Math.round(value / KUBO_GRID_SIZE) * KUBO_GRID_SIZE
 }

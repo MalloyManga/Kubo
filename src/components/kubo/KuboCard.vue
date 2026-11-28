@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Capacitor } from '@capacitor/core'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { Calendar, Clock, FileText, GripHorizontal, Image as ImageIcon, Link2, ListChecks, Minus } from 'lucide-vue-next'
 import {
   getCardSizePreset,
@@ -77,6 +79,10 @@ let resizePressTimer: number | undefined
 let resizePressStart = { x: 0, y: 0 }
 let resizePressMoved = false
 let resizeMenuTriggered = false
+let dragPressTimer: number | undefined
+let dragPressStart = { x: 0, y: 0 }
+let dragPressPointerId: number | null = null
+let dragPressTarget: HTMLElement | null = null
 
 onMounted(() => {
   clockTimer = window.setInterval(() => {
@@ -88,6 +94,7 @@ onBeforeUnmount(() => {
   if (clockTimer !== undefined) window.clearInterval(clockTimer)
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
   if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
+  if (dragPressTimer !== undefined) window.clearTimeout(dragPressTimer)
 })
 
 const presetId = computed(() => resolveCardSizePresetId(props.card))
@@ -192,25 +199,86 @@ const cardInlineStyle = computed(() => {
 
 let pointerDownAt = { x: 0, y: 0 }
 
-function handleCardPointerDown(event: PointerEvent) {
-  pointerDownAt = {
-    x: event.clientX,
-    y: event.clientY
-  }
+function isInteractiveCardTarget(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest('button, input, textarea, select, a, [data-resize-handle], [data-testid="card-edit-delete"]'))
+}
 
-  if (!props.isEditing) return
-  emit('select-card', props.card.id)
-  const target = event.target as HTMLElement | null
-  if (target?.closest('[data-testid="card-edit-delete"], [data-resize-handle]')) return
-
+function beginCardDrag(event: PointerEvent, currentTarget: HTMLElement | null) {
   event.preventDefault()
-  const currentTarget = event.currentTarget as HTMLElement | null
   currentTarget?.setPointerCapture?.(event.pointerId)
   if (props.layout === 'freeform') {
     emit('drag-start', { cardId: props.card.id, event })
   } else {
     emit('grid-drag-start', { cardId: props.card.id, event })
   }
+}
+
+function clearDragPress() {
+  if (dragPressTimer !== undefined) window.clearTimeout(dragPressTimer)
+  dragPressTimer = undefined
+  dragPressPointerId = null
+  dragPressTarget = null
+  window.removeEventListener('pointermove', handleDragPressMove)
+  window.removeEventListener('pointerup', handleDragPressEnd)
+  window.removeEventListener('pointercancel', handleDragPressEnd)
+}
+
+function handleDragPressMove(event: PointerEvent) {
+  if (event.pointerId !== dragPressPointerId) return
+  if (Math.hypot(event.clientX - dragPressStart.x, event.clientY - dragPressStart.y) <= 8) return
+  clearDragPress()
+}
+
+function handleDragPressEnd(event: PointerEvent) {
+  if (event.pointerId === dragPressPointerId) clearDragPress()
+}
+
+async function vibrateForDragPress() {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return
+  try {
+    await Haptics.impact({ style: ImpactStyle.Medium })
+  } catch {
+    return
+  }
+}
+
+function handleCardPointerDown(event: PointerEvent) {
+  pointerDownAt = {
+    x: event.clientX,
+    y: event.clientY
+  }
+
+  const target = event.target
+  if (isInteractiveCardTarget(target)) return
+  const currentTarget = event.currentTarget as HTMLElement | null
+
+  if (props.isEditing || event.pointerType === 'mouse') {
+    if (props.isEditing) emit('select-card', props.card.id)
+    beginCardDrag(event, currentTarget)
+    return
+  }
+
+  if (!(target instanceof Element) || !target.closest('[data-card-header]')) return
+  event.preventDefault()
+  clearDragPress()
+  dragPressStart = { x: event.clientX, y: event.clientY }
+  dragPressPointerId = event.pointerId
+  dragPressTarget = currentTarget
+  dragPressTimer = window.setTimeout(() => {
+    dragPressTimer = undefined
+    const pressEvent = event
+    const pressTarget = dragPressTarget
+    dragPressPointerId = null
+    dragPressTarget = null
+    window.removeEventListener('pointermove', handleDragPressMove)
+    window.removeEventListener('pointerup', handleDragPressEnd)
+    window.removeEventListener('pointercancel', handleDragPressEnd)
+    void vibrateForDragPress()
+    beginCardDrag(pressEvent, pressTarget)
+  }, 320)
+  window.addEventListener('pointermove', handleDragPressMove)
+  window.addEventListener('pointerup', handleDragPressEnd)
+  window.addEventListener('pointercancel', handleDragPressEnd)
 }
 
 function handleCardClick(event: MouseEvent) {

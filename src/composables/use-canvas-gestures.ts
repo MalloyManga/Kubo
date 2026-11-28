@@ -62,6 +62,7 @@ export function useCanvasGestures(
   const freeformPreviewCards = ref<CanvasCard[] | null>(null)
   const resizeOrigin = ref({ startPointerX: 0, startPointerY: 0, startWidth: 288, startHeight: 264 })
   const isPanning = ref(false)
+  const isCanvasDragging = ref(false)
   const panOffset = ref({ startPointerX: 0, startPointerY: 0, startPanX: 0, startPanY: 0 })
   const freeformBoundary = ref({ left: false, right: false, top: false, bottom: false })
   const workspaceRejected = ref(false)
@@ -157,6 +158,7 @@ export function useCanvasGestures(
     if (target?.closest('[data-card-id], button, input, textarea, select, [data-no-pan]')) return
     if (props.layout !== 'freeform') return
     isPanning.value = true
+    isCanvasDragging.value = false
     panOffset.value = { startPointerX: event.clientX, startPointerY: event.clientY, startPanX: props.settings.panX, startPanY: props.settings.panY }
   }
 
@@ -278,10 +280,13 @@ export function useCanvasGestures(
     }
 
     if (isPanning.value) {
+      const dx = event.clientX - panOffset.value.startPointerX
+      const dy = event.clientY - panOffset.value.startPointerY
+      if (!isCanvasDragging.value && Math.hypot(dx, dy) >= 4) isCanvasDragging.value = true
       const clamped = clampCanvasPanToBounds(
         {
-          x: panOffset.value.startPanX + event.clientX - panOffset.value.startPointerX,
-          y: panOffset.value.startPanY + event.clientY - panOffset.value.startPointerY
+          x: panOffset.value.startPanX + dx,
+          y: panOffset.value.startPanY + dy
         },
         props.cards,
         viewportRef.value?.clientWidth ?? 0,
@@ -362,6 +367,7 @@ export function useCanvasGestures(
     gridSnapTarget.value = null
     gridDragTargetId.value = null
     isPanning.value = false
+    isCanvasDragging.value = false
     clearBoundaryState()
   }
 
@@ -374,7 +380,7 @@ export function useCanvasGestures(
     clampCurrentPanToBounds, clearBoundaryState, dragSnapTarget, dragVisualDelta, draggingCard,
     draggingCardId, freeformBoundary, freeformPreviewCards, gridDraggingCardId, gridDragVisualPos,
     gridSnapTarget, handleCanvasPointerDown, handlePointerMove, handlePointerUp, handleTouchMove,
-    isPanning, resizePreviewRect, resizeSnapPreset, resizingCard, resizingCardId, startCardDrag,
+    isPanning, isCanvasDragging, resizePreviewRect, resizeSnapPreset, resizingCard, resizingCardId, startCardDrag,
     startCardResize, startGridCardDrag
   }
 }

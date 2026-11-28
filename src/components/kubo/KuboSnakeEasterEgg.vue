@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   buildSnakeBlockedCells,
   createSnakeGame,
@@ -29,6 +29,12 @@ interface BoardSnapshot {
   blockedCells: Set<string>
 }
 
+const props = withDefaults(defineProps<{
+  isPanning?: boolean
+}>(), {
+  isPanning: false
+})
+
 const eligible = ref(false)
 const reducedMotion = ref(false)
 const paused = ref(false)
@@ -42,7 +48,6 @@ const renderRevision = ref(0)
 let tickTimer: number | undefined
 let introTimer: number | undefined
 let deathTimer: number | undefined
-let avatarTimer: number | undefined
 let idleTimer: number | undefined
 let resizeObserver: ResizeObserver | null = null
 let motionQuery: MediaQueryList | null = null
@@ -129,27 +134,13 @@ function readBoard(): BoardSnapshot | null {
   }
 }
 
-function hasAvatarClearance(currentBoard: BoardSnapshot, cell: SnakePoint, radius = 2): boolean {
-  for (let y = -radius; y <= radius; y += 1) {
-    for (let x = -radius; x <= radius; x += 1) {
-      const point = { x: cell.x + x, y: cell.y + y }
-      if (point.x < 0 || point.y < 0 || point.x >= currentBoard.columns || point.y >= currentBoard.rows) return false
-      if (currentBoard.blockedCells.has(`${point.x},${point.y}`)) return false
-    }
-  }
-  return true
-}
-
-function placeAvatar(force = false) {
+function placeAvatar() {
   if (phase.value !== 'idle') return
   const nextBoard = readBoard()
   board.value = nextBoard
-  if (!nextBoard) {
-    avatarCell.value = null
-    return
-  }
-  if (!force && avatarCell.value && hasAvatarClearance(nextBoard, avatarCell.value)) return
-  avatarCell.value = findSnakeAvatarCell(nextBoard.columns, nextBoard.rows, nextBoard.blockedCells)
+  avatarCell.value = nextBoard
+    ? findSnakeAvatarCell(nextBoard.columns, nextBoard.rows, nextBoard.blockedCells)
+    : null
 }
 
 function scheduleIdleAvatar() {
@@ -161,12 +152,23 @@ function scheduleIdleAvatar() {
   }, IDLE_AVATAR_MS)
 }
 
-function handleUserActivity(event?: Event) {
+function hideAvatarAndRestartIdle() {
   if (phase.value !== 'idle') return
-  if (event?.target instanceof Element && event.target.closest('[data-testid="kubo-snake-avatar"]')) return
   avatarCell.value = null
   scheduleIdleAvatar()
 }
+
+function handleCanvasPanChange(panning: boolean) {
+  if (panning) {
+    if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+    idleTimer = undefined
+    avatarCell.value = null
+    return
+  }
+  scheduleIdleAvatar()
+}
+
+watch(() => props.isPanning, handleCanvasPanChange)
 
 function clearGameTimers() {
   if (tickTimer !== undefined) window.clearInterval(tickTimer)
@@ -213,7 +215,7 @@ function scheduleDeath() {
     phase.value = 'idle'
     game.value = null
     visibleSegments.value = 1
-    placeAvatar()
+    scheduleIdleAvatar()
   }, reducedMotion.value ? 120 : DEATH_MS)
 }
 
@@ -258,7 +260,7 @@ function startGame() {
     initialLength: 4
   })
   if (!nextGame) {
-    placeAvatar()
+    scheduleIdleAvatar()
     return
   }
   board.value = currentBoard
@@ -274,7 +276,7 @@ function exitGame() {
   game.value = null
   visibleSegments.value = 1
   paused.value = false
-  placeAvatar()
+  scheduleIdleAvatar()
 }
 
 function pauseGame() {
@@ -302,8 +304,7 @@ function handleVisibilityChange() {
 }
 
 function handleViewportChange() {
-  if (phase.value === 'idle') placeAvatar(true)
-  else exitGame()
+  if (phase.value !== 'idle') exitGame()
 }
 
 function directionForKey(key: string): SnakeDirection | null {
@@ -326,11 +327,7 @@ function directionForKey(key: string): SnakeDirection | null {
 }
 
 function handleKeyDown(event: KeyboardEvent) {
-  if (!eligible.value) return
-  if (phase.value === 'idle') {
-    handleUserActivity(event)
-    return
-  }
+  if (!eligible.value || phase.value === 'idle') return
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -345,8 +342,11 @@ function handleKeyDown(event: KeyboardEvent) {
 }
 
 function handleDocumentPointerDown(event: PointerEvent) {
-  if (phase.value === 'idle') return
   const target = event.target
+  if (phase.value === 'idle') {
+    if (target instanceof Element && target.closest('[data-card-id]')) hideAvatarAndRestartIdle()
+    return
+  }
   if (target instanceof Element && target.closest('[data-testid="kubo-snake-avatar"]')) return
   exitGame()
 }
@@ -373,24 +373,19 @@ onMounted(() => {
   window.addEventListener('resize', handleViewportChange)
   window.addEventListener('scroll', handleViewportChange, true)
   window.addEventListener('keydown', handleKeyDown, true)
-  window.addEventListener('pointerdown', handleUserActivity, { passive: true })
   document.addEventListener('pointerdown', handleDocumentPointerDown, true)
   document.addEventListener('visibilitychange', handleVisibilityChange)
-  avatarTimer = window.setInterval(placeAvatar, 500)
-  placeAvatar()
   scheduleIdleAvatar()
 })
 
 onBeforeUnmount(() => {
   clearGameTimers()
-  if (avatarTimer !== undefined) window.clearInterval(avatarTimer)
   if (idleTimer !== undefined) window.clearTimeout(idleTimer)
   resizeObserver?.disconnect()
   motionQuery?.removeEventListener?.('change', handleMotionChange)
   window.removeEventListener('resize', handleViewportChange)
   window.removeEventListener('scroll', handleViewportChange, true)
   window.removeEventListener('keydown', handleKeyDown, true)
-  window.removeEventListener('pointerdown', handleUserActivity)
   document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })

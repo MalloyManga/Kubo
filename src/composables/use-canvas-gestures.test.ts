@@ -63,6 +63,22 @@ describe('canvas gestures', () => {
     expect(emitted[0].find((card) => card.id === 'b')?.y).not.toBe(0)
   })
 
+  it('only marks canvas dragging after the pointer moves past the threshold', () => {
+    const { gestures, props } = createHarness()
+    props.layout = 'freeform'
+    gestures.handleCanvasPointerDown({ clientX: 400, clientY: 300, target: null } as unknown as PointerEvent)
+    expect(gestures.isCanvasDragging.value).toBe(false)
+
+    gestures.handlePointerMove({ clientX: 402, clientY: 300 } as PointerEvent)
+    expect(gestures.isCanvasDragging.value).toBe(false)
+
+    gestures.handlePointerMove({ clientX: 405, clientY: 300 } as PointerEvent)
+    expect(gestures.isCanvasDragging.value).toBe(true)
+
+    gestures.handlePointerUp()
+    expect(gestures.isCanvasDragging.value).toBe(false)
+  })
+
   it('clamps freeform panning, fades an idle boundary, and recovers when dragging inward', () => {
     vi.useFakeTimers()
     const { gestures, props } = createHarness()

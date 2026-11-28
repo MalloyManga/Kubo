@@ -62,6 +62,7 @@ const emit = defineEmits<{
   'update:settings': [settings: CanvasSettings]
   'update:isEditing': [value: boolean]
   'update:resizeDockOpen': [value: boolean]
+  'pan-change': [value: boolean]
   'operate-card': []
   'clear-search': []
   'ask-kubo': [prompt: string]
@@ -97,9 +98,11 @@ const {
   dispose: disposeCanvasGestures, clampCurrentPanToBounds, clearBoundaryState, dragSnapTarget, dragVisualDelta, draggingCard,
   draggingCardId, freeformBoundary, freeformPreviewCards, gridDraggingCardId, gridDragVisualPos,
   gridSnapTarget, handleCanvasPointerDown, handlePointerMove, handlePointerUp, handleTouchMove,
-  isPanning, resizePreviewRect, resizeSnapPreset, resizingCard, resizingCardId, startCardDrag,
+  isPanning, isCanvasDragging, resizePreviewRect, resizeSnapPreset, resizingCard, resizingCardId, startCardDrag,
   startCardResize, startGridCardDrag
 } = gestures
+
+watch(isCanvasDragging, (dragging) => emit('pan-change', dragging), { flush: 'sync' })
 
 const selectedEditCard = computed(() => (
   props.cards.find((c) => c.id === selectedEditCardId.value) ?? null
