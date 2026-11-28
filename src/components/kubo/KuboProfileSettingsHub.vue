@@ -131,6 +131,9 @@ const tabSlideTransitionName = ref<'kubo-tab-next' | 'kubo-tab-prev'>('kubo-tab-
 const shareCopied = ref(false)
 const avatarInputRef = ref<HTMLInputElement | null>(null)
 const userAvatarInputRef = ref<HTMLInputElement | null>(null)
+const avatarMenuOpen = ref(false)
+const avatarMenuTriggerRef = ref<HTMLButtonElement | null>(null)
+const avatarMenuRef = ref<HTMLElement | null>(null)
 
 // Persona & Docs drafts
 const userNameDraft = ref(props.identity.userName || props.identity.displayName)
@@ -177,6 +180,7 @@ const activeTabIndex = computed(() => Math.max(0, tabs.value.findIndex((t) => t.
 
 function selectSection(nextSection: SettingsSection) {
   if (nextSection === activeSection.value) return
+  avatarMenuOpen.value = false
   const prevIdx = tabs.value.findIndex((t) => t.id === activeSection.value)
   const nextIdx = tabs.value.findIndex((t) => t.id === nextSection)
   tabSlideTransitionName.value = nextIdx >= prevIdx ? 'kubo-tab-next' : 'kubo-tab-prev'
@@ -214,6 +218,7 @@ function syncDraftsFromProps() {
 }
 
 watch(() => props.open, (isOpen) => {
+  avatarMenuOpen.value = false
   if (isOpen) {
     activeSection.value = props.initialSection ?? 'persona'
     activeDocEditor.value = null
@@ -222,6 +227,7 @@ watch(() => props.open, (isOpen) => {
 })
 
 watch(() => props.initialSection, (nextSection) => {
+  avatarMenuOpen.value = false
   if (props.open && nextSection) {
     activeSection.value = nextSection
     activeDocEditor.value = null
@@ -234,6 +240,7 @@ watch(() => props.identity, () => {
 
 watch(() => props.agentPresets.focusedPresetId, () => {
   activeDocEditor.value = null
+  avatarMenuOpen.value = false
   swipeOffset.value = 0
   syncDraftsFromProps()
 })
@@ -268,8 +275,22 @@ const latestMemoryDate = computed(() => {
 })
 const soulFormattedDate = computed(() => formatIdentityDate(previewIdentity.value.soulUpdatedAt))
 
+function toggleAvatarMenu() {
+  if (isLockedPreview.value) return
+  avatarMenuOpen.value = !avatarMenuOpen.value
+}
+
+function handleAvatarMenuPointerDown(event: PointerEvent) {
+  if (!avatarMenuOpen.value) return
+  const target = event.target as Node | null
+  if (!target) return
+  if (avatarMenuTriggerRef.value?.contains(target) || avatarMenuRef.value?.contains(target)) return
+  avatarMenuOpen.value = false
+}
+
 function triggerAvatarUpload() {
   if (isLockedPreview.value) return
+  avatarMenuOpen.value = false
   avatarInputRef.value?.click()
 }
 
@@ -292,16 +313,12 @@ function handleAvatarFileChange(event: Event) {
   input.value = ''
 }
 
-function toggleKuborAvatarMode() {
+function showKuborOrbAvatar() {
   if (isLockedPreview.value) return
-  const preset = focusedPreset.value
-  const nextMode = preset.avatarMode === 'orb' ? 'image' : 'orb'
-  const nextAvatarUrl = nextMode === 'image'
-    ? preset.agentAvatarUrl || focusedDefinition.value.avatarUrl
-    : ''
+  avatarMenuOpen.value = false
   emit('update:identity', {
     ...previewIdentity.value,
-    agentAvatarUrl: nextAvatarUrl
+    agentAvatarUrl: ''
   })
 }
 
@@ -503,6 +520,10 @@ function cancelPersonaSwipe() {
 
 function handleHubEscape(event: KeyboardEvent) {
   if (!props.open || event.key !== 'Escape' || event.isComposing) return
+  if (avatarMenuOpen.value) {
+    avatarMenuOpen.value = false
+    return
+  }
   if (activeDocEditor.value) {
     activeDocEditor.value = null
     return
@@ -512,10 +533,12 @@ function handleHubEscape(event: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleHubEscape)
+  document.addEventListener('pointerdown', handleAvatarMenuPointerDown)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleHubEscape)
+  document.removeEventListener('pointerdown', handleAvatarMenuPointerDown)
 })
 </script>
 
@@ -749,24 +772,60 @@ onBeforeUnmount(() => {
                   </div>
                   <template v-if="!isLockedPreview">
                     <button
+                      ref="avatarMenuTriggerRef"
                       type="button"
-                      data-testid="toggle-kubor-avatar-mode"
-                      :aria-label="previewIdentity.agentAvatarUrl ? t('settings.showOrbAvatar') : t('settings.showStaticAvatar')"
-                      class="kubo-glass absolute right-9 bottom-0 flex h-8 w-8 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 active:scale-95 dark:text-zinc-200"
-                      @click="toggleKuborAvatarMode"
-                    >
-                      <Orbit v-if="previewIdentity.agentAvatarUrl" class="h-3.5 w-3.5" />
-                      <Image v-else class="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="upload-agent-avatar"
-                      :aria-label="t('settings.uploadAgentAvatar')"
+                      data-testid="open-agent-avatar-menu"
+                      :aria-label="t('settings.agentAvatarMenu')"
+                      aria-haspopup="menu"
+                      :aria-expanded="avatarMenuOpen"
+                      aria-controls="agent-avatar-menu"
                       class="kubo-glass absolute right-0 bottom-0 flex h-8 w-8 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 active:scale-95 dark:text-zinc-200"
-                      @click="triggerAvatarUpload"
+                      @click="toggleAvatarMenu"
                     >
                       <Pencil class="h-3.5 w-3.5" />
                     </button>
+                    <Transition
+                      enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      enter-from-class="opacity-0 translate-y-2 scale-[0.97]"
+                      enter-to-class="opacity-100 translate-y-0 scale-100"
+                      leave-active-class="transition duration-140 ease-in"
+                      leave-from-class="opacity-100 translate-y-0 scale-100"
+                      leave-to-class="opacity-0 translate-y-1 scale-[0.98]"
+                    >
+                      <div
+                        v-if="avatarMenuOpen"
+                        id="agent-avatar-menu"
+                        ref="avatarMenuRef"
+                        role="menu"
+                        :aria-label="t('settings.agentAvatarMenu')"
+                        data-testid="agent-avatar-menu"
+                        class="kubo-glass p-1.5 text-zinc-900 dark:text-zinc-100"
+                        :class="isMobile
+                          ? 'fixed inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[60] rounded-[24px]'
+                          : 'absolute top-[calc(100%+0.75rem)] right-0 z-30 w-44 rounded-[22px]'"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="use-orb-avatar"
+                          class="flex min-h-10 w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 transition hover:bg-white/75 active:scale-[0.98] dark:text-zinc-200 dark:hover:bg-white/10"
+                          @click="showKuborOrbAvatar"
+                        >
+                          <Orbit class="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                          <span>{{ t('settings.showOrbAvatar') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="upload-agent-avatar"
+                          class="flex min-h-10 w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 transition hover:bg-white/75 active:scale-[0.98] dark:text-zinc-200 dark:hover:bg-white/10"
+                          @click="triggerAvatarUpload"
+                        >
+                          <Image class="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                          <span>{{ t('settings.uploadAgentAvatar') }}</span>
+                        </button>
+                      </div>
+                    </Transition>
                   </template>
                 </div>
 
