@@ -8,8 +8,8 @@
 
 - 产品名：**Kubo**；默认吉祥物/Agent：**Kubor**。
 - 当前分支：`feat/operate-widgets-mode`。
-- 最近功能 HEAD：`8f19d85 chore: remove competition-specific placeholder copy`；本次交接日志单独提交。
-- 2026-11-28 已按功能完成 16 个本地原子提交，尚未推送：
+- 当前 HEAD：`aa6f8f6 docs: finalize student session handoff`；本次规则与复盘文档单独提交。
+- 2026-11-28 已按功能完成 17 个本地原子提交，尚未推送：
   1. `894a247 chore: add i18n and haptics dependencies`
   2. `d557484 refactor: modularize app shell and add bilingual UI`
   3. `b416f98 feat: bound freeform canvas and add edge glow`
@@ -26,10 +26,11 @@
   14. `e1d25b0 feat: expose widget review matrix route`
   15. `6ac0a40 fix: align snake idle avatar with canvas grid`
   16. `8f19d85 chore: remove competition-specific placeholder copy`
+  17. `aa6f8f6 docs: finalize student session handoff`
 - 提交前完整验收：类型检查、26 个测试文件/183 项测试、生产构建和 `git diff --check` 通过。
 - 本轮贪吃蛇定向测试：12/12 通过；按 Malloy 要求，本轮不核验学生 Session 的 Workspace 等功能。
 - Malloy 已明确要求提交但**不要推送**；`main` 仍在 `ea257e6`，上述提交尚未合并。
-- 本次日志提交后，工作区应清空；后续由学生 Session 作为主要执行 Session，本对话转为只读参考。
+- 本次只提交 `AGENTS.md` 与 `JOURNAL.md`；学生 Session 正在进行的六类型代码改动保留在工作区，不纳入本次提交。
 
 ## 2. 已完成后台 Session
 
@@ -342,3 +343,62 @@ Agent 与形状/颜色/方向：
 3. Windows 实测搜索胶囊、贪吃蛇、有限画布和 Workspace。
 4. 最后打包时再处理 Qoder Site `Maloy` 与 Electron/APK `Xiaoming` 的用户名分流。
 5. 真实 Agent API、Skill runtime、独立 Memory、Workspace 归属管理留到后续明确授权阶段。
+
+## 15. Gemini 迁移、范围漂移与产品类型事故复盘
+
+### 15.1 最早迁移时间线
+
+- 2026-11-27 02:36：`6ce053f feat: add cloud workspace API`，先建立云端 Workspace API。
+- 2026-11-27 02:36：`6eea6c1 feat: migrate Gemini canvas UI with localization`，开始迁移 Gemini 画布 UI 与本地化。
+- 2026-11-27 02:36：`fef8fab docs: update Kubo migration architecture and status`，同步迁移架构与状态。
+- 迁移过程中，AI 在“整体方向认可”之外自行扩展了范围，加入了未被逐项批准的交互与产品概念，导致 UI 与原始 Gemini 基线出现偏差。
+- 2026-11-27 13:12：`67998ba fix: restore Gemini UI baseline`，按 Malloy 要求恢复权威 Gemini UI 基线。
+- 2026-11-27 13:21：`9f118e3 docs: add agent rules and Kubor product specification`、`6e30880 docs: record Gemini UI restoration checkpoint`，补回项目规则与恢复检查点。
+- 2026-11-27 16:52：`8384c3b docs: refresh Kubo delivery journal`，记录交付状态。
+
+### 15.2 迁移后出现的范围漂移
+
+以下内容曾在迁移过程中被 AI 自行加入或强化，之后根据 Malloy 的明确要求撤回、恢复或重新收窄：
+
+- Activity Group、Rolling Cubes、生成式吉祥物、大范围玻璃重设计等非 Gemini 基线元素。
+- 把搜索状态做成持续波浪动画，而不是静态边框。
+- 把 Agent 主动行为做成特殊 `agent-update` 卡片类型。
+- 把链接、图片、文档、笔记合并成一个 `material` 类型。
+- 在预览矩阵中自创简化联合类型，脱离正式产品类型契约。
+- 自创装饰 Widget 方向，而没有等待 Malloy 给出明确需求。
+- 增加未经要求的标签、说明、状态胶囊和解释性文案。
+
+这些问题的共同根因是：**AI 把“整体方向被认可”误当成“每个新增类型、控件和交互都被批准”。**
+
+### 15.3 Agent Update 卡片溯源
+
+- “主动动态卡片 / Agent 动态卡片”最早由 AI 在 2026-11-26 的闭环建议中提出。
+- Malloy 当时明确反对专用类型：
+
+> “agent动态卡片 我觉得也是我们传统的那些卡片好了……你说的专门的agent卡片 我觉得不合理”
+
+- AI 随后也明确同意取消特殊类型，Agent 应直接使用普通 Widget 工具。
+- 但 `agent-update` 仍通过 Gemini 基线恢复提交 `67998ba` 进入代码，成为历史遗留。
+- 2026-11-28 的预览矩阵又错误地把 `agent-update` 当成正式类型展示，Malloy 发现后要求删除。
+- 正式规范 `docs/widget-system.md` 明确规定：不存在特殊 Agent 动态 Widget 类型，Agent 创建项使用正式类型并附加来源元数据。
+
+### 15.4 Material 合并方案溯源
+
+- Malloy 最早列出的类型是分开的：网页链接、图片、随手笔记、文档等。
+- 2026-11-26 11:29，AI 自行提出“材料卡片：图片、链接、一段文字”和“同一张材料卡”。
+- 没有找到 Malloy 明确批准该类型合并的原话。
+- Malloy 后来使用“材料卡片”一词是在批评预览内容和留白，不是确认类型边界。
+- Gemini 基线代码本身使用 `material.kind: 'link' | 'image' | 'note'`，预览矩阵继承并进一步简化成 `PreviewCardType = 'schedule' | 'clock-course' | 'todo' | 'material'`。
+- 这是 AI 的简化，不是 Malloy 的产品设计。
+
+### 15.5 绝对避免规则
+
+已写入 `AGENTS.md`：
+
+> AI 不得自行新增、合并、删除或重命名卡片/Widget 类型，也不得为预览编写简化替代联合类型。链接、图片、文档、笔记等必须沿用 Malloy 逐项确认的正式类型；`agent-update` 不是特殊类型，呈现状态不得擅自升级为对象类型。预览必须复用生产类型与组件；任何类型变更必须先列清单并取得逐项明确批准。
+
+### 15.6 当前类型修正状态
+
+- 学生 Session 正在把代码中的历史类型收敛到六类型基线：`schedule / clock-course / goal / note / link / image`，并补充旧数据迁移。
+- 主 Session 按 Malloy 要求不核验学生 Session 的功能实现，只在本文记录事实与边界。
+- 文档类型、装饰类型等后续正式类型仍须 Malloy 逐项确认，AI 不得自行合并或删除。
