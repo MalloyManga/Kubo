@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { ArrowLeft, Check, Copy, Globe, Layers, Mail, Sparkles } from 'lucide-vue-next'
+import { ArrowLeft, Check, Copy, Layers, Sparkles } from 'lucide-vue-next'
 import helpSupportFamily from '../../assets/kubo-help-support-family.png'
 import { KUBO_APP_VERSION } from '../../core/kubo-username'
 
@@ -63,14 +63,14 @@ onBeforeUnmount(() => {
         </header>
 
         <div class="mx-auto max-w-2xl px-6 pt-4 pb-16">
-          <!-- Team Hero -->
+          <!-- Help Hero -->
           <div class="pb-8 border-b border-zinc-900/8 dark:border-white/10">
-            <p class="text-xs font-medium tracking-wide text-[#02A3FE]">Kubo Team</p>
+            <p class="text-xs font-medium tracking-wide text-[#02A3FE]">Kubo</p>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
-              关于我们与使用支持
+              帮助与支持
             </h1>
             <p class="mt-3 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Kubo 由热爱自由探索与知识工具的一支独立学生团队打造。我们相信个人学习工具不该是被塞满按钮的后台，而是一块由你自己布置的安静画布——Kubor 只是住在角落里陪你整理思路、守望时间的朋友。
+              Kubo 是一块由你自己布置的学习画布，Kubor 会陪你整理思路、守望时间。
             </p>
           </div>
 
@@ -102,22 +102,6 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="flex items-start gap-4 py-6">
-              <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
-                <Globe class="h-5 w-5" />
-              </div>
-              <div>
-                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">团队与反馈渠道</h2>
-                <p class="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  如果你在使用中遇到同步、截屏识图或画布排版建议，欢迎带着下方空间识别码联系 Kubo 开发团队。
-                </p>
-                <div class="mt-3 inline-flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
-                  <Mail class="h-3.5 w-3.5 text-zinc-400" />
-                  <span>github.com/MalloyManga/Kubo</span>
-                </div>
-              </div>
-            </div>
           </div>
 
           <!-- Support Identifiers -->
