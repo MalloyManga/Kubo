@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Github, RefreshCw } from 'lucide-vue-next'
-import type { CanvasCard } from '../../core/kubo-canvas-types'
+import type { CanvasCard, GitHubContributionDay } from '../../core/kubo-canvas-types'
 
 const props = defineProps<{ card: CanvasCard }>()
 const emit = defineEmits<{ connect: []; refresh: [] }>()
 
 const variant = computed(() => props.card.githubVariant ?? 'contributions-small')
 const days = computed(() => props.card.githubContributionDays ?? [])
+const calendarDays = computed(() => {
+  const first = days.value[0]
+  if (!first) return [] as Array<GitHubContributionDay | null>
+  const firstDate = new Date(`${first.date}T00:00:00Z`)
+  const leadingEmptyDays = Number.isNaN(firstDate.getTime()) ? 0 : firstDate.getUTCDay()
+  const cells: Array<GitHubContributionDay | null> = [
+    ...Array.from({ length: leadingEmptyDays }, () => null),
+    ...days.value
+  ]
+  while (cells.length % 7 !== 0) cells.push(null)
+  return cells
+})
 const pullRequests = computed(() => props.card.githubPullRequests ?? [])
 const connected = computed(() => Boolean(props.card.githubConnected))
 
@@ -92,23 +104,27 @@ function level(count: number) {
           <p class="text-xs text-zinc-500 dark:text-zinc-400">
             <span class="font-semibold text-zinc-900 dark:text-white">{{ card.githubContributionCount ?? 0 }}</span> contributions
           </p>
-          <div
-            class="mt-3 grid flex-1 grid-flow-col gap-1"
-            :style="{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))', gridAutoColumns: variant === 'contributions-large' ? 'minmax(0, 1fr)' : '3px' }"
-          >
-            <span
-              v-for="day in days"
-              :key="day.date"
-              class="aspect-square rounded-[2px]"
-              :class="[
-                level(day.count) === 0 ? 'bg-zinc-100 dark:bg-white/8' : '',
-                level(day.count) === 1 ? 'bg-emerald-200 dark:bg-emerald-900' : '',
-                level(day.count) === 2 ? 'bg-emerald-400 dark:bg-emerald-700' : '',
-                level(day.count) === 3 ? 'bg-emerald-500 dark:bg-emerald-500' : '',
-                level(day.count) === 4 ? 'bg-emerald-700 dark:bg-emerald-300' : ''
-              ]"
-              :title="`${day.date}: ${day.count}`"
-            ></span>
+          <div class="mt-3 flex min-h-0 flex-1 items-center">
+            <div
+              class="grid w-full grid-flow-col gap-[2px]"
+              :style="{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))', gridAutoColumns: 'minmax(0, 1fr)' }"
+            >
+              <template v-for="(day, index) in calendarDays" :key="day?.date ?? `empty-${index}`">
+                <span
+                  v-if="day"
+                  class="aspect-square rounded-[1px]"
+                  :class="[
+                    level(day.count) === 0 ? 'bg-[#ebedf0] dark:bg-[#161b22]' : '',
+                    level(day.count) === 1 ? 'bg-[#9be9a8] dark:bg-[#0e4429]' : '',
+                    level(day.count) === 2 ? 'bg-[#40c463] dark:bg-[#006d32]' : '',
+                    level(day.count) === 3 ? 'bg-[#30a14e] dark:bg-[#26a641]' : '',
+                    level(day.count) === 4 ? 'bg-[#216e39] dark:bg-[#39d353]' : ''
+                  ]"
+                  :title="`${day.date}: ${day.count}`"
+                ></span>
+                <span v-else class="aspect-square"></span>
+              </template>
+            </div>
           </div>
         </div>
       </template>
