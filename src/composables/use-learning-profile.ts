@@ -9,12 +9,11 @@ import {
   setReviewMastered
 } from '../core/profile'
 import type { AnalysisResult, JapaneseLevel, UserProfile, WordAnalysis } from '../core/types'
-
-const PROFILE_KEY = 'studylens.profile'
+import { PROFILE_STORAGE_KEY } from '../core/storage-keys'
 
 function loadProfile(): UserProfile {
   try {
-    const stored = localStorage.getItem(PROFILE_KEY)
+    const stored = localStorage.getItem(PROFILE_STORAGE_KEY)
     return stored ? parseUserProfile(JSON.parse(stored)) : createDefaultProfile()
   } catch {
     return createDefaultProfile()
@@ -32,7 +31,7 @@ export function useLearningProfile(
 
   watch(profile, (value) => {
     try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(value))
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(value))
     } catch {
       onNotice('学习记录无法保存，本次使用不受影响。')
     }

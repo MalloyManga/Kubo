@@ -6,6 +6,7 @@ import {
   resizeKuboWorkspaceRegion
 } from '../../core/kubo-workspace'
 import type { CanvasCard, KuboWorkspaceRegion } from '../../core/kubo-canvas-types'
+import { KUBO_TEST_IDS } from '../../core/kubo-test-ids'
 
 const props = defineProps<{
   region: KuboWorkspaceRegion
@@ -126,7 +127,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    data-testid="kubo-workspace-region"
+    :data-testid="KUBO_TEST_IDS.workspaceRegion"
     data-no-pan
     class="pointer-events-auto absolute cursor-grab rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)] active:cursor-grabbing"
     :style="{

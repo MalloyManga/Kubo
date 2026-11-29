@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   X
 } from 'lucide-vue-next'
-import type { AgentMemory, AgentState } from '../../core/agent-types'
+import type { AccountSyncStatus, AgentMemory, AgentState } from '../../core/agent-types'
 import {
   getKuboAgentPresetDefinition,
   KUBO_AGENT_PRESET_IDS,
@@ -42,6 +42,7 @@ import {
 } from '../../core/kubo-username'
 import { memoriesToMarkdown } from '../../core/agent-store'
 import type { LanguagePreference } from '../../core/locale'
+import type { ProviderChoice } from '../../core/provider-types'
 import KuboAgentCompass from './KuboAgentCompass.vue'
 import DiscreteSlider from './DiscreteSlider.vue'
 import KuboCanvasSettings from './KuboCanvasSettings.vue'
@@ -78,10 +79,10 @@ const props = withDefaults(defineProps<{
   accountRestoring: boolean
   accountSyncing: boolean
   accountSigningOut: boolean
-  accountSyncStatus: 'idle' | 'syncing' | 'synced' | 'error'
+  accountSyncStatus: AccountSyncStatus
   accountError: string
   accountNotice: string
-  provider: 'lm-studio' | 'deepseek'
+  provider: ProviderChoice
   modelId: string
   baseUrl: string
   apiKey: string
@@ -116,7 +117,7 @@ const emit = defineEmits<{
   'add-source': [payload: { url: string; keywords: string[] }]
   'remove-source': [string]
   'scan-sources': []
-  'update:provider': ['lm-studio' | 'deepseek']
+  'update:provider': [ProviderChoice]
   'update:modelId': [string]
   'update:baseUrl': [string]
   'update:apiKey': [string]
@@ -1299,7 +1300,7 @@ onBeforeUnmount(() => {
                         <select
                           :value="provider"
                           class="w-full appearance-none rounded-2xl bg-white px-3.5 py-2.5 pr-9 text-xs font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
-                          @change="emit('update:provider', ($event.target as HTMLSelectElement).value as 'lm-studio' | 'deepseek')"
+                          @change="emit('update:provider', ($event.target as HTMLSelectElement).value as ProviderChoice)"
                         >
                           <option value="deepseek">{{ t('settings.deepseekCloud') }}</option>
                           <option value="lm-studio">{{ t('settings.lmstudioLocal') }}</option>

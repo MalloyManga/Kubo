@@ -2,11 +2,11 @@ import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import type { AgentClient } from '../core/agent-client'
 import type { AuthTokenStorage } from '../core/auth-client'
 import { AGENT_STORAGE_KEY, loadAgentState, saveAgentState } from '../core/agent-store'
-import type { AgentState } from '../core/agent-types'
+import type { AccountSyncStatus, AgentState } from '../core/agent-types'
 import { deriveUsernameFromEmail, pickAvatarTone, type KuboIdentity } from '../core/kubo-username'
 import type { Composer } from 'vue-i18n'
+import { REMOTE_SNAPSHOT_STORAGE_KEY } from '../core/storage-keys'
 
-const REMOTE_SNAPSHOT_KEY = 'studylens.agent.remoteSnapshot.v1'
 const REMOTE_SAVE_DEBOUNCE_MS = 800
 const SESSION_HINT_KEY = 'kubo.auth.sessionHint.v1'
 
@@ -33,7 +33,7 @@ export function useAccountController(
   const accountSigningOut = ref(false)
   const accountError = ref('')
   const accountNotice = ref('')
-  const accountSyncStatus = ref<'idle' | 'syncing' | 'synced' | 'error'>('idle')
+  const accountSyncStatus = ref<AccountSyncStatus>('idle')
   const isAuthenticated = computed(() => Boolean(accountToken.value))
   const accountBusy = computed(() => accountCodeSending.value || accountSigningIn.value || accountRestoring.value || accountSyncing.value || accountSigningOut.value)
   const notifiedNotificationIds = new Set(agentState.value.notifications.map((item) => item.id))
@@ -44,7 +44,7 @@ export function useAccountController(
 
   function rememberRemoteSnapshot(snapshot: string) {
     lastRemoteSnapshot = snapshot
-    try { localStorage.setItem(REMOTE_SNAPSHOT_KEY, snapshot) } catch { return }
+    try { localStorage.setItem(REMOTE_SNAPSHOT_STORAGE_KEY, snapshot) } catch { return }
   }
 
   async function replaceAgentState(next: AgentState, fromRemote = false) {
@@ -228,7 +228,7 @@ export function useAccountController(
     if (event instanceof CustomEvent) return
     if (!(event instanceof StorageEvent) || event.key !== AGENT_STORAGE_KEY) return
     const next = loadAgentState()
-    void replaceAgentState(next, readPreference(REMOTE_SNAPSHOT_KEY) === JSON.stringify(next))
+    void replaceAgentState(next, readPreference(REMOTE_SNAPSHOT_STORAGE_KEY) === JSON.stringify(next))
   }
 
   function handleWindowFocus() {

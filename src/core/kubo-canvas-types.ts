@@ -49,16 +49,6 @@ export interface CardSizePreset {
 }
 export type ThemeMode = 'light' | 'dark' | 'system'
 
-export interface CardSizePreset {
-  id: CardSizePresetId
-  label: string
-  width: number
-  height: number
-  colSpan: 1 | 2
-  mobileCols: 2 | 4
-  mobileRows: 1 | 2 | 3 | 4
-}
-
 export interface ScheduleEntry {
   id: string
   dayOfWeek: number

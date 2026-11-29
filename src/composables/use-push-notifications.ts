@@ -10,9 +10,8 @@ import {
   unsubscribeWebPush
 } from '../core/notifications'
 import { NativeNotifications } from '../core/native-notifications'
+import { ANDROID_PUSH_TOKEN_STORAGE_KEY, PUSH_ENDPOINT_STORAGE_KEY } from '../core/storage-keys'
 
-const PUSH_ENDPOINT_KEY = 'studylens.agent.pushEndpoint.v1'
-const ANDROID_PUSH_TOKEN_KEY = 'studylens.agent.androidPushToken.v1'
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
 function readPreference(key: string): string | null {
@@ -76,7 +75,7 @@ export function usePushNotifications(
           return
         }
         await agentClient.registerAndroidToken(result.token)
-        savePushPreference(ANDROID_PUSH_TOKEN_KEY, result.token)
+        savePushPreference(ANDROID_PUSH_TOKEN_STORAGE_KEY, result.token)
       } else {
         const subscription = await subscribeWebPush(VAPID_PUBLIC_KEY)
         if (!subscription) {
@@ -101,7 +100,7 @@ export function usePushNotifications(
           expirationTime: subscriptionJson.expirationTime ?? null,
           keys: { p256dh, auth }
         })
-        savePushPreference(PUSH_ENDPOINT_KEY, endpoint)
+        savePushPreference(PUSH_ENDPOINT_STORAGE_KEY, endpoint)
       }
       pushEnabled.value = true
       onNotice('后台通知已开启，重要动态会及时送达。')
@@ -124,14 +123,14 @@ export function usePushNotifications(
     let localSubscriptionRemoved = true
     try {
       if (isAndroid.value) {
-        const token = readPreference(ANDROID_PUSH_TOKEN_KEY)
+        const token = readPreference(ANDROID_PUSH_TOKEN_STORAGE_KEY)
         if (token) await agentClient.removeAndroidToken(token)
-        savePushPreference(ANDROID_PUSH_TOKEN_KEY, null)
+        savePushPreference(ANDROID_PUSH_TOKEN_STORAGE_KEY, null)
       } else {
-        const endpoint = readPreference(PUSH_ENDPOINT_KEY)
+        const endpoint = readPreference(PUSH_ENDPOINT_STORAGE_KEY)
         if (endpoint) await agentClient.removeWebPushSubscription(endpoint)
         localSubscriptionRemoved = await unsubscribeWebPush()
-        savePushPreference(PUSH_ENDPOINT_KEY, null)
+        savePushPreference(PUSH_ENDPOINT_STORAGE_KEY, null)
       }
       pushEnabled.value = false
       onNotice(localSubscriptionRemoved
@@ -150,7 +149,7 @@ export function usePushNotifications(
   }
 
   async function syncPushRegistration() {
-    pushEnabled.value = Boolean(readPreference(isAndroid.value ? ANDROID_PUSH_TOKEN_KEY : PUSH_ENDPOINT_KEY))
+    pushEnabled.value = Boolean(readPreference(isAndroid.value ? ANDROID_PUSH_TOKEN_STORAGE_KEY : PUSH_ENDPOINT_STORAGE_KEY))
     if (!isAndroid.value || !hasToken()) return
     if (!(await NativeNotifications.areEnabled())) {
       pushEnabled.value = false
@@ -160,10 +159,10 @@ export function usePushNotifications(
     try {
       const result = await NativeNotifications.getToken()
       if (!result.supported || !result.token) return
-      const previousToken = readPreference(ANDROID_PUSH_TOKEN_KEY)
+      const previousToken = readPreference(ANDROID_PUSH_TOKEN_STORAGE_KEY)
       if (previousToken && previousToken !== result.token) await agentClient.removeAndroidToken(previousToken)
       if (previousToken !== result.token) await agentClient.registerAndroidToken(result.token)
-      savePushPreference(ANDROID_PUSH_TOKEN_KEY, result.token)
+      savePushPreference(ANDROID_PUSH_TOKEN_STORAGE_KEY, result.token)
       pushEnabled.value = true
     } catch {
       pushEnabled.value = false

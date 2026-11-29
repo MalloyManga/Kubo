@@ -1,10 +1,10 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { AgentApiError, type AgentClient } from '../core/agent-client'
-import type { AgentState } from '../core/agent-types'
+import type { AccountSyncStatus, AgentState } from '../core/agent-types'
 import type { AuthTokenStorage } from '../core/auth-client'
 import { saveAgentState } from '../core/agent-store'
+import { REMOTE_SNAPSHOT_STORAGE_KEY } from '../core/storage-keys'
 
-const REMOTE_SNAPSHOT_KEY = 'studylens.agent.remoteSnapshot.v1'
 const REMOTE_SAVE_DEBOUNCE_MS = 800
 
 function readPreference(key: string): string | null {
@@ -35,21 +35,21 @@ export function useAgentAccount(
   const accountSigningOut = ref(false)
   const accountError = ref('')
   const accountNotice = ref('')
-  const accountSyncStatus = ref<'idle' | 'syncing' | 'synced' | 'error'>('idle')
+  const accountSyncStatus = ref<AccountSyncStatus>('idle')
   const remoteRevision = ref(0)
   const hasRemoteConflict = ref(false)
   const isAuthenticated = computed(() => Boolean(accountToken.value))
   const accountBusy = computed(() => accountCodeSending.value || accountSigningIn.value || accountRestoring.value || accountSyncing.value || accountSigningOut.value)
 
   let applyingRemoteState = false
-  let lastRemoteSnapshot = readPreference(REMOTE_SNAPSHOT_KEY) ?? ''
+  let lastRemoteSnapshot = readPreference(REMOTE_SNAPSHOT_STORAGE_KEY) ?? ''
   let remoteSaveTimer: number | undefined
   let remoteSyncQueue: Promise<unknown> = Promise.resolve()
 
   function rememberRemoteSnapshot(snapshot: string) {
     lastRemoteSnapshot = snapshot
     try {
-      localStorage.setItem(REMOTE_SNAPSHOT_KEY, snapshot)
+      localStorage.setItem(REMOTE_SNAPSHOT_STORAGE_KEY, snapshot)
     } catch {
       return
     }

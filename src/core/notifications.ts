@@ -1,6 +1,6 @@
-export type NotificationPermissionState = NotificationPermission | 'unsupported'
+import { EMAIL_NOTIFICATIONS_STORAGE_KEY } from './storage-keys'
 
-const EMAIL_NOTIFICATIONS_KEY = 'studylens.agent.emailNotificationsEnabled'
+export type NotificationPermissionState = NotificationPermission | 'unsupported'
 
 export function isNotificationSupported(): boolean {
   return typeof globalThis.Notification === 'function'
@@ -103,7 +103,7 @@ function getLocalStorage(): Storage | null {
 
 export function getEmailNotificationsEnabled(): boolean {
   try {
-    return getLocalStorage()?.getItem(EMAIL_NOTIFICATIONS_KEY) === 'true'
+    return getLocalStorage()?.getItem(EMAIL_NOTIFICATIONS_STORAGE_KEY) === 'true'
   } catch {
     return false
   }
@@ -114,7 +114,7 @@ export function setEmailNotificationsEnabled(enabled: boolean): boolean {
   if (!storage) return false
 
   try {
-    storage.setItem(EMAIL_NOTIFICATIONS_KEY, String(enabled))
+    storage.setItem(EMAIL_NOTIFICATIONS_STORAGE_KEY, String(enabled))
     return true
   } catch {
     return false

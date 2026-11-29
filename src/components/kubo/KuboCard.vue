@@ -14,6 +14,7 @@ import {
   type MobileGridSlot
 } from '../../core/kubo-canvas'
 import { resolveKuboCardBorderState, type WaveBorderMode } from '../../core/kubo-wave'
+import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import KuboWaveBorder from './KuboWaveBorder.vue'
 import KuboResizeArcIcon from './icons/KuboResizeArcIcon.vue'
 import KuboTodoWidget from './KuboTodoWidget.vue'
@@ -204,7 +205,7 @@ const cardInlineStyle = computed(() => {
 let pointerDownAt = { x: 0, y: 0 }
 
 function isInteractiveCardTarget(target: EventTarget | null) {
-  return target instanceof Element && Boolean(target.closest('button, input, textarea, select, a, [data-resize-handle], [data-testid="card-edit-delete"]'))
+  return target instanceof Element && Boolean(target.closest(`button, input, textarea, select, a, [data-resize-handle], ${kuboTestIdSelector(KUBO_TEST_IDS.cardDelete)}`))
 }
 
 function beginCardDrag(event: PointerEvent, currentTarget: HTMLElement | null) {
@@ -288,7 +289,7 @@ function handleCardPointerDown(event: PointerEvent) {
 function handleCardClick(event: MouseEvent) {
   if (!props.isEditing) return
   const target = event.target as HTMLElement | null
-  if (target?.closest('[data-testid="card-edit-delete"], [data-resize-handle]')) return
+  if (target?.closest(`${kuboTestIdSelector(KUBO_TEST_IDS.cardDelete)}, [data-resize-handle]`)) return
   const dist = Math.hypot(event.clientX - pointerDownAt.x, event.clientY - pointerDownAt.y)
   if (dist < 6) {
     emit('select-card', props.card.id)
@@ -499,7 +500,7 @@ function handleResizePointerDown(event: PointerEvent) {
     <button
       v-if="isEditing"
       type="button"
-      data-testid="card-edit-delete"
+      :data-testid="KUBO_TEST_IDS.cardDelete"
       :aria-label="t('card.deleteCard', { title: card.title })"
       class="absolute -top-2 -left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-200/95 text-zinc-800 shadow-[0_3px_10px_rgba(24,24,27,0.16)] transition-transform hover:scale-110 hover:bg-red-500 hover:text-white dark:bg-zinc-700 dark:text-zinc-100"
       @click.stop="emit('delete-card', card.id)"

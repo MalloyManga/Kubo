@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { agentStateSchema } from './agent-store'
+import type { CanvasCardType, DesktopChatMode, ThemeMode } from './kubo-canvas-types'
+import type { AppLocale } from './locale'
 import type {
   AgentContext,
   AgentReply,
@@ -10,13 +12,9 @@ import type {
   WebPushSubscriptionInput
 } from './agent-types'
 
-export type AppLocale = 'en' | 'zh'
-
-export type WorkspaceWidgetType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github'
-
 export interface WorkspaceWidget {
   id: string
-  type: WorkspaceWidgetType
+  type: CanvasCardType
   title: string
   cols: 2 | 4
   rows: 1 | 2 | 4
@@ -33,8 +31,8 @@ export interface WorkspaceWidget {
 export interface WorkspaceState {
   widgets: WorkspaceWidget[]
   settings: {
-    themeMode: 'light' | 'dark' | 'system'
-    desktopChatMode: 'sidebar' | 'floating' | 'fullscreen'
+    themeMode: ThemeMode
+    desktopChatMode: DesktopChatMode
     onboardingDismissed: boolean
     swapMobileActions: boolean
     language: AppLocale

@@ -16,11 +16,12 @@ import {
 } from 'lucide-vue-next'
 import type { CanvasCardType } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
+import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
+import type { MobilePage, SettingsJumpSection } from '../../core/ui-types'
 import KuboOrb from './KuboOrb.vue'
 import KuboTopLeftProfile from './KuboTopLeftProfile.vue'
 import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 
-type SettingsJumpSection = 'persona' | 'support'
 const { t } = useI18n()
 
 const props = withDefaults(defineProps<{
@@ -41,7 +42,7 @@ const props = withDefaults(defineProps<{
   paletteCloseSignal?: number
   resizeDockOpen?: boolean
   swapActions: boolean
-  activePage: 'home' | 'inbox'
+  activePage: MobilePage
   canScreenCapture?: boolean
 }>(), {
   agentName: 'Kubor',
@@ -61,7 +62,7 @@ const emit = defineEmits<{
   'update:searchQuery': [value: string]
   'step-match': [delta: -1 | 1]
   'update:isEditing': [value: boolean]
-  'update:activePage': [page: 'home' | 'inbox']
+  'update:activePage': [page: MobilePage]
   'add-card': [payload: { type: CanvasCardType; overrides?: Record<string, unknown> }]
   'add-link': []
   'add-image': []
@@ -132,7 +133,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
     profileMenuOpen.value = false
   }
   if (bottomBarWrapRef.value && !bottomBarWrapRef.value.contains(target)
-    && !(target instanceof Element && target.closest('[data-testid="widget-picker-overlay"]'))) {
+    && !(target instanceof Element && target.closest(kuboTestIdSelector(KUBO_TEST_IDS.widgetPickerOverlay)))) {
     if (addSheetOpen.value) addSheetOpen.value = false
     if (searchOpen.value) closeSearch()
   }

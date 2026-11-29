@@ -1,13 +1,12 @@
 import { ref, type ComputedRef, type Ref } from 'vue'
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
 import type { AnalysisService } from '../core/analysis-service'
+import type { ViewMode } from '../core/capture-types'
 import { filterAnalysis } from '../core/filter'
 import { createCanvasCard, type CanvasCard, type KuboWorkspaceState } from '../core/kubo-canvas'
 import { addWordToReview, markWordKnown } from '../core/profile'
 import type { AnalysisResult, CaptureRect, ImagePayload, UserProfile, WordAnalysis } from '../core/types'
 import type { Composer } from 'vue-i18n'
-
-export type ViewMode = 'idle' | 'selecting' | 'loading' | 'result' | 'error'
 
 export function useCaptureController(
   service: ComputedRef<AnalysisService>,

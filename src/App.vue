@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppLanguage } from './composables/use-app-language'
+import { usePlatform } from './composables/use-platform'
+import { useTheme } from './composables/use-theme'
 import { useAccountController } from './composables/use-account-controller'
+import { useProviderPreferences } from './composables/use-provider-preferences'
 import { useCaptureController } from './composables/use-capture-controller'
-import { Capacitor } from '@capacitor/core'
 import CaptureOverlay from './components/CaptureOverlay.vue'
 import ImageCropOverlay from './components/ImageCropOverlay.vue'
 import ResultPanel from './components/ResultPanel.vue'
@@ -26,12 +28,12 @@ import KuboWindowsSearch from './components/kubo/KuboWindowsSearch.vue'
 import KuboWindowControls from './components/kubo/KuboWindowControls.vue'
 import { getKuboWorkspaceCardIds } from './core/kubo-workspace'
 import { loadKuboLocalSession, type KuboLocalSession } from './core/kubo-demo-auth'
-import { AnalysisService } from './core/analysis-service'
 import { AgentClient } from './core/agent-client'
 import { createSessionTokenStorage } from './core/auth-client'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
+  AGENT_STATE_EVENT,
   deleteAgentMemory as deleteAgentMemoryFromState,
   getUnreadNotificationCount,
   loadAgentState,
@@ -43,16 +45,12 @@ import {
   updateAgentMemory as updateAgentMemoryInState
 } from './core/agent-store'
 import type { AgentState } from './core/agent-types'
-import { MemoryAnalysisCache } from './core/cache'
-import { DeepSeekProvider } from './core/deepseek-provider'
-import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
 import {
   createDefaultCanvasSettings,
   getMatchingCardIds,
   interpretLocalCanvasCommand,
   loadKuboWorkspace,
   resolveEffectiveLayout,
-  resolveIsDarkTheme,
   saveKuboWorkspace,
   type CanvasCard,
   type CanvasCardType,
@@ -84,7 +82,6 @@ import {
   saveKuboIdentity,
   type KuboIdentity
 } from './core/kubo-username'
-import { LMStudioProvider } from './core/lm-studio-provider'
 import { NativeNotifications } from './core/native-notifications'
 import {
   getNotificationPermission,
@@ -94,67 +91,42 @@ import {
   unsubscribeWebPush
 } from './core/notifications'
 import { createDefaultProfile, parseUserProfile } from './core/profile'
+import {
+  ANDROID_PUSH_TOKEN_STORAGE_KEY as ANDROID_PUSH_TOKEN_KEY,
+  PROFILE_STORAGE_KEY as PROFILE_KEY,
+  PUSH_ENDPOINT_STORAGE_KEY as PUSH_ENDPOINT_KEY
+} from './core/storage-keys'
 import type {
   AnalysisResult,
   JapaneseLevel,
   UserProfile,
 } from './core/types'
+import type { FeedbackStatus, MobilePage, SettingsJumpSection } from './core/ui-types'
 
-type ProviderChoice = 'lm-studio' | 'deepseek'
 const { t } = useI18n()
 
-const PROFILE_KEY = 'studylens.profile'
-const MODEL_KEY = 'studylens.model'
-const BASE_URL_KEY = 'studylens.baseUrl'
-const API_KEY_KEY = 'studylens.apiKey'
-const PROVIDER_KEY = 'studylens.provider'
-const LOCAL_MODEL = 'qwen/qwen3-vl-8b'
-const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
-const DEEPSEEK_MODEL = 'deepseek-flash'
-const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
-const LOCAL_FUNCTION_URL = 'http://127.0.0.1:8000/functions/v1/app'
-const HOSTED_API_URL = import.meta.env.DEV ? LOCAL_FUNCTION_URL : '/functions/v1/app'
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
-const PUSH_ENDPOINT_KEY = 'studylens.agent.pushEndpoint.v1'
-const ANDROID_PUSH_TOKEN_KEY = 'studylens.agent.androidPushToken.v1'
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
-const AGENT_STATE_EVENT = 'studylens:agent-state'
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
 // Viewport & Theme tracking
-const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
-const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
-const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
-const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
-const isWindowsElectron = computed(() => (
-  isElectron.value && (window.kubo?.os ?? window.studyLens?.os) === 'win32'
-))
+const {
+  deviceKind,
+  isAndroid,
+  isDesktop,
+  isElectron,
+  isTablet,
+  isWindowsElectron,
+  viewportHeight,
+  viewportWidth
+} = usePlatform()
 const showWorkspaceToggle = computed(() => (
   !isAndroid.value && (!isElectron.value || isWindowsElectron.value)
 ))
-const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
-type DeviceKind = 'desktop' | 'tablet' | 'phone'
-const deviceKind = computed<DeviceKind>(() => {
-  if (isElectron.value) return 'desktop'
-  const shortestSide = Math.min(viewportWidth.value, viewportHeight.value)
-  if ((isAndroid.value || isTouchDevice) && shortestSide >= 600) return 'tablet'
-  return viewportWidth.value >= 1024 ? 'desktop' : 'phone'
-})
-const isDesktop = computed(() => deviceKind.value === 'desktop')
-const isTablet = computed(() => deviceKind.value === 'tablet')
 const canvasGridColumns = computed(() => {
   if (!isTablet.value) return 4
   return viewportWidth.value > viewportHeight.value ? 12 : 6
 })
-const systemPrefersDark = ref(
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-color-scheme: dark)').matches
-    : false
-)
-let colorSchemeQuery: MediaQueryList | null = null
-function handleSystemThemeChange(e: MediaQueryListEvent) {
-  systemPrefersDark.value = e.matches
-}
 function handleAuthenticated(session: KuboLocalSession) {
   authLeaving.value = true
   if (authLeaveTimer !== undefined) window.clearTimeout(authLeaveTimer)
@@ -164,14 +136,9 @@ function handleAuthenticated(session: KuboLocalSession) {
   }, 320)
 }
 
-function applyThemeClass() {
-  if (typeof document === 'undefined') return
-  const dark = resolveIsDarkTheme(workspace.value.settings.themeMode ?? 'light', systemPrefersDark.value)
-  document.documentElement.classList.toggle('dark', dark)
-}
-
 // Workspace & Identity state
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
+useTheme(computed(() => workspace.value.settings.themeMode ?? 'light'))
 const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
 const authLeaving = ref(false)
 let authLeaveTimer: number | undefined
@@ -229,7 +196,7 @@ const isHubOpen = ref(false)
 const isSupportOpen = ref(false)
 const isPricingOpen = ref(false)
 const hubInitialSection = ref<SettingsSection>('persona')
-const mobilePage = ref<'home' | 'inbox'>('home')
+const mobilePage = ref<MobilePage>('home')
 const isEditingCards = ref(false)
 const canvasDirty = ref(false)
 const operatePaletteCloseSignal = ref(0)
@@ -248,7 +215,7 @@ const activeMatchIndex = ref(0)
 const readingCardIds = ref<ReadonlySet<string>>(new Set())
 const canvasRef = ref<InstanceType<typeof KuboCanvas> | null>(null)
 const isCanvasPanning = ref(false)
-const feedbackStatus = ref<'idle' | 'loading' | 'saved'>('idle')
+const feedbackStatus = ref<FeedbackStatus>('idle')
 const feedbackLabel = ref('')
 let feedbackLoadingTimer: number | undefined
 let feedbackTimer: number | undefined
@@ -325,49 +292,12 @@ function readPreference(key: string): string | null {
   }
 }
 
-const defaultProvider: ProviderChoice = import.meta.env.DEV && typeof window !== 'undefined' && window.location.hostname === '127.0.0.1'
-  ? 'lm-studio'
-  : 'deepseek'
-const storedProvider = readPreference(PROVIDER_KEY)
-const initialProvider: ProviderChoice = storedProvider === 'deepseek' || storedProvider === 'lm-studio'
-  ? storedProvider
-  : defaultProvider
-const useLocalBackend = import.meta.env.DEV && typeof window !== 'undefined' && window.location.hostname === '127.0.0.1'
-const provider = ref<ProviderChoice>(useLocalBackend ? 'lm-studio' : initialProvider)
-const storedModel = readPreference(MODEL_KEY)
-const modelId = ref(storedModel && storedModel !== 'local-model'
-  ? storedModel
-  : provider.value === 'deepseek' ? DEEPSEEK_MODEL : LOCAL_MODEL)
-const baseUrl = ref(readPreference(BASE_URL_KEY) || (provider.value === 'deepseek' ? DEEPSEEK_BASE_URL : LOCAL_BASE_URL))
-let sessionApiKey = ''
-try {
-  sessionApiKey = sessionStorage.getItem(API_KEY_KEY) ?? ''
-} catch {
-  sessionApiKey = ''
-}
-const apiKey = ref(sessionApiKey)
+const { apiKey, baseUrl, modelId, provider, service } = useProviderPreferences()
 const level = ref<JapaneseLevel>('N5')
 const profile = ref<UserProfile>(loadProfile())
-const cache = new MemoryAnalysisCache()
 const isAgentOpen = ref(false)
 const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
 const standaloneAgentContext = ref<AnalysisResult | null>(null)
-
-const service = computed(() => new AnalysisService(
-  provider.value === 'deepseek'
-    ? apiKey.value.trim()
-      ? new DeepSeekProvider({
-          baseUrl: baseUrl.value.trim() || DEEPSEEK_BASE_URL,
-          model: modelId.value.trim() || DEEPSEEK_MODEL,
-          apiKey: apiKey.value.trim()
-        })
-      : new HostedAnalysisProvider({ baseUrl: HOSTED_API_URL, timeoutMs: import.meta.env.DEV ? 90_000 : undefined })
-    : new LMStudioProvider({
-        baseUrl: baseUrl.value.trim() || LOCAL_BASE_URL,
-        model: modelId.value.trim() || LOCAL_MODEL
-      }),
-  cache
-))
 
 const capture = useCaptureController(
   service,
@@ -587,30 +517,6 @@ watch(profile, (value) => {
   }
 }, { deep: true })
 
-watch(modelId, () => {
-  try { localStorage.setItem(MODEL_KEY, modelId.value) } catch { return }
-  void cache.clear()
-})
-
-watch(baseUrl, () => {
-  try { localStorage.setItem(BASE_URL_KEY, baseUrl.value) } catch { return }
-  void cache.clear()
-})
-
-watch(provider, (value) => {
-  try { localStorage.setItem(PROVIDER_KEY, value) } catch { return }
-})
-
-watch(apiKey, (value) => {
-  try {
-    if (value) sessionStorage.setItem(API_KEY_KEY, value)
-    else sessionStorage.removeItem(API_KEY_KEY)
-  } catch {
-    return
-  }
-  void cache.clear()
-})
-
 watch(level, (value) => {
   profile.value = { ...profile.value, level: value }
 })
@@ -642,7 +548,7 @@ function openPricing() {
   isPricingOpen.value = true
 }
 
-function handleMobileOpenHub(section?: 'persona' | 'support') {
+function handleMobileOpenHub(section?: SettingsJumpSection) {
   if (section === 'support') {
     isSupportOpen.value = true
     return
@@ -1034,11 +940,6 @@ watch(() => agentState.value.notifications.map((item) => item.id), (ids) => {
   }
 })
 
-function handleResize() {
-  viewportWidth.value = window.innerWidth
-  viewportHeight.value = window.innerHeight
-}
-
 function handleVisibilityChange() {
   if (document.visibilityState === 'visible') {
     void scanAgentSources(true)
@@ -1050,11 +951,6 @@ let unsubscribeCapture: (() => void) | undefined
 let unsubscribeAgentContext: (() => void) | undefined
 
 onMounted(() => {
-  applyThemeClass()
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
-    colorSchemeQuery.addEventListener?.('change', handleSystemThemeChange)
-  }
   document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
   unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => void startCapture())
   if (isStandaloneAgent.value) {
@@ -1067,7 +963,6 @@ onMounted(() => {
   } else {
     void electronBridge()?.setAgentContext(result.value)
   }
-  window.addEventListener('resize', handleResize)
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.addEventListener('focus', handleWindowFocus)
@@ -1085,10 +980,6 @@ onMounted(() => {
   }
 })
 
-watch(() => [workspace.value.settings.themeMode, systemPrefersDark.value], () => {
-  applyThemeClass()
-}, { immediate: true })
-
 watch(result, (value) => {
   if (!isStandaloneAgent.value) void electronBridge()?.setAgentContext(value)
 }, { deep: true })
@@ -1099,10 +990,8 @@ onBeforeUnmount(() => {
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
   if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
   if (authLeaveTimer !== undefined) window.clearTimeout(authLeaveTimer)
-  colorSchemeQuery?.removeEventListener?.('change', handleSystemThemeChange)
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
-  window.removeEventListener('resize', handleResize)
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.removeEventListener('focus', handleWindowFocus)

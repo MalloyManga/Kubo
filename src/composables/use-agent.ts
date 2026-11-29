@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
-import { AgentClient, type AppLocale } from '../core/agent-client'
+import { AgentClient } from '../core/agent-client'
+import type { AppLocale } from '../core/locale'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
@@ -17,6 +18,7 @@ import {
 import type { AgentContext, AgentReply, AgentState } from '../core/agent-types'
 import { createSessionTokenStorage } from '../core/auth-client'
 import type { AnalysisResult } from '../core/types'
+import { REMOTE_SNAPSHOT_STORAGE_KEY } from '../core/storage-keys'
 import { useAgentAccount } from './use-agent-account'
 import { usePushNotifications } from './use-push-notifications'
 
@@ -215,7 +217,7 @@ export function useAgent(
     if (event instanceof CustomEvent) return
     if (!(event instanceof StorageEvent) || event.key !== AGENT_STORAGE_KEY) return
     const next = loadAgentState()
-    const fromRemote = readPreference('studylens.agent.remoteSnapshot.v1') === JSON.stringify(next)
+    const fromRemote = readPreference(REMOTE_SNAPSHOT_STORAGE_KEY) === JSON.stringify(next)
     void account.replaceAgentState(next, fromRemote)
   }
 

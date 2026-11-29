@@ -10,6 +10,7 @@ import {
   type SnakePoint,
   type SnakeRect
 } from '../../core/kubo-snake'
+import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 
 const CELL_SIZE = 24
 const TICK_MS = 135
@@ -92,7 +93,7 @@ function segmentStyle(point: SnakePoint, index: number) {
 }
 
 function readVisibleCardRects(viewportRect: DOMRect): SnakeRect[] {
-  const viewport = document.querySelector<HTMLElement>('[data-testid="kubo-canvas-viewport"]')
+  const viewport = document.querySelector<HTMLElement>(kuboTestIdSelector(KUBO_TEST_IDS.canvasViewport))
   if (!viewport) return []
   const rectangles: SnakeRect[] = []
   viewport.querySelectorAll<HTMLElement>('[data-card-id]').forEach((card) => {
@@ -116,7 +117,7 @@ function readVisibleCardRects(viewportRect: DOMRect): SnakeRect[] {
 }
 
 function readBoard(): BoardSnapshot | null {
-  const viewport = document.querySelector<HTMLElement>('[data-testid="kubo-canvas-viewport"]')
+  const viewport = document.querySelector<HTMLElement>(kuboTestIdSelector(KUBO_TEST_IDS.canvasViewport))
   if (!viewport) return null
   const rect = viewport.getBoundingClientRect()
   if (rect.width < CELL_SIZE * 8 || rect.height < CELL_SIZE * 6) return null
@@ -347,7 +348,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
     if (target instanceof Element && target.closest('[data-card-id]')) hideAvatarAndRestartIdle()
     return
   }
-  if (target instanceof Element && target.closest('[data-testid="kubo-snake-avatar"]')) return
+  if (target instanceof Element && target.closest(kuboTestIdSelector(KUBO_TEST_IDS.snakeAvatar))) return
   exitGame()
 }
 
@@ -364,7 +365,7 @@ onMounted(() => {
   reducedMotion.value = motionQuery.matches
   motionQuery.addEventListener?.('change', handleMotionChange)
 
-  const viewport = document.querySelector<HTMLElement>('[data-testid="kubo-canvas-viewport"]')
+  const viewport = document.querySelector<HTMLElement>(kuboTestIdSelector(KUBO_TEST_IDS.canvasViewport))
   if (viewport && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(handleViewportChange)
     resizeObserver.observe(viewport)
@@ -396,7 +397,7 @@ onBeforeUnmount(() => {
     class="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="false">
     <template v-if="phase === 'idle'">
       <Transition name="snake-avatar">
-        <button v-if="avatarCell" type="button" data-testid="kubo-snake-avatar" aria-label="Kubor"
+        <button v-if="avatarCell" type="button" :data-testid="KUBO_TEST_IDS.snakeAvatar" aria-label="Kubor"
           class="group pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full bg-[#02A3FE] shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_5px_14px_rgba(2,163,254,0.38)] transition-transform duration-200 hover:scale-125 active:scale-95"
           :style="avatarStyle" @pointerdown.stop @click.stop="startGame">
           <span class="h-3.5 w-3.5 rounded-full bg-[#02A3FE] shadow-[0_0_14px_rgba(2,163,254,0.95)]"></span>

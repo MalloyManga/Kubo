@@ -74,7 +74,8 @@ function insertText(text: string) {
   const range = selectionRange()
   if (!range) {
     editor.append(document.createTextNode(text))
-    placeCaretAfter(editor.lastChild!)
+    const lastChild = editor.lastChild
+    if (lastChild) placeCaretAfter(lastChild)
     syncText()
     return
   }
@@ -233,11 +234,13 @@ function clear() {
 }
 
 function focus() {
-  editorRef.value?.focus()
+  const editor = editorRef.value
+  if (!editor) return
+  editor.focus()
   const selection = window.getSelection()
   if (!selection || selection.rangeCount > 0) return
   const range = document.createRange()
-  range.selectNodeContents(editorRef.value!)
+  range.selectNodeContents(editor)
   range.collapse(false)
   selection.addRange(range)
 }

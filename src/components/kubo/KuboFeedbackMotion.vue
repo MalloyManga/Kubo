@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import type { FeedbackStatus } from '../../core/ui-types'
 import KuboCheckDrawIcon from './icons/KuboCheckDrawIcon.vue'
 const { t } = useI18n()
 
 defineProps<{
-  status: 'idle' | 'loading' | 'saved'
+  status: FeedbackStatus
   label?: string
 }>()
 </script>

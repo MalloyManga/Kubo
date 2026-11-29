@@ -1,6 +1,7 @@
-import type { GitHubContributionDay, GitHubPullRequest } from './kubo-canvas-types'
+import type { CanvasCardType, GitHubContributionDay, GitHubPullRequest, KuboWorkspaceRegion } from './kubo-canvas-types'
 
 export type AgentMessageRole = 'user' | 'agent'
+export type AccountSyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
 
 export interface AgentMessage {
   id: string
@@ -70,7 +71,7 @@ export interface AgentContext {
 
 export interface AgentWorkspaceCard {
   id: string
-  type: 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github'
+  type: CanvasCardType
   x: number
   y: number
   width: number
@@ -79,7 +80,7 @@ export interface AgentWorkspaceCard {
 
 export interface AgentWorkspace {
   cards: AgentWorkspaceCard[]
-  region: { x: number; y: number; width: number; height: number } | null
+  region: KuboWorkspaceRegion | null
 }
 
 export interface GitHubIntegrationData {

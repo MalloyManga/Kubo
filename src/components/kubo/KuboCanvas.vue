@@ -23,11 +23,13 @@ import {
 } from '../../core/kubo-canvas'
 import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsideWorkspace } from '../../core/kubo-workspace'
 import { GITHUB_WIDGET_VARIANTS, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
 import KuboWorkspaceRegionOverlay from './KuboWorkspaceRegion.vue'
 import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
+import KuboCanvasResizeDock from './KuboCanvasResizeDock.vue'
 
 const { t } = useI18n()
 
@@ -104,17 +106,18 @@ const packedMobileGrid = computed(() => (
 ))
 
 const gridWorkspaceFrame = computed(() => {
-  if (props.layout !== 'grid' || !props.kuborWorkspace || !props.showWorkspaceToggle) return null
+  const region = props.kuborWorkspace
+  if (props.layout !== 'grid' || !region || !props.showWorkspaceToggle) return null
   const slots = props.cards
-    .filter((card) => isCardFullyInsideWorkspace(card, props.kuborWorkspace!))
+    .filter((card) => isCardFullyInsideWorkspace(card, region))
     .map((card) => packedMobileGrid.value.slotsById[card.id])
     .filter(Boolean)
   if (slots.length === 0) {
     return {
       x: 16,
       y: 16,
-      width: Math.max(240, Math.min(props.kuborWorkspace.width, gridContainerWidth.value - 32)),
-      height: Math.max(168, Math.min(props.kuborWorkspace.height, 320))
+      width: Math.max(240, Math.min(region.width, gridContainerWidth.value - 32)),
+      height: Math.max(168, Math.min(region.height, 320))
     }
   }
   const left = Math.min(...slots.map((slot) => slot.x)) - 12
@@ -167,24 +170,6 @@ const activeDockId = computed(() => (
     ? selectedEditCard.value.githubVariant ?? 'contributions-small'
     : activePresetId.value
 ))
-
-const activeDockIndex = computed(() => {
-  const index = dockItems.value.findIndex((item) => item.id === activeDockId.value)
-  return index >= 0 ? index : 0
-})
-
-function dockPresetIconSize(id: string, width: number, height: number) {
-  if (id === 'xs') return { width: '22px', height: '13px' }
-  if (id === 'sm') return { width: '22px', height: '22px' }
-  if (id === 'strip') return { width: '28px', height: '13px' }
-  if (id === 'md') return { width: '28px', height: '20px' }
-  if (id === 'tall') return { width: '18px', height: '27px' }
-  if (id === 'lg') return { width: '26px', height: '26px' }
-  return {
-    width: `${Math.max(18, Math.min(28, width / 16))}px`,
-    height: `${Math.max(13, Math.min(28, height / 16))}px`
-  }
-}
 
 function updateMobileGridWidth() {
   if (!gridRef.value) return
@@ -512,7 +497,7 @@ function handleDrop(event: DragEvent) {
 
 function handleDocumentPointerDown(event: PointerEvent) {
   const target = event.target as HTMLElement | null
-  if (showResizeDock.value && target && !target.closest('[data-testid="card-preset-size-dock"], [data-resize-handle]')) {
+  if (showResizeDock.value && target && !target.closest(`${kuboTestIdSelector(KUBO_TEST_IDS.resizeDock)}, [data-resize-handle]`)) {
     const isInsideViewport = Boolean(viewportRef.value?.contains(target))
     const isBlankCanvas = isInsideViewport && !target.closest('[data-card-id], button, input, textarea, select, a, [data-no-pan]')
     if (isBlankCanvas) {
@@ -525,7 +510,7 @@ function handleDocumentPointerDown(event: PointerEvent) {
   }
   if (!showAddMenu.value && !showLinkInput.value) return
   if (desktopAddAreaRef.value && target && !desktopAddAreaRef.value.contains(target)
-    && !target.closest('[data-testid="widget-picker-overlay"]')) {
+    && !target.closest(kuboTestIdSelector(KUBO_TEST_IDS.widgetPickerOverlay))) {
     showAddMenu.value = false
     showLinkInput.value = false
   }
@@ -580,7 +565,7 @@ onBeforeUnmount(() => {
 <template>
   <section
     ref="viewportRef"
-    data-testid="kubo-canvas-viewport"
+    :data-testid="KUBO_TEST_IDS.canvasViewport"
     :aria-label="t('canvas.label')"
     class="relative w-full overflow-x-hidden select-none"
     :class="[
@@ -732,7 +717,7 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="gridWorkspaceFrame"
-        data-testid="kubo-workspace-region"
+        :data-testid="KUBO_TEST_IDS.workspaceRegion"
         class="pointer-events-none absolute z-10 rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)]"
         :style="{
           left: `${gridWorkspaceFrame.x}px`,
@@ -828,58 +813,12 @@ onBeforeUnmount(() => {
     </Transition>
 
     <!-- Edit Widgets Bottom Dock -->
-    <Teleport to="body">
-      <div
-        data-no-pan
-        class="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4"
-      >
-        <Transition
-          enter-active-class="transition duration-220 ease-[cubic-bezier(0.16,1,0.3,1)]"
-          enter-from-class="opacity-0 translate-y-3 scale-80"
-          enter-to-class="opacity-100 translate-y-0 scale-100"
-          leave-active-class="transition duration-150 ease-in"
-          leave-from-class="opacity-100 translate-y-0 scale-100"
-          leave-to-class="opacity-0 translate-y-3 scale-95"
-        >
-          <div
-            v-if="showResizeDock && selectedEditCard"
-            data-testid="card-preset-size-dock"
-            class="pointer-events-auto origin-bottom"
-          >
-            <div class="kubo-glass relative flex items-center rounded-[28px] p-2">
-              <span
-                aria-hidden="true"
-                data-testid="preset-sliding-pill"
-                class="pointer-events-none absolute top-2 left-2 h-11 w-11 rounded-2xl bg-[#02A3FE] shadow-[0_6px_16px_rgba(2,163,254,0.35)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                :style="{ transform: `translateX(${activeDockIndex * 48}px)` }"
-              ></span>
-
-              <button
-                v-for="item in dockItems"
-                :key="item.id"
-                type="button"
-                :data-testid="`size-preset-${item.id}`"
-                :title="item.label"
-                :aria-label="t('canvas.presetSize', { label: item.label })"
-                :aria-pressed="activeDockId === item.id"
-                class="relative z-10 mr-1 last:mr-0 flex h-11 w-11 items-center justify-center rounded-2xl transition-colors duration-200 hover:scale-105 active:scale-95"
-                :class="activeDockId === item.id ? 'text-white' : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'"
-                @click="applyDockPreset(item.id)"
-              >
-                <span
-                  class="flex flex-col justify-between rounded-[6px] p-1 transition-colors"
-                  :class="activeDockId === item.id ? 'bg-white/25' : 'bg-zinc-900/8 dark:bg-white/12'"
-                  :style="dockPresetIconSize(item.id, item.width, item.height)"
-                >
-                  <span class="h-[2px] w-2/3 rounded-full" :class="activeDockId === item.id ? 'bg-white' : 'bg-zinc-500/60 dark:bg-zinc-300/70'"></span>
-                  <span class="h-[2px] w-1/2 rounded-full" :class="activeDockId === item.id ? 'bg-white/80' : 'bg-zinc-400/50 dark:bg-zinc-400/50'"></span>
-                </span>
-              </button>
-            </div>
-          </div>
-        </Transition>
-      </div>
-    </Teleport>
+    <KuboCanvasResizeDock
+      v-if="showResizeDock && selectedEditCard"
+      :items="dockItems"
+      :active-id="activeDockId"
+      @select="applyDockPreset"
+    />
 
     <!-- Quiet Bottom-Left Quick Add Button (Desktop: Popover Anchored Above Without Reflow) -->
     <div

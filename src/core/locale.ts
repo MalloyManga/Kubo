@@ -1,5 +1,4 @@
-import type { AppLocale } from './agent-client'
-
+export type AppLocale = 'en' | 'zh'
 export type LanguagePreference = 'auto' | AppLocale
 export const LANGUAGE_STORAGE_KEY = 'kubo.language.v1'
 

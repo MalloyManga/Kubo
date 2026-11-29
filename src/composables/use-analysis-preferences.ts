@@ -4,13 +4,14 @@ import { MemoryAnalysisCache } from '../core/cache'
 import { DeepSeekProvider } from '../core/deepseek-provider'
 import { HostedAnalysisProvider } from '../core/hosted-analysis-provider'
 import { LMStudioProvider } from '../core/lm-studio-provider'
+import type { ProviderChoice } from '../core/provider-types'
+import {
+  API_KEY_STORAGE_KEY,
+  BASE_URL_STORAGE_KEY,
+  MODEL_STORAGE_KEY,
+  PROVIDER_STORAGE_KEY
+} from '../core/storage-keys'
 
-export type ProviderChoice = 'lm-studio' | 'deepseek'
-
-const MODEL_KEY = 'studylens.model'
-const BASE_URL_KEY = 'studylens.baseUrl'
-const API_KEY_KEY = 'studylens.apiKey'
-const PROVIDER_KEY = 'studylens.provider'
 const LOCAL_MODEL = 'local-model'
 const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
 const DEEPSEEK_MODEL = 'deepseek-flash'
@@ -29,14 +30,14 @@ function readPreference(key: string): string | null {
 export function useAnalysisPreferences(onNotice: (message: string) => void) {
   const isElectron = computed(() => Boolean(window.kubo))
   const defaultProvider: ProviderChoice = import.meta.env.DEV ? 'lm-studio' : 'deepseek'
-  const storedProvider = readPreference(PROVIDER_KEY)
+  const storedProvider = readPreference(PROVIDER_STORAGE_KEY)
   const initialProvider = storedProvider === 'deepseek' || storedProvider === 'lm-studio'
     ? storedProvider
     : defaultProvider
   const defaultModel = initialProvider === 'deepseek' ? DEEPSEEK_MODEL : LOCAL_MODEL
   const defaultBaseUrl = initialProvider === 'deepseek' ? DEEPSEEK_BASE_URL : LOCAL_BASE_URL
-  const storedModel = readPreference(MODEL_KEY)
-  const storedBaseUrl = readPreference(BASE_URL_KEY)
+  const storedModel = readPreference(MODEL_STORAGE_KEY)
+  const storedBaseUrl = readPreference(BASE_URL_STORAGE_KEY)
   const modelId = ref(isElectron.value
     ? DEEPSEEK_MODEL
     : storedModel && !(initialProvider === 'deepseek' && storedModel === LOCAL_MODEL)
@@ -50,7 +51,7 @@ export function useAnalysisPreferences(onNotice: (message: string) => void) {
   const provider = ref<ProviderChoice>(isElectron.value ? 'deepseek' : initialProvider)
   let sessionApiKey = ''
   try {
-    sessionApiKey = sessionStorage.getItem(API_KEY_KEY) ?? ''
+    sessionApiKey = sessionStorage.getItem(API_KEY_STORAGE_KEY) ?? ''
   } catch {
     sessionApiKey = ''
   }
@@ -79,7 +80,7 @@ export function useAnalysisPreferences(onNotice: (message: string) => void) {
 
   watch(modelId, () => {
     try {
-      localStorage.setItem(MODEL_KEY, modelId.value)
+      localStorage.setItem(MODEL_STORAGE_KEY, modelId.value)
     } catch {
       onNotice('设置无法保存，但不影响本次使用。')
     }
@@ -88,7 +89,7 @@ export function useAnalysisPreferences(onNotice: (message: string) => void) {
 
   watch(baseUrl, () => {
     try {
-      localStorage.setItem(BASE_URL_KEY, baseUrl.value)
+      localStorage.setItem(BASE_URL_STORAGE_KEY, baseUrl.value)
     } catch {
       onNotice('设置无法保存，但不影响本次使用。')
     }
@@ -97,7 +98,7 @@ export function useAnalysisPreferences(onNotice: (message: string) => void) {
 
   watch(provider, (value) => {
     try {
-      localStorage.setItem(PROVIDER_KEY, value)
+      localStorage.setItem(PROVIDER_STORAGE_KEY, value)
     } catch {
       onNotice('设置无法保存，但不影响本次使用。')
     }
@@ -105,8 +106,8 @@ export function useAnalysisPreferences(onNotice: (message: string) => void) {
 
   watch(apiKey, (value) => {
     try {
-      if (value) sessionStorage.setItem(API_KEY_KEY, value)
-      else sessionStorage.removeItem(API_KEY_KEY)
+      if (value) sessionStorage.setItem(API_KEY_STORAGE_KEY, value)
+      else sessionStorage.removeItem(API_KEY_STORAGE_KEY)
     } catch {
       onNotice('API Key 无法在当前标签页保存。')
     }
