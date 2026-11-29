@@ -18,7 +18,6 @@ const visibleGoalItems = computed(() => {
   const limit = isCompactRow.value ? 1 : props.presetId === 'sm' ? 2 : props.presetId === 'md' ? 4 : props.presetId === 'tall' ? 6 : 7
   return items.slice(0, limit)
 })
-const isRoomy = computed(() => props.presetId === 'tall' || props.presetId === 'lg')
 function formatDueAt(value?: string | null) {
   if (!value) return ''
   const date = new Date(value)
@@ -33,7 +32,7 @@ function formatDueAt(value?: string | null) {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col gap-3">
+  <div class="flex min-h-0 flex-1 flex-col gap-2">
     <div class="flex shrink-0 items-center gap-3">
       <span class="font-mono-tabular text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
         {{ goalProgress.done }}/{{ goalProgress.total }}
@@ -71,16 +70,14 @@ function formatDueAt(value?: string | null) {
 
     <template v-else>
       <ul
-        class="min-h-0"
-        :class="[
-          presetId === 'md' ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2',
-          isRoomy ? 'flex-1 justify-between' : ''
-        ]"
+        class="min-h-0 flex-1"
+        :class="presetId === 'md' ? 'grid grid-cols-2 grid-rows-2 gap-2' : 'flex flex-col'"
       >
         <li
           v-for="item in visibleGoalItems"
           :key="item.id"
-          class="flex items-center justify-between gap-2 rounded-xl bg-[#f7f7f5] px-3 py-2 dark:bg-[#27282e]"
+          class="flex min-h-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
+          :class="presetId === 'md' ? 'bg-[#f7f7f5] dark:bg-[#27282e]' : 'flex-1 border-b border-zinc-900/6 last:border-b-0 dark:border-white/8'"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
             <span
