@@ -6,7 +6,7 @@ import {
   createLocalScanRepository,
   createLocalStateRepository,
   createLocalWorkspaceRepository
-} from './local-repositories.mjs'
+} from '../functions/demo-repositories.mjs'
 
 const env = {
   ...process.env,

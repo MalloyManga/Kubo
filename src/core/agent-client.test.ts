@@ -137,6 +137,33 @@ describe('AgentClient', () => {
     expect(options.headers).not.toHaveProperty('Authorization')
   })
 
+  // 2026-11-29: GitHub card data is fetched from the server without exposing OAuth tokens.
+  it('reads validated GitHub integration data', async () => {
+    const data = {
+      githubConnected: true,
+      githubUsername: 'MalloyManga',
+      githubContributionDays: [{ date: '2026-11-29', count: 3 }],
+      githubContributionCount: 12,
+      githubPullRequestCount: 1,
+      githubPullRequests: [{
+        id: '1',
+        title: 'Improve widget layout',
+        url: 'https://github.com/MalloyManga/Kubo/pull/1',
+        repository: 'MalloyManga/Kubo',
+        state: 'open',
+        updatedAt: '2026-11-29T00:00:00Z'
+      }]
+    }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(data))
+    const client = new AgentClient({ baseUrl: 'https://example.test', fetch: fetchMock })
+
+    await expect(client.refreshGitHub()).resolves.toEqual(data)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/functions/v1/app/github/data',
+      expect.objectContaining({ method: 'GET' })
+    )
+  })
+
   it('starts an authenticated manual scan without a request body', async () => {
     const response = {
       result: reply,

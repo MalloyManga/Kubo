@@ -315,3 +315,15 @@ export function createLocalScanRepository(stateRepository) {
     }
   }
 }
+
+export function createDemoRepositories() {
+  const authRepository = createLocalAuthRepository()
+  const stateRepository = createLocalStateRepository()
+  return {
+    authRepository,
+    stateRepository,
+    workspaceRepository: createLocalWorkspaceRepository(),
+    scanRepository: createLocalScanRepository(stateRepository),
+    notificationRepository: createLocalNotificationRepository()
+  }
+}

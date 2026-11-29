@@ -22,7 +22,7 @@ tasks 最多 8 条，每条 title 最多 200 字；dueAt 只能是 ISO 8601 日�
 reply 最多 4000 字。notification 必须是 null，或包含 title（最多 120 字）和 body（最多 600 字）的对象。
 confidence 必须是 0 到 1 之间的数字。`
 
-const WORKSPACE_CARD_TYPES = new Set(['schedule', 'clock-course', 'todo', 'note', 'link', 'image'])
+const WORKSPACE_CARD_TYPES = new Set(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github'])
 const WORKSPACE_TOOL = {
   type: 'function',
   function: {

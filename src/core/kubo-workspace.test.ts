@@ -25,19 +25,29 @@ describe('Kubo workspace geometry', () => {
     expect(region.height % 24).toBe(0)
   })
 
-  it('uses the largest current card when calculating the minimum size', () => {
-    const card = createCanvasCard('note', { width: 640, height: 620 })
+  // 2026-11-29: Workspace geometry uses canonical size presets instead of raw width and height.
+  it('uses the largest current preset when calculating the minimum size', () => {
+    const largest = CARD_SIZE_PRESETS.reduce((current, preset) => (
+      preset.width > current.width || preset.height > current.height ? preset : current
+    ))
+    const card = createCanvasCard('note', {
+      x: 0,
+      y: 0,
+      sizePreset: largest.id,
+      width: largest.width,
+      height: largest.height
+    })
     const minimum = getKuboWorkspaceMinimumSize([card])
 
-    expect(minimum.width).toBeGreaterThanOrEqual(688)
-    expect(minimum.height).toBeGreaterThanOrEqual(668)
+    expect(minimum.width).toBeGreaterThanOrEqual(largest.width + 48)
+    expect(minimum.height).toBeGreaterThanOrEqual(largest.height + 48)
   })
 
   it('distinguishes fully inside, fully outside, and boundary-crossing cards', () => {
     const region = { x: 0, y: 0, width: 400, height: 300 }
-    const inside = createCanvasCard('todo', { x: 24, y: 24, width: 240, height: 168 })
-    const outside = createCanvasCard('todo', { x: 500, y: 24, width: 240, height: 168 })
-    const crossing = createCanvasCard('todo', { x: 350, y: 24, width: 240, height: 168 })
+    const inside = createCanvasCard('todo', { x: 24, y: 24, sizePreset: 'xs' })
+    const outside = createCanvasCard('todo', { x: 500, y: 24, sizePreset: 'xs' })
+    const crossing = createCanvasCard('todo', { x: 350, y: 24, sizePreset: 'xs' })
 
     expect(isCardFullyInsideWorkspace(inside, region)).toBe(true)
     expect(isCardFullyOutsideWorkspace(outside, region)).toBe(true)
@@ -46,9 +56,9 @@ describe('Kubo workspace geometry', () => {
 
   it('returns only cards fully inside the workspace as tool IDs', () => {
     const region = { x: 0, y: 0, width: 400, height: 300 }
-    const inside = createCanvasCard('todo', { x: 24, y: 24, width: 240, height: 168 })
-    const crossing = createCanvasCard('todo', { x: 350, y: 24, width: 240, height: 168 })
-    const outside = createCanvasCard('todo', { x: 500, y: 24, width: 240, height: 168 })
+    const inside = createCanvasCard('todo', { x: 24, y: 24, sizePreset: 'xs' })
+    const crossing = createCanvasCard('todo', { x: 350, y: 24, sizePreset: 'xs' })
+    const outside = createCanvasCard('todo', { x: 500, y: 24, sizePreset: 'xs' })
 
     expect(getKuboWorkspaceCardIds([inside, crossing, outside], region)).toEqual([inside.id])
     expect(getKuboWorkspaceCardIds([inside], null)).toEqual([inside.id])
@@ -56,8 +66,8 @@ describe('Kubo workspace geometry', () => {
 
   it('moves inside cards with the workspace and leaves outside cards unchanged', () => {
     const region = { x: 0, y: 0, width: 400, height: 300 }
-    const inside = createCanvasCard('todo', { x: 24, y: 24, width: 240, height: 168 })
-    const outside = createCanvasCard('todo', { x: 500, y: 24, width: 240, height: 168 })
+    const inside = createCanvasCard('todo', { x: 24, y: 24, sizePreset: 'xs' })
+    const outside = createCanvasCard('todo', { x: 500, y: 24, sizePreset: 'xs' })
     const moved = moveKuboWorkspaceRegion(region, [inside, outside], 48, 24, '2026-11-28T00:00:00.000Z')
 
     expect(moved.region).toEqual({ x: 48, y: 24, width: 400, height: 300 })
@@ -66,12 +76,15 @@ describe('Kubo workspace geometry', () => {
   })
 
   it('clamps workspace resizing to the contained cards and grid units', () => {
-    const card = createCanvasCard('note', { x: 300, y: 200, width: 640, height: 620 })
+    const largest = CARD_SIZE_PRESETS.reduce((current, preset) => (
+      preset.width > current.width || preset.height > current.height ? preset : current
+    ))
+    const card = createCanvasCard('note', { x: 300, y: 200, sizePreset: largest.id })
     const region = { x: 0, y: 0, width: 1000, height: 1000 }
     const resized = resizeKuboWorkspaceRegion(region, [card], 100, 100)
 
-    expect(resized.width).toBeGreaterThanOrEqual(964)
-    expect(resized.height).toBeGreaterThanOrEqual(844)
+    expect(resized.width).toBeGreaterThanOrEqual(largest.width + 48)
+    expect(resized.height).toBeGreaterThanOrEqual(largest.height + 48)
     expect(resized.width % 24).toBe(0)
     expect(resized.height % 24).toBe(0)
   })

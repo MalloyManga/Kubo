@@ -4,7 +4,27 @@ import type { LanguagePreference } from './locale'
 
 export type { LanguagePreference } from './locale'
 
-export type CanvasCardType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image'
+export type CanvasCardType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github'
+export type GitHubWidgetVariant =
+  | 'contributions-small'
+  | 'contributions-large'
+  | 'pr-count'
+  | 'pr-list-medium'
+  | 'pr-list-large'
+
+export interface GitHubContributionDay {
+  date: string
+  count: number
+}
+
+export interface GitHubPullRequest {
+  id: string
+  title: string
+  url: string
+  repository: string
+  state: 'open' | 'closed' | 'merged'
+  updatedAt: string
+}
 export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
 export const KUBO_GRID_SIZE = 24
 export const KUBO_MIN_ZOOM = 0.6
@@ -77,6 +97,14 @@ export interface CanvasCard {
   summary?: string
   monitoringRequested?: boolean
   monitoringActive?: boolean
+  githubVariant?: GitHubWidgetVariant
+  githubUsername?: string
+  githubConnected?: boolean
+  githubContributionDays?: GitHubContributionDay[]
+  githubContributionCount?: number
+  githubPullRequestCount?: number
+  githubPullRequests?: GitHubPullRequest[]
+  githubUpdatedAt?: string
 }
 
 export interface CanvasSettings {

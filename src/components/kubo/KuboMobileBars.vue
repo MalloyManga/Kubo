@@ -2,18 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Calendar,
-  Camera,
   ChevronDown,
   ChevronUp,
-  Clock,
-  FileText,
   HelpCircle,
   Home,
-  ImagePlus,
   Inbox,
-  Link2,
-  ListChecks,
   Plus,
   Save,
   Search,
@@ -25,6 +18,7 @@ import type { CanvasCardType } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import KuboOrb from './KuboOrb.vue'
 import KuboTopLeftProfile from './KuboTopLeftProfile.vue'
+import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 
 type SettingsJumpSection = 'persona' | 'support'
 const { t } = useI18n()
@@ -86,10 +80,7 @@ const displayMatchPosition = computed(() => {
   return `${props.activeMatchIndex + 1}/${props.matchCount}`
 })
 
-const addButtonLabel = computed(() => {
-  if (!props.isEditing) return t('canvas.operateAdd')
-  return props.operateDirty ? t('canvas.operateSaveExit') : t('canvas.operateExit')
-})
+const addButtonLabel = computed(() => t('canvas.addOrAdjust'))
 
 watch(() => props.paletteCloseSignal, () => {
   addSheetOpen.value = false
@@ -118,12 +109,7 @@ function toggleAddSheet() {
     emit('update:activePage', 'home')
   }
   if (props.isEditing) {
-    if (props.operateDirty || addSheetOpen.value) {
-      emit('update:isEditing', false)
-      addSheetOpen.value = false
-    } else {
-      addSheetOpen.value = true
-    }
+    addSheetOpen.value = !addSheetOpen.value
     return
   }
   emit('update:isEditing', true)
@@ -134,13 +120,19 @@ function triggerAdd(type: CanvasCardType, overrides?: Record<string, unknown>) {
   emit('add-card', { type, overrides })
 }
 
+function handlePickerSelect(payload: { type: CanvasCardType; overrides?: Record<string, unknown> }) {
+  addSheetOpen.value = false
+  triggerAdd(payload.type, payload.overrides)
+}
+
 function handleDocumentPointerDown(event: PointerEvent) {
   const target = event.target as Node | null
   if (!target) return
   if (profileMenuOpen.value && profileMenuRef.value && !profileMenuRef.value.contains(target)) {
     profileMenuOpen.value = false
   }
-  if (bottomBarWrapRef.value && !bottomBarWrapRef.value.contains(target)) {
+  if (bottomBarWrapRef.value && !bottomBarWrapRef.value.contains(target)
+    && !(target instanceof Element && target.closest('[data-testid="widget-picker-overlay"]'))) {
     if (addSheetOpen.value) addSheetOpen.value = false
     if (searchOpen.value) closeSearch()
   }
@@ -242,54 +234,19 @@ onBeforeUnmount(() => {
   <!-- Mobile & Tablet Liquid Glass Bottom Bar (Inline Search Morphing State Machine) -->
   <div ref="bottomBarWrapRef"
     class="pointer-events-none fixed bottom-0 inset-x-0 z-30 flex flex-col gap-2.5 px-4 pb-4 pt-2">
-    <!-- Liquid Glass Add / Edit Action Sheet -->
-    <Transition enter-active-class="transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      enter-from-class="opacity-0 translate-y-3 scale-95" enter-to-class="opacity-100 translate-y-0 scale-100"
-      leave-active-class="transition duration-150 ease-in" leave-from-class="opacity-100 translate-y-0 scale-100"
-      leave-to-class="opacity-0 translate-y-2 scale-95">
-      <div v-if="addSheetOpen" data-testid="mobile-add-sheet"
-        class="pointer-events-auto kubo-glass w-56 rounded-3xl p-2"
-        :class="swapActions ? 'ml-3 self-start' : 'mr-3 self-end'">
-        <div class="flex flex-col gap-1">
-          <button type="button"
-            class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="triggerAdd('schedule')">
-            <Calendar class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.scheduleCard') }}
-          </button>
-          <button type="button"
-            class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="triggerAdd('clock-course')">
-            <Clock class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('card.currentCourse') }}
-          </button>
-          <button type="button"
-            class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="triggerAdd('todo')">
-            <ListChecks class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.todoCard') }}
-          </button>
-          <button type="button"
-            class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="triggerAdd('note', { title: '随手笔记', noteText: '' })">
-            <FileText class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.noteCard') }}
-          </button>
-          <button type="button"
-            class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="emit('add-link'); addSheetOpen = false">
-            <Link2 class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.addLink') }}
-          </button>
-          <button type="button"
-            class="flex min-h-[42px] items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="emit('add-image'); addSheetOpen = false">
-            <ImagePlus class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.addImage') }}
-          </button>
-        </div>
-
-        <button v-if="canScreenCapture" type="button"
-          class="mt-1 flex min-h-[42px] w-full items-center gap-2 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-          @click="emit('trigger-capture'); addSheetOpen = false">
-          <Camera class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.captureImage') }}
-        </button>
-
-      </div>
+    <Transition
+      enter-active-class="transition duration-360 ease-[cubic-bezier(0.16,1,0.3,1)]"
+      enter-from-class="opacity-0 translate-y-10"
+      enter-to-class="opacity-100 translate-y-0"
+      leave-active-class="transition duration-180 ease-[cubic-bezier(0.4,0,1,1)]"
+      leave-from-class="opacity-100 translate-y-0"
+      leave-to-class="opacity-0 translate-y-8"
+    >
+      <KuboWidgetPickerSheet
+        v-if="addSheetOpen"
+        @close="addSheetOpen = false"
+        @select="handlePickerSelect"
+      />
     </Transition>
 
     <!-- Main 3-Slot Liquid Glass Bar (Mirrors Home ↔ Inbox state machine: Search + Kubor squeeze left; right pill expands to Search Capsule) -->

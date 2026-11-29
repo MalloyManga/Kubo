@@ -1,8 +1,3 @@
-import { lookup as defaultLookup } from 'node:dns/promises'
-import { request as httpRequest } from 'node:http'
-import { request as httpsRequest } from 'node:https'
-import { isIP } from 'node:net'
-import { Readable } from 'node:stream'
 import {
   HttpError,
   isRecord,
@@ -38,6 +33,17 @@ function validText(value, maxLength, required = true) {
 
 function normalizeHostname(hostname) {
   return hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+}
+
+function isIPv4(value) {
+  if (typeof value !== 'string') return false
+  const parts = value.split('.')
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+}
+
+function isIP(value) {
+  if (isIPv4(value)) return 4
+  return typeof value === 'string' && value.includes(':') && /^[0-9a-f:.%]+$/i.test(value) ? 6 : 0
 }
 
 function ipv4Number(address) {
@@ -105,59 +111,8 @@ function publicAddresses(addresses, unsafeCode) {
   return normalized
 }
 
-// Revalidate DNS in the socket lookup so a rebinding answer cannot bypass preflight.
-function pinnedRequest(value, lookup, unsafeCode) {
-  const url = new URL(value)
-  const hostname = normalizeHostname(url.hostname)
-  const transport = url.protocol === 'https:' ? httpsRequest : httpRequest
-  return new Promise((resolve, reject) => {
-    const options = {
-      protocol: url.protocol,
-      hostname,
-      port: url.port || undefined,
-      path: `${url.pathname}${url.search}`,
-      method: 'GET',
-      headers: {
-        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9',
-        'Accept-Encoding': 'identity',
-        'User-Agent': 'Kubo-Scan/1.0'
-      },
-      lookup: (requestedHostname, lookupOptions, callback) => {
-        lookup(requestedHostname, { all: true, verbatim: true }).then((addresses) => {
-          const validated = publicAddresses(addresses, unsafeCode)
-          if (lookupOptions.all) callback(null, validated)
-          else callback(null, validated[0].address, validated[0].family)
-        }).catch((error) => callback(error instanceof HttpError ? error : new Error('dns_lookup_failed')))
-      }
-    }
-    if (url.protocol === 'https:') options.servername = hostname
-    const request = transport(options, (response) => {
-      let body
-      try {
-        body = Readable.toWeb(response)
-      } catch {
-        response.destroy()
-        reject(new HttpError('source_unavailable', 502))
-        return
-      }
-      resolve({
-        status: response.statusCode ?? 0,
-        ok: response.statusCode >= 200 && response.statusCode < 300,
-        headers: {
-          get(name) {
-            const value = response.headers[name.toLowerCase()]
-            return Array.isArray(value) ? value.join(', ') : value ?? null
-          }
-        },
-        body
-      })
-    })
-    const deadline = setTimeout(() => request.destroy(new DOMException('Timed out', 'TimeoutError')), SOURCE_TIMEOUT_MS)
-    request.setTimeout(SOURCE_TIMEOUT_MS, () => request.destroy(new DOMException('Timed out', 'TimeoutError')))
-    request.on('error', reject)
-    request.on('close', () => clearTimeout(deadline))
-    request.end()
-  })
+async function defaultLookup() {
+  throw new Error('dns_lookup_unavailable')
 }
 
 async function assertPublicUrl(value, lookup, unsafeCode = 'unsafe_source') {
@@ -264,14 +219,19 @@ async function fetchSource(source, { fetchImpl, lookup }) {
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
     current = await assertPublicUrl(current.href, lookup, redirects === 0 ? 'unsafe_source' : 'unsafe_redirect')
     const unsafeCode = redirects === 0 ? 'unsafe_source' : 'unsafe_redirect'
-    const requestPage = fetchImpl ?? ((value) => pinnedRequest(value, lookup, unsafeCode))
+    const requestPage = fetchImpl ?? globalThis.fetch
     let response
     try {
       response = await requestPage(current.href, {
         method: 'GET',
         redirect: 'manual',
-        signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS)
+        signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9',
+          'User-Agent': 'Kubo-Scan/1.0'
+        }
       })
+      if (response.url) await assertPublicUrl(response.url, lookup, unsafeCode)
     } catch (error) {
       if (error instanceof HttpError) throw error
       if (error?.name === 'TimeoutError') throw new HttpError('source_timeout', 504)

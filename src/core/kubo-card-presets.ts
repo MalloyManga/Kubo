@@ -1,4 +1,16 @@
-import type { CardSizePreset, CardSizePresetId } from './kubo-canvas-types'
+import type { CardSizePreset, CardSizePresetId, GitHubWidgetVariant } from './kubo-canvas-types'
+
+export const GITHUB_WIDGET_VARIANTS: Record<GitHubWidgetVariant, { width: number; height: number }> = {
+  'contributions-small': { width: 240, height: 240 },
+  'contributions-large': { width: 432, height: 432 },
+  'pr-count': { width: 240, height: 240 },
+  'pr-list-medium': { width: 432, height: 264 },
+  'pr-list-large': { width: 432, height: 408 }
+}
+
+export function getGitHubWidgetVariant(variant: GitHubWidgetVariant | undefined) {
+  return GITHUB_WIDGET_VARIANTS[variant ?? 'contributions-small']
+}
 
 export const CARD_SIZE_PRESETS: readonly CardSizePreset[] = [
   { id: 'xs', label: '2×1 小卡', width: 240, height: 168, colSpan: 1, mobileCols: 2, mobileRows: 1 },

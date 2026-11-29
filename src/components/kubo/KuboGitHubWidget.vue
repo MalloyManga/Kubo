@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Github, RefreshCw } from 'lucide-vue-next'
+import type { CanvasCard } from '../../core/kubo-canvas-types'
+
+const props = defineProps<{ card: CanvasCard }>()
+const emit = defineEmits<{ connect: []; refresh: [] }>()
+
+const variant = computed(() => props.card.githubVariant ?? 'contributions-small')
+const days = computed(() => props.card.githubContributionDays ?? [])
+const pullRequests = computed(() => props.card.githubPullRequests ?? [])
+const connected = computed(() => Boolean(props.card.githubConnected))
+
+function level(count: number) {
+  if (count <= 0) return 0
+  if (count < 4) return 1
+  if (count < 8) return 2
+  if (count < 13) return 3
+  return 4
+}
+</script>
+
+<template>
+  <div class="flex h-full min-h-0 flex-col text-zinc-900 dark:text-zinc-100">
+    <template v-if="!connected">
+      <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+        <Github class="h-8 w-8 text-zinc-800 dark:text-white" />
+        <div>
+          <p class="text-sm font-semibold">@{{ card.githubUsername || 'MalloyManga' }}</p>
+          <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Connect GitHub to display live contributions and pull requests.</p>
+        </div>
+        <button
+          type="button"
+          class="rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+          @click="emit('connect')"
+        >
+          Connect GitHub
+        </button>
+      </div>
+    </template>
+
+    <template v-else>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2">
+          <Github class="h-4 w-4 shrink-0" />
+          <span class="truncate text-xs font-semibold">@{{ card.githubUsername }}</span>
+        </div>
+        <button
+          type="button"
+          aria-label="Refresh GitHub"
+          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+          @click="emit('refresh')"
+        >
+          <RefreshCw class="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <template v-if="variant === 'pr-count'">
+        <div class="flex flex-1 flex-col justify-center">
+          <p class="font-mono-tabular text-5xl font-bold tracking-tight">{{ card.githubPullRequestCount ?? 0 }}</p>
+          <p class="mt-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Pull Requests</p>
+        </div>
+      </template>
+
+      <template v-else-if="variant === 'pr-list-medium' || variant === 'pr-list-large'">
+        <div class="mt-3 min-h-0 flex-1 space-y-2 overflow-hidden">
+          <div
+            v-for="pullRequest in pullRequests.slice(0, variant === 'pr-list-large' ? 4 : 2)"
+            :key="pullRequest.id"
+            class="rounded-xl bg-zinc-50 p-2.5 dark:bg-white/5"
+          >
+            <div class="flex items-center gap-2">
+              <span
+                class="h-2 w-2 shrink-0 rounded-full"
+                :class="pullRequest.state === 'merged' ? 'bg-purple-500' : pullRequest.state === 'open' ? 'bg-emerald-500' : 'bg-red-500'"
+              ></span>
+              <a
+                :href="pullRequest.url"
+                target="_blank"
+                rel="noreferrer"
+                class="line-clamp-2 text-xs font-semibold text-zinc-800 hover:underline dark:text-zinc-100"
+              >{{ pullRequest.title }}</a>
+            </div>
+            <p class="mt-1 truncate text-[10px] text-zinc-400">{{ pullRequest.repository }}</p>
+          </div>
+          <p v-if="pullRequests.length === 0" class="pt-8 text-center text-xs text-zinc-400">No pull requests</p>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="mt-3 flex min-h-0 flex-1 flex-col">
+          <p class="text-xs text-zinc-500 dark:text-zinc-400">
+            <span class="font-semibold text-zinc-900 dark:text-white">{{ card.githubContributionCount ?? 0 }}</span> contributions
+          </p>
+          <div
+            class="mt-3 grid flex-1 grid-flow-col gap-1"
+            :style="{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))', gridAutoColumns: variant === 'contributions-large' ? 'minmax(0, 1fr)' : '3px' }"
+          >
+            <span
+              v-for="day in days"
+              :key="day.date"
+              class="aspect-square rounded-[2px]"
+              :class="[
+                level(day.count) === 0 ? 'bg-zinc-100 dark:bg-white/8' : '',
+                level(day.count) === 1 ? 'bg-emerald-200 dark:bg-emerald-900' : '',
+                level(day.count) === 2 ? 'bg-emerald-400 dark:bg-emerald-700' : '',
+                level(day.count) === 3 ? 'bg-emerald-500 dark:bg-emerald-500' : '',
+                level(day.count) === 4 ? 'bg-emerald-700 dark:bg-emerald-300' : ''
+              ]"
+              :title="`${day.date}: ${day.count}`"
+            ></span>
+          </div>
+        </div>
+      </template>
+    </template>
+  </div>
+</template>

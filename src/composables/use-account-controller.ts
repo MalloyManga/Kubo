@@ -20,7 +20,8 @@ export function useAccountController(
   agentTokenStorage: AuthTokenStorage,
   identity: Ref<KuboIdentity>,
   t: Composer['t'],
-  localBackend = false
+  localBackend = false,
+  remoteSyncEnabled = true
 ) {
   const accountEmail = ref('')
   const accountCode = ref('')
@@ -73,7 +74,7 @@ export function useAccountController(
   }
 
   function scheduleRemoteSave() {
-    if (!accountToken.value || applyingRemoteState) return
+    if (!remoteSyncEnabled || !accountToken.value || applyingRemoteState) return
     if (JSON.stringify(agentState.value) === lastRemoteSnapshot) return
     cancelRemoteSave()
     remoteSaveTimer = window.setTimeout(() => {
@@ -83,6 +84,7 @@ export function useAccountController(
   }
 
   async function saveRemoteStateNow(): Promise<boolean> {
+    if (!remoteSyncEnabled) return false
     const token = accountToken.value
     if (!token) return false
     accountSyncStatus.value = 'syncing'
@@ -106,6 +108,7 @@ export function useAccountController(
   }
 
   async function refreshRemoteState(): Promise<boolean> {
+    if (!remoteSyncEnabled) return true
     const token = accountToken.value
     if (!token) return false
     accountSyncing.value = true
@@ -229,7 +232,7 @@ export function useAccountController(
   }
 
   function handleWindowFocus() {
-    if (accountToken.value) void refreshRemoteState()
+    if (remoteSyncEnabled && accountToken.value) void refreshRemoteState()
   }
 
   watch(agentState, () => scheduleRemoteSave(), { deep: true })

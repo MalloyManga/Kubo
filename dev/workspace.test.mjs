@@ -90,14 +90,23 @@ function setup(repository) {
   return { handler, calls }
 }
 
-test('workspace accepts exactly the six canonical widget types', () => {
+test('workspace accepts exactly the seven canonical widget types', () => {
   const contentByType = {
     schedule: { entries: [] },
     'clock-course': {},
     todo: { items: [] },
     note: { text: '' },
     link: { url: 'https://example.com' },
-    image: { imageDataUrl: 'data:image/png;base64,abc' }
+    image: { imageDataUrl: 'data:image/png;base64,abc' },
+    github: {
+      variant: 'contributions-small',
+      username: 'MalloyManga',
+      connected: false,
+      contributionDays: [],
+      contributionCount: 0,
+      pullRequestCount: 0,
+      pullRequests: []
+    }
   }
   const widgets = Object.entries(contentByType).map(([type, content]) => ({
     id: `widget-${type}`,

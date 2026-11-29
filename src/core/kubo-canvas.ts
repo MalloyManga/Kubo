@@ -1,6 +1,6 @@
 import { DEFAULT_KUBO_PERSONALITY, normalizeKuboPersonality } from './kubo-personality'
 import { normalizeLanguagePreference } from './locale'
-import { CARD_SIZE_PRESETS, getCardSizePreset } from './kubo-card-presets'
+import { CARD_SIZE_PRESETS, getCardSizePreset, getGitHubWidgetVariant } from './kubo-card-presets'
 import {
   KUBO_GRID_SIZE,
   KUBO_MAX_CARD_HEIGHT,
@@ -26,6 +26,7 @@ import {
 } from './kubo-canvas-types'
 import {
   clampCanvasPanToBounds,
+  findCardPositionInViewport,
   findFreeCardPosition,
   FREEFORM_HORIZONTAL_PADDING,
   FREEFORM_VERTICAL_PADDING,
@@ -54,6 +55,7 @@ export {
   KUBO_MIN_ZOOM,
   KUBO_WORKSPACE_STORAGE_KEY,
   findFreeCardPosition,
+  findCardPositionInViewport,
   findGridDropTarget,
   normalizeFreeformCards,
   packMobileGridCards,
@@ -399,10 +401,13 @@ export function createCanvasCard(
     'todo': { x: 96, y: 552, preset: 'sm', title: '待办' },
     'note': { x: 408, y: 408, preset: 'sm', title: '随手笔记' },
     'link': { x: 720, y: 408, preset: 'sm', title: '链接' },
-    'image': { x: 408, y: 720, preset: 'sm', title: '图片' }
+    'image': { x: 408, y: 720, preset: 'sm', title: '图片' },
+    'github': { x: 720, y: 120, preset: 'sm', title: 'GitHub' }
   }
   const meta = defaults[type]
   const preset = getCardSizePreset(overrides.sizePreset ?? meta.preset)
+  const githubVariant = overrides.githubVariant ?? 'contributions-small'
+  const githubSize = type === 'github' ? getGitHubWidgetVariant(githubVariant) : null
 
   const base: CanvasCard = {
     id: createCardId(type),
@@ -410,12 +415,13 @@ export function createCanvasCard(
     title: overrides.title ?? meta.title,
     x: overrides.x ?? meta.x,
     y: overrides.y ?? meta.y,
-    width: overrides.width ?? preset.width,
-    height: overrides.height ?? preset.height,
+    width: githubSize?.width ?? overrides.width ?? preset.width,
+    height: githubSize?.height ?? overrides.height ?? preset.height,
     colSpan: overrides.colSpan ?? preset.colSpan,
     sizePreset: overrides.sizePreset ?? preset.id,
     createdAt: timestamp,
     updatedAt: timestamp,
+    ...(type === 'github' ? { githubVariant, githubUsername: 'MalloyManga', githubConnected: false } : {}),
     ...overrides
   }
 
@@ -431,6 +437,12 @@ export function createCanvasCard(
   if (type === 'note' && base.noteText === undefined) base.noteText = ''
   if (type === 'link' && base.linkUrl === undefined) base.linkUrl = ''
   if (type === 'image' && base.imageDataUrl === undefined) base.imageDataUrl = ''
+  if (type === 'github') {
+    base.githubContributionDays ??= []
+    base.githubContributionCount ??= 0
+    base.githubPullRequestCount ??= 0
+    base.githubPullRequests ??= []
+  }
   return base
 }
 
@@ -446,6 +458,8 @@ export function filterCanvasCards(cards: CanvasCard[], query: string): CanvasCar
     if (card.scheduleEntries?.some((entry) => (
       entry.title.toLowerCase().includes(q) || (entry.location ?? '').toLowerCase().includes(q)
     ))) return true
+    if (card.githubUsername?.toLowerCase().includes(q)) return true
+    if (card.githubPullRequests?.some((item) => item.title.toLowerCase().includes(q))) return true
     return false
   })
 }
@@ -516,6 +530,8 @@ export function buildCanvasContextSummary(
       lines.push(`- [链接] ${card.title}: ${card.linkUrl ?? ''} ${card.summary ?? ''}`)
     } else if (card.type === 'image') {
       lines.push(`- [图片] ${card.title}: ${card.summary ?? ''}`)
+    } else if (card.type === 'github') {
+      lines.push(`- [GitHub] @${card.githubUsername ?? ''}: ${card.githubContributionCount ?? 0} contributions, ${card.githubPullRequestCount ?? 0} pull requests`)
     } else {
       lines.push(`- [时间与当前课程] ${card.title}`)
     }
@@ -678,7 +694,7 @@ export function extractHostname(rawUrl: string): string {
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
-const CANVAS_CARD_TYPES: readonly CanvasCardType[] = ['schedule', 'clock-course', 'todo', 'note', 'link', 'image']
+const CANVAS_CARD_TYPES: readonly CanvasCardType[] = ['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github']
 
 function isStoredCanvasCard(value: unknown): value is CanvasCard {
   if (!value || typeof value !== 'object') return false

@@ -3,9 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Capacitor } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { Calendar, Clock, FileText, GripHorizontal, Image as ImageIcon, Link2, ListChecks, Minus } from 'lucide-vue-next'
+import { Calendar, Clock, FileText, Github, GripHorizontal, Image as ImageIcon, Link2, ListChecks, Minus } from 'lucide-vue-next'
+import { getCardSizePreset, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
 import {
-  getCardSizePreset,
   parseMinutes,
   resolveCardSizePresetId,
   resolveCurrentAndNextCourse,
@@ -18,6 +18,7 @@ import KuboWaveBorder from './KuboWaveBorder.vue'
 import KuboResizeArcIcon from './icons/KuboResizeArcIcon.vue'
 import KuboTodoWidget from './KuboTodoWidget.vue'
 import KuboContentWidget from './KuboContentWidget.vue'
+import KuboGitHubWidget from './KuboGitHubWidget.vue'
 import KuboScheduleWidget from './KuboScheduleWidget.vue'
 
 const { t, locale } = useI18n()
@@ -67,6 +68,8 @@ const emit = defineEmits<{
   'select-card': [cardId: string]
   'edit-details': [cardId: string]
   'delete-card': [cardId: string]
+  'github-connect': [cardId: string]
+  'github-refresh': [cardId: string]
 }>()
 
 const now = ref(new Date())
@@ -75,10 +78,6 @@ let clockTimer: number | undefined
 // Frosted blur veil when switching card preset sizes so layout changes glide behind frost
 const isMorphFrosting = ref(false)
 let frostTimer: number | undefined
-let resizePressTimer: number | undefined
-let resizePressStart = { x: 0, y: 0 }
-let resizePressMoved = false
-let resizeMenuTriggered = false
 let dragPressTimer: number | undefined
 let dragPressStart = { x: 0, y: 0 }
 let dragPressPointerId: number | null = null
@@ -93,12 +92,15 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (clockTimer !== undefined) window.clearInterval(clockTimer)
   if (frostTimer !== undefined) window.clearTimeout(frostTimer)
-  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
   if (dragPressTimer !== undefined) window.clearTimeout(dragPressTimer)
 })
 
 const presetId = computed(() => resolveCardSizePresetId(props.card))
-const preset = computed(() => getCardSizePreset(presetId.value))
+const preset = computed(() => (
+  props.card.type === 'github'
+    ? getGitHubWidgetVariant(props.card.githubVariant)
+    : getCardSizePreset(presetId.value)
+))
 const isCompactRow = computed(() => presetId.value === 'xs' || presetId.value === 'strip')
 const isTallOrLarge = computed(() => presetId.value === 'tall' || presetId.value === 'lg')
 const showFrostCurtain = computed(() => props.isResizing || isMorphFrosting.value)
@@ -160,6 +162,8 @@ const typeMeta = computed(() => {
       return { label: t('card.webLink'), icon: Link2 }
     case 'image':
       return { label: t('card.imageMaterial'), icon: ImageIcon }
+    case 'github':
+      return { label: 'GitHub', icon: Github }
   }
 })
 
@@ -297,36 +301,9 @@ function handleResizePointerDown(event: PointerEvent) {
   event.stopPropagation()
   const target = event.currentTarget as HTMLElement | null
   target?.setPointerCapture?.(event.pointerId)
-  resizePressStart = { x: event.clientX, y: event.clientY }
-  resizePressMoved = false
-  resizeMenuTriggered = false
-  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
-  resizePressTimer = window.setTimeout(() => {
-    resizePressTimer = undefined
-    resizeMenuTriggered = true
-    emit('resize-menu', props.card.id)
-  }, 320)
-  // A short press opens presets; movement past the touch slop converts the same gesture into resize.
   emit('select-card', props.card.id)
+  emit('resize-menu', props.card.id)
   emit('resize-start', { cardId: props.card.id, event })
-}
-
-function handleResizePointerMove(event: PointerEvent) {
-  if (Math.hypot(event.clientX - resizePressStart.x, event.clientY - resizePressStart.y) <= 6) return
-  resizePressMoved = true
-  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
-  resizePressTimer = undefined
-}
-
-function handleResizePointerUp() {
-  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
-  resizePressTimer = undefined
-  if (!resizePressMoved && !resizeMenuTriggered) emit('resize-menu', props.card.id)
-}
-
-function handleResizePointerCancel() {
-  if (resizePressTimer !== undefined) window.clearTimeout(resizePressTimer)
-  resizePressTimer = undefined
 }
 </script>
 
@@ -406,7 +383,7 @@ function handleResizePointerCancel() {
           isEditing ? 'pointer-events-none' : ''
         ]"
       >
-        <div class="flex min-w-0 items-center gap-1.5">
+        <div v-if="card.type !== 'github'" class="flex min-w-0 items-center gap-1.5">
           <component
             :is="typeMeta.icon"
             class="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500"
@@ -430,8 +407,15 @@ function handleResizePointerCancel() {
         ]"
       >
 
+      <KuboGitHubWidget
+        v-if="card.type === 'github'"
+        :card="card"
+        @connect="emit('github-connect', card.id)"
+        @refresh="emit('github-refresh', card.id)"
+      />
+
       <KuboScheduleWidget
-        v-if="card.type === 'schedule'"
+        v-else-if="card.type === 'schedule'"
         :card="card"
         :layout="layout"
         :preset-id="presetId"
@@ -525,7 +509,7 @@ function handleResizePointerCancel() {
 
     <!-- Larger Concentric Bottom-Right Curved Resize Arc Handle -->
     <button
-      v-if="isEditing"
+      v-if="isEditing && card.type !== 'github'"
       type="button"
       data-resize-handle
       data-testid="card-resize-handle"
@@ -534,9 +518,6 @@ function handleResizePointerCancel() {
       class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize touch-none items-end justify-end p-0.5 transition-transform select-none hover:scale-110"
       :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'"
       @pointerdown="handleResizePointerDown"
-      @pointermove="handleResizePointerMove"
-      @pointerup="handleResizePointerUp"
-      @pointercancel="handleResizePointerCancel"
     >
       <KuboResizeArcIcon />
     </button>

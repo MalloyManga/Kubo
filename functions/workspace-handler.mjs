@@ -8,7 +8,8 @@ const WIDGET_TYPES = new Set([
   'todo',
   'note',
   'link',
-  'image'
+  'image',
+  'github'
 ])
 const WIDGET_STATUSES = new Set(['draft', 'processing', 'ready', 'error', 'archived'])
 const BASE_KEYS = new Set([
@@ -98,6 +99,34 @@ function sanitizeContent(type, value) {
         throw new HttpError('invalid_payload', 400)
       }
       return { imageDataUrl: value.imageDataUrl, ...(value.summary === undefined ? {} : { summary: value.summary }) }
+    case 'github':
+      if (!['contributions-small', 'contributions-large', 'pr-count', 'pr-list-medium', 'pr-list-large'].includes(value.variant)
+        || !text(value.username, 100)
+        || typeof value.connected !== 'boolean') throw new HttpError('invalid_payload', 400)
+      if (!Array.isArray(value.contributionDays) || value.contributionDays.length > 370
+        || !value.contributionDays.every((day) => isRecord(day) && isIsoDate(day.date)
+          && Number.isSafeInteger(day.count) && day.count >= 0)) throw new HttpError('invalid_payload', 400)
+      if (!Array.isArray(value.pullRequests) || value.pullRequests.length > 100
+        || !value.pullRequests.every((item) => isRecord(item) && text(item.id, 128) && text(item.title, 500)
+          && text(item.url, 2048) && text(item.repository, 300) && ['open', 'closed', 'merged'].includes(item.state)
+          && isIsoDate(item.updatedAt))) throw new HttpError('invalid_payload', 400)
+      return {
+        variant: value.variant,
+        username: value.username,
+        connected: value.connected,
+        contributionDays: value.contributionDays.map((day) => ({ date: day.date, count: day.count })),
+        contributionCount: Number.isSafeInteger(value.contributionCount) && value.contributionCount >= 0 ? value.contributionCount : 0,
+        pullRequestCount: Number.isSafeInteger(value.pullRequestCount) && value.pullRequestCount >= 0 ? value.pullRequestCount : 0,
+        pullRequests: value.pullRequests.map((item) => ({
+          id: item.id,
+          title: item.title,
+          url: item.url,
+          repository: item.repository,
+          state: item.state,
+          updatedAt: item.updatedAt
+        })),
+        ...(value.updatedAt === undefined ? {} : { updatedAt: value.updatedAt })
+      }
     default:
       throw new HttpError('invalid_payload', 400)
   }

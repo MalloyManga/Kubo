@@ -1,5 +1,10 @@
 import { handleAgent, HttpError, isRecord } from './agent-handler.mjs'
 import {
+  handleGitHubData,
+  handleGitHubOAuthCallback,
+  handleGitHubOAuthStart
+} from './github-handler.mjs'
+import {
   createScanRepository,
   handleCronScan,
   handleUserScan,
@@ -108,10 +113,23 @@ function responseJson(body, status = 200, headers = {}) {
   })
 }
 
+function isRequestOrigin(request, origin) {
+  if (!origin) return false
+  try {
+    const forwardedProtocol = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+    const protocol = forwardedProtocol || new URL(request.url).protocol.slice(0, -1)
+    const host = request.headers.get('host')
+    const candidate = host ? `${protocol}://${host}` : request.url
+    return new URL(candidate).origin === origin
+  } catch {
+    return false
+  }
+}
+
 function corsHeaders(request, appOrigin) {
   const origin = request.headers.get('origin')
   if (origin) {
-    if (origin !== appOrigin && !LOCAL_CORS_ORIGINS.has(origin)) return { Vary: 'Origin' }
+    if (origin !== appOrigin && !isRequestOrigin(request, origin) && !LOCAL_CORS_ORIGINS.has(origin)) return { Vary: 'Origin' }
     return {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Credentials': 'true',
@@ -175,42 +193,24 @@ function validateResult(result) {
 }
 
 function createRepositoryResolver(options) {
-  let databasePromise
   return async function resolveRepository(kind) {
     if (options[kind]) return options[kind]
-    if (options.db) {
-      if (kind === 'authRepository') return createAuthRepository(options.db)
-      if (kind === 'scanRepository') return createScanRepository(options.db)
-      if (kind === 'notificationRepository') return createNotificationRepository(options.db)
-      if (kind === 'stateRepository') return createStateRepository(options.db)
-      if (kind === 'workspaceRepository') return createWorkspaceRepository(options.db)
-      throw new HttpError('database_not_configured', 503)
-    }
-
-    if (!databasePromise) {
-      databasePromise = (async () => {
-        try {
-          const { createDatabaseClient } = await import('./_qoder/backend.mjs')
-          return createDatabaseClient()
-        } catch (error) {
-          if (error?.code === 'database_credential_rejected') {
-            throw new HttpError('database_credential_rejected', 503)
-          }
-          throw new HttpError('database_not_configured', 503)
-        }
-      })().catch((error) => {
-        databasePromise = null
-        throw error
-      })
-    }
-    const db = await databasePromise
-    if (kind === 'authRepository') return createAuthRepository(db)
-    if (kind === 'scanRepository') return createScanRepository(db)
-    if (kind === 'notificationRepository') return createNotificationRepository(db)
-    if (kind === 'stateRepository') return createStateRepository(db)
-    if (kind === 'workspaceRepository') return createWorkspaceRepository(db)
+    if (!options.db) throw new HttpError('database_not_configured', 503)
+    if (kind === 'authRepository') return createAuthRepository(options.db)
+    if (kind === 'scanRepository') return createScanRepository(options.db)
+    if (kind === 'notificationRepository') return createNotificationRepository(options.db)
+    if (kind === 'stateRepository') return createStateRepository(options.db)
+    if (kind === 'workspaceRepository') return createWorkspaceRepository(options.db)
     throw new HttpError('database_not_configured', 503)
   }
+}
+
+async function requireRouteUser(request, repository, options, now) {
+  if (options.demoMode) {
+    if (!hasBearerToken(request)) throw new HttpError('unauthorized', 401)
+    return { id: 'public-demo-user', email: 'demo@kubo.app' }
+  }
+  return requireAuth(request, { repository, now })
 }
 
 function constantTimeEqual(left, right) {
@@ -231,6 +231,9 @@ function routeFor(pathname) {
   if (pathname.endsWith('/agent')) return 'agent'
   if (pathname.endsWith('/scan/now')) return 'scan-now'
   if (pathname.endsWith('/scan')) return 'scan'
+  if (pathname.endsWith('/github/oauth/start')) return 'github-oauth-start'
+  if (pathname.endsWith('/github/oauth/callback')) return 'github-oauth-callback'
+  if (pathname.endsWith('/github/data')) return 'github-data'
   if (pathname.endsWith('/auth/local')) return 'local-auth'
   if (pathname.endsWith('/auth/request-code')) return 'request-code'
   if (pathname.endsWith('/auth/verify')) return 'verify'
@@ -257,7 +260,7 @@ export function createHandler(env = {}, options = {}) {
   return async function handleRequest(request) {
     const url = new URL(request.url)
     const requestOrigin = request.headers.get('origin')
-    if (requestOrigin && requestOrigin !== appOrigin && !LOCAL_CORS_ORIGINS.has(requestOrigin)) {
+    if (requestOrigin && requestOrigin !== appOrigin && !isRequestOrigin(request, requestOrigin) && !LOCAL_CORS_ORIGINS.has(requestOrigin)) {
       return responseJson({ error: 'origin_not_allowed' }, 403)
     }
     const cors = corsHeaders(request, appOrigin)
@@ -282,7 +285,8 @@ export function createHandler(env = {}, options = {}) {
     const route = routeFor(url.pathname)
     if (!route) return respond({ error: 'not_found' }, 404)
     const notificationRoute = route === 'web-push' || route === 'android'
-    const allowedMethods = notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : ['POST']
+    const githubRoute = route === 'github-oauth-start' || route === 'github-oauth-callback' || route === 'github-data'
+    const allowedMethods = githubRoute ? ['GET'] : notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : ['POST']
     if (!allowedMethods.includes(request.method)) return respond({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
       return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
@@ -296,6 +300,9 @@ export function createHandler(env = {}, options = {}) {
     }
 
     try {
+      if (route === 'github-oauth-start') return handleGitHubOAuthStart({ env })
+      if (route === 'github-oauth-callback') return handleGitHubOAuthCallback({ url, env, storage: options.storage, fetchImpl })
+      if (route === 'github-data') return respond(await handleGitHubData({ storage: options.storage, fetchImpl }))
       if (route === 'scan') authorizeCron(request, env.SCAN_CRON_SECRET)
       if (route === 'refresh' || route === 'logout') requireAuthOrigin(request, appOrigin)
       const contentLength = Number(request.headers.get('content-length') ?? 0)
@@ -392,7 +399,7 @@ export function createHandler(env = {}, options = {}) {
       }
 
       if (route === 'local-auth') {
-        if (!options.localMode) return respond({ error: 'not_found' }, 404)
+        if (!options.localMode && !options.demoMode) return respond({ error: 'not_found' }, 404)
         const repository = await resolveRepository('authRepository')
         const result = await handleLocalAuth({
           request,
@@ -407,14 +414,15 @@ export function createHandler(env = {}, options = {}) {
 
       if (route === 'agent') {
         const repository = await resolveRepository('authRepository')
-        const user = await requireAuth(request, { repository, now })
+        const user = await requireRouteUser(request, repository, options, now)
         return respond(await handleAgent(payload, { ...model, fetchImpl }))
       }
       if (route === 'scan-now') {
+        if (options.demoMode) return respond({ error: 'feature_unavailable' }, 503)
         validateManualScanPayload(payload)
         const repository = await resolveRepository('scanRepository')
         const authRepository = await resolveRepository('authRepository')
-        const user = await requireAuth(request, { repository: authRepository, now })
+        const user = await requireRouteUser(request, authRepository, options, now)
         return respond(await handleUserScan(payload, {
           user,
           repository,
@@ -426,6 +434,7 @@ export function createHandler(env = {}, options = {}) {
         }))
       }
       if (route === 'scan') {
+        if (options.demoMode) return respond({ error: 'feature_unavailable' }, 503)
         validateCronPayload(payload)
         const repository = await resolveRepository('scanRepository')
         return respond(await handleCronScan(payload, {
@@ -440,21 +449,21 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'state') {
         const repository = await resolveRepository('stateRepository')
         const authRepository = await resolveRepository('authRepository')
-        const user = await requireAuth(request, { repository: authRepository, now })
+        const user = await requireRouteUser(request, authRepository, options, now)
         if (request.method === 'GET') return respond(await handleStateGet({ user, repository }))
         return respond(await handleStatePut(payload, { user, repository, now }))
       }
       if (route === 'workspace') {
         const repository = await resolveRepository('workspaceRepository')
         const authRepository = await resolveRepository('authRepository')
-        const user = await requireAuth(request, { repository: authRepository, now })
+        const user = await requireRouteUser(request, authRepository, options, now)
         if (request.method === 'GET') return respond(await handleWorkspaceGet({ user, repository }))
         return respond(await handleWorkspacePut(payload, { user, repository, now }))
       }
       if (notificationRoute) {
         const repository = await resolveRepository('notificationRepository')
         const authRepository = await resolveRepository('authRepository')
-        const user = await requireAuth(request, { repository: authRepository, now })
+        const user = await requireRouteUser(request, authRepository, options, now)
         return respond(await handleNotification(request.method, route, payload, { user, repository }))
       }
 

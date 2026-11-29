@@ -1,4 +1,3 @@
-import { isIP } from 'node:net'
 import { HttpError, isRecord } from './agent-handler.mjs'
 import { isPublicIp } from './scan-handler.mjs'
 
@@ -16,8 +15,9 @@ function privateHostname(hostname) {
   const value = hostname.replace(/^\[|\]$/g, '').toLowerCase()
   if (value === 'localhost' || value.endsWith('.localhost') || value.endsWith('.local')
     || value.endsWith('.internal') || value.endsWith('.lan')) return true
-  if (isIP(value)) return !isPublicIp(value)
-  return false
+  const ipv4 = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)
+  const ipv6 = value.includes(':') && /^[0-9a-f:.%]+$/i.test(value)
+  return (ipv4 || ipv6) && !isPublicIp(value)
 }
 
 function normalizeWebPushEndpoint(value) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GITHUB_WIDGET_VARIANTS } from './kubo-card-presets'
 import {
   applyCardSizePreset,
   arrangeCardsIntoCleanCanvas,
@@ -11,6 +12,7 @@ import {
   createDefaultCanvasSettings,
   createDefaultWorkspace,
   filterCanvasCards,
+  findCardPositionInViewport,
   findFreeCardPosition,
   findGridDropTarget,
   findNearestCardSizePreset,
@@ -265,6 +267,51 @@ describe('kubo-canvas', () => {
     expect(resized.colSpan).toBe(2)
     expect(resized.mobileColStart).toBeUndefined()
     expect(resolveCardSizePresetId(resized)).toBe('lg')
+  })
+
+  // 2026-11-29: GitHub uses five dedicated variants instead of the six legacy presets.
+  it('creates GitHub cards with dedicated variant dimensions and empty live data', () => {
+    expect(Object.keys(GITHUB_WIDGET_VARIANTS)).toHaveLength(5)
+    for (const [variant, size] of Object.entries(GITHUB_WIDGET_VARIANTS)) {
+      const card = createCanvasCard('github', { githubVariant: variant as keyof typeof GITHUB_WIDGET_VARIANTS })
+      expect(card).toMatchObject({
+        type: 'github',
+        title: 'GitHub',
+        githubVariant: variant,
+        githubUsername: 'MalloyManga',
+        githubConnected: false,
+        width: size.width,
+        height: size.height,
+        githubContributionDays: [],
+        githubPullRequests: []
+      })
+    }
+  })
+
+  // 2026-11-29: New cards prefer the visible center and never leave the viewport while space remains.
+  it('finds a collision-free card position inside the visible viewport', () => {
+    const viewport = { left: 0, top: 0, right: 800, bottom: 600 }
+    const centered = findCardPositionInViewport([], 240, 168, viewport)
+    expect(centered).toEqual({ x: 288, y: 216 })
+
+    const blocker = createCanvasCard('note', { x: 264, y: 192, sizePreset: 'xs' })
+    const avoided = findCardPositionInViewport([blocker], 240, 168, viewport)
+    expect(avoided).not.toEqual(centered)
+    expect(avoided?.x).toBeGreaterThanOrEqual(0)
+    expect(avoided?.y).toBeGreaterThanOrEqual(0)
+    expect((avoided?.x ?? 0) + 240).toBeLessThanOrEqual(800)
+    expect((avoided?.y ?? 0) + 168).toBeLessThanOrEqual(600)
+  })
+
+  // 2026-11-29: Only a fully occupied visible viewport permits an outside fallback.
+  it('returns null when every visible candidate position is occupied', () => {
+    const cards = []
+    for (const y of [0, 192, 384]) {
+      for (const x of [0, 264, 528]) {
+        cards.push(createCanvasCard('note', { x, y, sizePreset: 'xs' }))
+      }
+    }
+    expect(findCardPositionInViewport(cards, 240, 168, { left: 0, top: 0, right: 800, bottom: 600 })).toBeNull()
   })
 
   it('slices schedule entries adaptively per widget preset size', () => {

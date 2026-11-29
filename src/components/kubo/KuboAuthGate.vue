@@ -14,6 +14,8 @@ import {
 
 const { t } = useI18n()
 
+const props = defineProps<{ leaving?: boolean }>()
+
 const emit = defineEmits<{
   authenticated: [session: KuboLocalSession]
 }>()
@@ -107,10 +109,20 @@ onBeforeUnmount(() => {
   <section
     data-testid="kubo-auth-gate"
     :aria-label="t('auth.loginTitle')"
-    class="fixed inset-0 z-[70] overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
+    :class="[
+      'fixed inset-0 z-[70] overflow-hidden bg-[#f5f5f2] text-zinc-900 transition-[opacity,transform] duration-320 ease-[cubic-bezier(0.4,0,1,1)] dark:bg-[#111214] dark:text-zinc-100',
+      props.leaving ? 'pointer-events-none opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
+    ]"
   >
-    <div class="grid min-h-dvh w-full grid-cols-1 lg:grid-cols-2">
-      <div class="relative min-h-[42dvh] overflow-hidden bg-[#eaf5ff] sm:min-h-[48dvh] lg:min-h-dvh dark:bg-[#111c2a]">
+    <img
+      :src="companionsImage"
+      :alt="t('auth.illustrationAlt')"
+      class="absolute inset-0 h-full w-full object-cover lg:hidden"
+    />
+    <div class="absolute inset-0 bg-zinc-950/10 lg:hidden dark:bg-black/25"></div>
+
+    <div class="relative flex min-h-dvh w-full items-center justify-center p-4 sm:p-6 lg:grid lg:grid-cols-2 lg:p-0">
+      <div class="relative hidden min-h-dvh overflow-hidden bg-[#eaf5ff] lg:block dark:bg-[#111c2a]">
         <img
           :src="companionsImage"
           :alt="t('auth.illustrationAlt')"
@@ -118,9 +130,9 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <div class="flex min-h-dvh items-center justify-center bg-white px-5 py-10 sm:px-10 lg:px-16">
+      <div class="flex w-full items-center justify-center lg:min-h-dvh lg:bg-white lg:px-10 lg:py-10 xl:px-16 dark:lg:bg-[#111214]">
         <div class="w-full max-w-md">
-          <div class="kubo-glass rounded-[32px] border border-white/75 p-6 shadow-[0_24px_70px_rgba(24,24,27,0.10)] sm:p-8 dark:border-white/10 dark:shadow-[0_28px_80px_rgba(0,0,0,0.42)]">
+          <div class="kubo-glass max-h-[calc(100dvh-32px)] w-full overflow-y-auto rounded-[28px] border border-white/75 p-5 shadow-[0_24px_70px_rgba(24,24,27,0.16)] sm:rounded-[32px] sm:p-8 dark:border-white/10 dark:shadow-[0_28px_80px_rgba(0,0,0,0.48)]">
             <div class="flex items-start justify-between gap-4">
               <div>
                 <h2 class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">
@@ -238,10 +250,10 @@ onBeforeUnmount(() => {
             <p class="mt-5 text-center text-[11px] leading-relaxed text-zinc-400 dark:text-zinc-500">
               {{ t('auth.prefilledNotice') }}
             </p>
+            <p class="mt-2 text-center text-[11px] leading-relaxed text-zinc-400 dark:text-zinc-500">
+              {{ t('auth.localSessionNotice') }}
+            </p>
           </div>
-          <p class="mt-5 text-center text-[11px] leading-relaxed text-zinc-400 dark:text-zinc-500">
-            {{ t('auth.localSessionNotice') }}
-          </p>
         </div>
       </div>
     </div>

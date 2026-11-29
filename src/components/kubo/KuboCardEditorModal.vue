@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ImagePlus, Plus, Trash2, X } from 'lucide-vue-next'
+import { getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
 import {
   createCardId,
   type CanvasCard,
@@ -28,6 +30,7 @@ const noteTextDraft = ref('')
 const linkUrlDraft = ref('')
 const imageDataDraft = ref<string | undefined>(undefined)
 const summaryDraft = ref('')
+const githubVariantDraft = ref<GitHubWidgetVariant>('contributions-small')
 const imageInputRef = ref<HTMLInputElement | null>(null)
 
 function syncFromCard(card: CanvasCard | null) {
@@ -40,6 +43,7 @@ function syncFromCard(card: CanvasCard | null) {
   linkUrlDraft.value = card.linkUrl ?? ''
   imageDataDraft.value = card.imageDataUrl
   summaryDraft.value = card.summary ?? ''
+  githubVariantDraft.value = card.githubVariant ?? 'contributions-small'
 }
 
 watch(() => props.card, (next) => {
@@ -106,7 +110,13 @@ function handleSave() {
     updatedAt: now.toISOString()
   }
 
-  if (props.card.type === 'schedule') {
+  if (props.card.type === 'github') {
+    const size = getGitHubWidgetVariant(githubVariantDraft.value)
+    updated.githubVariant = githubVariantDraft.value
+    updated.width = size.width
+    updated.height = size.height
+    updated.title = 'GitHub'
+  } else if (props.card.type === 'schedule') {
     updated.scheduleEntries = scheduleDraft.value
       .map((entry) => ({
         ...entry,
@@ -172,7 +182,7 @@ onBeforeUnmount(() => {
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-4 dark:border-white/10">
             <div>
               <p class="text-[11px] font-semibold tracking-wider text-[#02A3FE]">CARD DETAILS</p>
-              <h2 class="text-base font-bold text-zinc-950 dark:text-white">{{ card.title }}</h2>
+              <h2 class="text-base font-bold text-zinc-950 dark:text-white">{{ card.type === 'github' ? 'GitHub' : card.title }}</h2>
             </div>
             <button
               type="button"
@@ -186,7 +196,7 @@ onBeforeUnmount(() => {
           </header>
 
           <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-            <label class="block space-y-1 text-xs">
+            <label v-if="card.type !== 'github'" class="block space-y-1 text-xs">
               <span class="font-medium text-zinc-500 dark:text-zinc-400">卡片标题</span>
               <input
                 v-model="titleDraft"
@@ -195,6 +205,21 @@ onBeforeUnmount(() => {
                 class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm font-semibold text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#27282e] dark:text-zinc-100"
               />
             </label>
+
+            <div v-if="card.type === 'github'" class="space-y-2">
+              <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">显示形态</span>
+              <select
+                v-model="githubVariantDraft"
+                data-testid="github-variant-select"
+                class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#27282e] dark:text-zinc-100"
+              >
+                <option value="contributions-small">贡献绿墙 · 小</option>
+                <option value="contributions-large">贡献绿墙 · 大</option>
+                <option value="pr-count">PR 数量</option>
+                <option value="pr-list-medium">PR 列表 · 中</option>
+                <option value="pr-list-large">PR 列表 · 大</option>
+              </select>
+            </div>
 
             <!-- Schedule Entries Editor -->
             <div v-if="card.type === 'schedule'" class="space-y-3">

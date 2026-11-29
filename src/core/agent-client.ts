@@ -5,13 +5,14 @@ import type {
   AgentReply,
   AgentState,
   AgentWorkspace,
+  GitHubIntegrationData,
   ScanResponse,
   WebPushSubscriptionInput
 } from './agent-types'
 
 export type AppLocale = 'en' | 'zh'
 
-export type WorkspaceWidgetType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image'
+export type WorkspaceWidgetType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github'
 
 export interface WorkspaceWidget {
   id: string
@@ -153,7 +154,7 @@ const contextSchema = z.object({
 const workspaceSchema = z.object({
   cards: z.array(z.object({
     id: z.string().trim().min(1).max(128),
-    type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image']),
+    type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github']),
     x: z.number().finite(),
     y: z.number().finite(),
     width: z.number().positive(),
@@ -165,6 +166,26 @@ const workspaceSchema = z.object({
     width: z.number().positive(),
     height: z.number().positive()
   }).nullable()
+})
+
+const githubIntegrationSchema = z.object({
+  githubConnected: z.boolean(),
+  githubUsername: z.string().min(1).max(100),
+  githubContributionDays: z.array(z.object({
+    date: z.string(),
+    count: z.number().int().nonnegative()
+  })).max(370),
+  githubContributionCount: z.number().int().nonnegative(),
+  githubPullRequestCount: z.number().int().nonnegative(),
+  githubPullRequests: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    url: z.string().url(),
+    repository: z.string(),
+    state: z.enum(['open', 'closed', 'merged']),
+    updatedAt: z.string()
+  })).max(100),
+  githubUpdatedAt: z.string().optional()
 })
 
 const taskInputSchema = z.object({
@@ -430,6 +451,11 @@ export class AgentClient {
 
     const response = await postApiJson('/agent', parsed.data, agentResponseSchema, this.config)
     return response.result
+  }
+
+  async refreshGitHub(): Promise<GitHubIntegrationData> {
+    const response = await getApiJson('/github/data', githubIntegrationSchema, this.config)
+    return response
   }
 
   async scan(): Promise<ScanResponse> {

@@ -8,7 +8,7 @@ import {
   createLocalScanRepository,
   createLocalStateRepository,
   createLocalWorkspaceRepository
-} from './local-repositories.mjs'
+} from '../functions/demo-repositories.mjs'
 
 // 2026-11-29: Exercise the complete local backend contract without cloud services.
 function createLocalHandler(options = {}) {
@@ -177,6 +177,50 @@ test('agent uses LM Studio and executes get_workspace_card_ids before the final 
   assert.equal(calls[0].body.response_format, undefined)
   assert.equal(calls[1].body.messages.at(-1).role, 'tool')
   assert.deepEqual(JSON.parse(calls[1].body.messages.at(-1).content), { cardIds: ['inside'] })
+})
+
+// 2026-11-29: The public AI demo enables local sessions without a cloud database.
+test('demo mode exposes local auth without localMode', async () => {
+  const handler = createHandler({ APP_ORIGIN: 'http://127.0.0.1:5173' }, {
+    demoMode: true,
+    authRepository: createLocalAuthRepository()
+  })
+  const response = await handler(request('/auth/local'))
+  assert.equal(response.status, 200)
+  assert.match((await response.json()).result.token, /^[A-Za-z0-9_-]{43}$/)
+})
+
+// 2026-11-29: Same-origin browser requests remain valid when APP_ORIGIN is not configured.
+test('accepts same-origin requests without APP_ORIGIN', async () => {
+  const handler = createHandler({}, {
+    demoMode: true,
+    authRepository: createLocalAuthRepository()
+  })
+  const response = await handler(new Request('http://internal/functions/v1/app/auth/local', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://kubo.test',
+      Host: 'kubo.test',
+      'X-Forwarded-Proto': 'https'
+    }
+  }))
+  assert.equal(response.status, 200)
+})
+
+// 2026-11-29: Public demo auth is stateless so Edge instances can share requests.
+test('demo mode accepts a bearer session without instance-local authentication', async () => {
+  const handler = createHandler({}, {
+    demoMode: true,
+    authRepository: { authenticate: async () => null },
+    model: { baseUrl: 'http://model.test/chat/completions', model: 'test-model', apiKey: '' },
+    fetch: async () => completion(JSON.stringify(agentReply))
+  })
+  const response = await handler(request('/agent', {
+    token: 'B'.repeat(43),
+    body: { message: 'Hello', goals: [], memories: [], tasks: [] }
+  }))
+  assert.equal(response.status, 200)
+  assert.deepEqual((await response.json()).result, agentReply)
 })
 
 // 2026-11-29: Image analysis also uses the configured OpenAI-compatible local model.

@@ -2,12 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCanvasGestures } from '../../composables/use-canvas-gestures'
-import { Calendar, Camera, Clock, FileText, Frame, ImagePlus, Link2, ListChecks, Plus, SlidersHorizontal, X } from 'lucide-vue-next'
+import { Calendar, Plus, X } from 'lucide-vue-next'
 import {
-  applyCardSizePreset,
   CARD_SIZE_PRESETS,
+  applyCardSizePreset,
   createCanvasCard,
   extractHostname,
+  findCardPositionInViewport,
   findFreeCardPosition,
   getMatchingCardIds,
   packMobileGridCards,
@@ -20,10 +21,13 @@ import {
   type EffectiveCanvasLayout,
   type KuboWorkspaceRegion
 } from '../../core/kubo-canvas'
-import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize } from '../../core/kubo-workspace'
+import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsideWorkspace } from '../../core/kubo-workspace'
+import { GITHUB_WIDGET_VARIANTS, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
 import KuboWorkspaceRegionOverlay from './KuboWorkspaceRegion.vue'
+import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 
 const { t } = useI18n()
 
@@ -42,6 +46,7 @@ const props = withDefaults(defineProps<{
   gridColumns?: 2 | 4 | 6 | 12
   kuborWorkspace?: KuboWorkspaceRegion | null
   isDesktop?: boolean
+  showWorkspaceToggle?: boolean
   readLockedCardIds?: ReadonlySet<string>
 }>(), {
   canScreenCapture: false,
@@ -53,6 +58,7 @@ const props = withDefaults(defineProps<{
   gridColumns: 4,
   kuborWorkspace: null,
   isDesktop: false,
+  showWorkspaceToggle: false,
   readLockedCardIds: undefined
 })
 
@@ -68,6 +74,8 @@ const emit = defineEmits<{
   'ask-kubo': [prompt: string]
   'follow-link': [payload: { url: string; title: string }]
   'trigger-capture': []
+  'github-connect': [cardId: string]
+  'github-refresh': [cardId: string]
   'saved-feedback': [label?: string]
 }>()
 
@@ -86,6 +94,7 @@ const enteringCardId = ref<string | null>(null)
 const deletingCardId = ref<string | null>(null)
 const workspaceMoving = ref(false)
 let cardMotionTimer: number | undefined
+let dockTimer: number | undefined
 
 const isBlankState = computed(() => props.cards.length === 0)
 const matchedCardIdSet = computed(() => new Set(getMatchingCardIds(props.cards, props.searchQuery)))
@@ -93,6 +102,28 @@ const matchedCardIdSet = computed(() => new Set(getMatchingCardIds(props.cards, 
 const packedMobileGrid = computed(() => (
   packMobileGridCards(props.cards, gridContainerWidth.value, 10, props.gridColumns)
 ))
+
+const gridWorkspaceFrame = computed(() => {
+  if (props.layout !== 'grid' || !props.kuborWorkspace || !props.showWorkspaceToggle) return null
+  const slots = props.cards
+    .filter((card) => isCardFullyInsideWorkspace(card, props.kuborWorkspace!))
+    .map((card) => packedMobileGrid.value.slotsById[card.id])
+    .filter(Boolean)
+  if (slots.length === 0) {
+    return {
+      x: 16,
+      y: 16,
+      width: Math.max(240, Math.min(props.kuborWorkspace.width, gridContainerWidth.value - 32)),
+      height: Math.max(168, Math.min(props.kuborWorkspace.height, 320))
+    }
+  }
+  const left = Math.min(...slots.map((slot) => slot.x)) - 12
+  const top = Math.min(...slots.map((slot) => slot.y)) - 12
+  const right = Math.max(...slots.map((slot) => slot.x + slot.width)) + 12
+  const bottom = Math.max(...slots.map((slot) => slot.y + slot.height)) + 12
+  return { x: left, y: top, width: right - left, height: bottom - top }
+})
+
 const gestures = useCanvasGestures(props, emit, packedMobileGrid, gridContainerWidth, viewportRef)
 const {
   dispose: disposeCanvasGestures, clampCurrentPanToBounds, clearBoundaryState, dragSnapTarget, dragVisualDelta, draggingCard,
@@ -102,7 +133,7 @@ const {
   startCardResize, startGridCardDrag
 } = gestures
 
-watch(isCanvasDragging, (dragging) => emit('pan-change', dragging), { flush: 'sync' })
+watch([isCanvasDragging, workspaceMoving], ([dragging, moving]) => emit('pan-change', dragging || moving), { flush: 'sync' })
 
 const selectedEditCard = computed(() => (
   props.cards.find((c) => c.id === selectedEditCardId.value) ?? null
@@ -119,11 +150,41 @@ const activePresetId = computed<CardSizePresetId | null>(() => {
   return selectedEditCard.value ? resolveCardSizePresetId(selectedEditCard.value) : null
 })
 
-const activePresetIndex = computed(() => {
-  if (!activePresetId.value) return 0
-  const idx = CARD_SIZE_PRESETS.findIndex((p) => p.id === activePresetId.value)
-  return idx >= 0 ? idx : 0
+const dockItems = computed(() => {
+  if (selectedEditCard.value?.type !== 'github') return CARD_SIZE_PRESETS
+  return Object.entries(GITHUB_WIDGET_VARIANTS).map(([id, size]) => ({
+    id: id as GitHubWidgetVariant,
+    label: id === 'contributions-small' ? '绿墙 · 小'
+      : id === 'contributions-large' ? '绿墙 · 大'
+        : id === 'pr-count' ? 'PR 数量'
+          : id === 'pr-list-medium' ? 'PR 列表 · 中' : 'PR 列表 · 大',
+    ...size
+  }))
 })
+
+const activeDockId = computed(() => (
+  selectedEditCard.value?.type === 'github'
+    ? selectedEditCard.value.githubVariant ?? 'contributions-small'
+    : activePresetId.value
+))
+
+const activeDockIndex = computed(() => {
+  const index = dockItems.value.findIndex((item) => item.id === activeDockId.value)
+  return index >= 0 ? index : 0
+})
+
+function dockPresetIconSize(id: string, width: number, height: number) {
+  if (id === 'xs') return { width: '22px', height: '13px' }
+  if (id === 'sm') return { width: '22px', height: '22px' }
+  if (id === 'strip') return { width: '28px', height: '13px' }
+  if (id === 'md') return { width: '28px', height: '20px' }
+  if (id === 'tall') return { width: '18px', height: '27px' }
+  if (id === 'lg') return { width: '26px', height: '26px' }
+  return {
+    width: `${Math.max(18, Math.min(28, width / 16))}px`,
+    height: `${Math.max(13, Math.min(28, height / 16))}px`
+  }
+}
 
 function updateMobileGridWidth() {
   if (!gridRef.value) return
@@ -141,8 +202,7 @@ watch([() => props.cards, () => props.settings.zoom, () => props.layout], () => 
 }, { flush: 'post' })
 
 watch(() => props.isEditing, (editing) => {
-  showResizeDock.value = false
-  props.onResizeDockOpenChange?.(false)
+  closeResizeDock()
   if (editing) {
     if (!selectedEditCardId.value || !props.cards.some((c) => c.id === selectedEditCardId.value)) {
       selectedEditCardId.value = props.cards[0]?.id ?? null
@@ -171,19 +231,45 @@ watch(() => props.activeMatchId, (matchId) => {
 })
 
 function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
-  const preferredX = overrides.x ?? 96
-  const preferredY = overrides.y ?? 120
-  const draft = createCanvasCard(type, {
-    ...overrides,
-    x: preferredX,
-    y: preferredY
-  })
-  const position = findFreeCardPosition(
+  const draft = createCanvasCard(type, { ...overrides, x: 0, y: 0 })
+  const rect = viewportRef.value?.getBoundingClientRect()
+  const zoom = props.settings.zoom || 1
+  const padding = 24 / zoom
+  const viewport = rect
+    ? {
+        left: -props.settings.panX / zoom + padding,
+        top: -props.settings.panY / zoom + padding,
+        right: (rect.width - props.settings.panX) / zoom - padding,
+        bottom: (rect.height - props.settings.panY) / zoom - padding
+      }
+    : { left: 0, top: 0, right: 1200, bottom: 800 }
+  const center = {
+    x: (viewport.left + viewport.right - draft.width) / 2,
+    y: (viewport.top + viewport.bottom - (draft.height ?? 264)) / 2
+  }
+  const requested = {
+    x: overrides.x ?? center.x,
+    y: overrides.y ?? center.y
+  }
+  const preferred = requested.x >= viewport.left && requested.y >= viewport.top
+    && requested.x + draft.width <= viewport.right && requested.y + (draft.height ?? 264) <= viewport.bottom
+    ? requested
+    : center
+  const visiblePosition = findCardPositionInViewport(
     props.cards,
     draft.width,
     draft.height ?? 264,
-    preferredX,
-    preferredY,
+    viewport,
+    preferred,
+    24,
+    props.settings.gridSnap
+  )
+  const position = visiblePosition ?? findFreeCardPosition(
+    props.cards,
+    draft.width,
+    draft.height ?? 264,
+    preferred.x,
+    preferred.y,
     24,
     props.settings.gridSnap
   )
@@ -212,7 +298,10 @@ function triggerImagePicker() {
 defineExpose({
   addCard,
   triggerLinkInput,
-  triggerImagePicker
+  triggerImagePicker,
+  createWorkspace,
+  deleteWorkspace,
+  toggleWorkspace
 })
 
 function createWorkspace() {
@@ -234,6 +323,11 @@ function deleteWorkspace() {
   emit('update:kuborWorkspace', null)
   props.onCardOperation?.()
   showAddMenu.value = false
+}
+
+function toggleWorkspace() {
+  if (props.kuborWorkspace) deleteWorkspace()
+  else createWorkspace()
 }
 
 function handleStartWithSchedule() {
@@ -277,23 +371,46 @@ function deleteCard(cardId: string) {
   }, 150)
 }
 
+function closeResizeDock() {
+  if (dockTimer !== undefined) window.clearTimeout(dockTimer)
+  dockTimer = undefined
+  showResizeDock.value = false
+  props.onResizeDockOpenChange?.(false)
+}
+
 function openResizeMenu(cardId: string) {
   selectedEditCardId.value = cardId
   resizingCardId.value = null
   resizePreviewRect.value = null
-  showResizeDock.value = true
-  props.onResizeDockOpenChange?.(true)
-  props.onCardOperation?.()
+  const pickerWasOpen = showAddMenu.value
+  showAddMenu.value = false
+  closeResizeDock()
+  dockTimer = window.setTimeout(() => {
+    dockTimer = undefined
+    showResizeDock.value = true
+    props.onResizeDockOpenChange?.(true)
+    props.onCardOperation?.()
+  }, pickerWasOpen ? 180 : 0)
 }
 
-function applyPresetToSelected(presetId: CardSizePresetId) {
+function applyDockPreset(presetId: CardSizePresetId | GitHubWidgetVariant) {
   const targetId = selectedEditCardId.value
   if (!targetId) return
-  emit('update:cards', props.cards.map((card) => (
-    card.id === targetId ? applyCardSizePreset(card, presetId) : card
-  )))
-  showResizeDock.value = false
-  props.onResizeDockOpenChange?.(false)
+  emit('update:cards', props.cards.map((card) => {
+    if (card.id !== targetId) return card
+    if (card.type === 'github') {
+      const variant = presetId as GitHubWidgetVariant
+      const size = getGitHubWidgetVariant(variant)
+      return {
+        ...card,
+        githubVariant: variant,
+        width: size.width,
+        height: size.height,
+        updatedAt: new Date().toISOString()
+      }
+    }
+    return applyCardSizePreset(card, presetId as CardSizePresetId)
+  }))
 }
 
 function addLinkCard() {
@@ -396,11 +513,19 @@ function handleDrop(event: DragEvent) {
 function handleDocumentPointerDown(event: PointerEvent) {
   const target = event.target as HTMLElement | null
   if (showResizeDock.value && target && !target.closest('[data-testid="card-preset-size-dock"], [data-resize-handle]')) {
-    showResizeDock.value = false
-    props.onResizeDockOpenChange?.(false)
+    const isInsideViewport = Boolean(viewportRef.value?.contains(target))
+    const isBlankCanvas = isInsideViewport && !target.closest('[data-card-id], button, input, textarea, select, a, [data-no-pan]')
+    if (isBlankCanvas) {
+      closeResizeDock()
+      showLinkInput.value = false
+      showAddMenu.value = true
+      emit('update:isEditing', true)
+      return
+    }
   }
   if (!showAddMenu.value && !showLinkInput.value) return
-  if (desktopAddAreaRef.value && target && !desktopAddAreaRef.value.contains(target)) {
+  if (desktopAddAreaRef.value && target && !desktopAddAreaRef.value.contains(target)
+    && !target.closest('[data-testid="widget-picker-overlay"]')) {
     showAddMenu.value = false
     showLinkInput.value = false
   }
@@ -441,6 +566,7 @@ onBeforeUnmount(() => {
   viewportObserver?.disconnect()
   clearBoundaryState()
   if (cardMotionTimer !== undefined) window.clearTimeout(cardMotionTimer)
+  if (dockTimer !== undefined) window.clearTimeout(dockTimer)
   window.removeEventListener('pointermove', handlePointerMove)
   window.removeEventListener('pointerup', handlePointerUp)
   window.removeEventListener('touchmove', handleTouchMove)
@@ -563,6 +689,8 @@ onBeforeUnmount(() => {
         @resize-start="startCardResize"
         @resize-menu="openResizeMenu"
         @delete-card="deleteCard"
+        @github-connect="emit('github-connect', $event)"
+        @github-refresh="emit('github-refresh', $event)"
       />
     </div>
 
@@ -603,6 +731,17 @@ onBeforeUnmount(() => {
       :style="{ height: `${Math.max(240, packedMobileGrid.containerHeight)}px` }"
     >
       <div
+        v-if="gridWorkspaceFrame"
+        data-testid="kubo-workspace-region"
+        class="pointer-events-none absolute z-10 rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)]"
+        :style="{
+          left: `${gridWorkspaceFrame.x}px`,
+          top: `${gridWorkspaceFrame.y}px`,
+          width: `${gridWorkspaceFrame.width}px`,
+          height: `${gridWorkspaceFrame.height}px`
+        }"
+      ></div>
+      <div
         v-if="gridDraggingCardId && gridSnapTarget"
         data-testid="grid-snap-footprint"
         class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/70 bg-[#02A3FE]/[0.06]"
@@ -639,6 +778,8 @@ onBeforeUnmount(() => {
         @resize-start="startCardResize"
         @resize-menu="openResizeMenu"
         @delete-card="deleteCard"
+        @github-connect="emit('github-connect', $event)"
+        @github-refresh="emit('github-refresh', $event)"
       />
     </div>
 
@@ -686,7 +827,7 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <!-- Bonjour-Style Bottom Preset Card Size Dock -->
+    <!-- Edit Widgets Bottom Dock -->
     <Teleport to="body">
       <div
         data-no-pan
@@ -710,31 +851,28 @@ onBeforeUnmount(() => {
                 aria-hidden="true"
                 data-testid="preset-sliding-pill"
                 class="pointer-events-none absolute top-2 left-2 h-11 w-11 rounded-2xl bg-[#02A3FE] shadow-[0_6px_16px_rgba(2,163,254,0.35)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                :style="{ transform: `translateX(${activePresetIndex * 48}px)` }"
+                :style="{ transform: `translateX(${activeDockIndex * 48}px)` }"
               ></span>
 
               <button
-                v-for="preset in CARD_SIZE_PRESETS"
-                :key="preset.id"
+                v-for="item in dockItems"
+                :key="item.id"
                 type="button"
-                :data-testid="`size-preset-${preset.id}`"
-                :title="preset.label"
-                :aria-label="t('canvas.presetSize', { label: preset.label })"
-                :aria-pressed="activePresetId === preset.id"
+                :data-testid="`size-preset-${item.id}`"
+                :title="item.label"
+                :aria-label="t('canvas.presetSize', { label: item.label })"
+                :aria-pressed="activeDockId === item.id"
                 class="relative z-10 mr-1 last:mr-0 flex h-11 w-11 items-center justify-center rounded-2xl transition-colors duration-200 hover:scale-105 active:scale-95"
-                :class="activePresetId === preset.id ? 'text-white' : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'"
-                @click="applyPresetToSelected(preset.id)"
+                :class="activeDockId === item.id ? 'text-white' : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'"
+                @click="applyDockPreset(item.id)"
               >
                 <span
                   class="flex flex-col justify-between rounded-[6px] p-1 transition-colors"
-                  :class="activePresetId === preset.id ? 'bg-white/25' : 'bg-zinc-900/8 dark:bg-white/12'"
-                  :style="{
-                    width: preset.id === 'xs' ? '22px' : preset.id === 'sm' ? '22px' : preset.id === 'strip' ? '28px' : preset.id === 'md' ? '28px' : preset.id === 'tall' ? '18px' : '26px',
-                    height: preset.id === 'xs' ? '13px' : preset.id === 'sm' ? '22px' : preset.id === 'strip' ? '13px' : preset.id === 'md' ? '20px' : preset.id === 'tall' ? '27px' : '26px'
-                  }"
+                  :class="activeDockId === item.id ? 'bg-white/25' : 'bg-zinc-900/8 dark:bg-white/12'"
+                  :style="dockPresetIconSize(item.id, item.width, item.height)"
                 >
-                  <span class="h-[2px] w-2/3 rounded-full" :class="activePresetId === preset.id ? 'bg-white' : 'bg-zinc-500/60 dark:bg-zinc-300/70'"></span>
-                  <span class="h-[2px] w-1/2 rounded-full" :class="activePresetId === preset.id ? 'bg-white/80' : 'bg-zinc-400/50 dark:bg-zinc-400/50'"></span>
+                  <span class="h-[2px] w-2/3 rounded-full" :class="activeDockId === item.id ? 'bg-white' : 'bg-zinc-500/60 dark:bg-zinc-300/70'"></span>
+                  <span class="h-[2px] w-1/2 rounded-full" :class="activeDockId === item.id ? 'bg-white/80' : 'bg-zinc-400/50 dark:bg-zinc-400/50'"></span>
                 </span>
               </button>
             </div>
@@ -790,81 +928,21 @@ onBeforeUnmount(() => {
       </Transition>
 
       <Transition
-        enter-active-class="transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-        enter-from-class="opacity-0 translate-y-3 scale-95"
-        enter-to-class="opacity-100 translate-y-0 scale-100"
-        leave-active-class="transition duration-150 ease-in"
-        leave-from-class="opacity-100 translate-y-0 scale-100"
-        leave-to-class="opacity-0 translate-y-2 scale-95"
+        enter-active-class="transition duration-360 ease-[cubic-bezier(0.16,1,0.3,1)]"
+        enter-from-class="opacity-0 translate-y-10"
+        enter-to-class="opacity-100 translate-y-0"
+        leave-active-class="transition duration-180 ease-[cubic-bezier(0.4,0,1,1)]"
+        leave-from-class="opacity-100 translate-y-0"
+        leave-to-class="opacity-0 translate-y-8"
       >
-        <div
+        <KuboWidgetPickerSheet
           v-if="showBottomAddButton && showAddMenu"
-          data-testid="desktop-add-popover"
-          class="kubo-glass absolute bottom-full left-0 mb-3 flex w-60 flex-col rounded-3xl p-1.5"
-        >
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('schedule')">
-            <Calendar class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.scheduleCard') }}
-          </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('clock-course')">
-            <Clock class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.clockCard') }}
-          </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('todo')">
-            <ListChecks class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.todoCard') }}
-          </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="addCard('note', { title: '随手笔记', noteText: '' })">
-            <FileText class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.noteCard') }}
-          </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerLinkInput">
-            <Link2 class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.addLink') }}
-          </button>
-          <button type="button" class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10" @click="triggerImagePicker">
-            <ImagePlus class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.addImage') }}
-          </button>
-          <button
-            v-if="canScreenCapture"
-            type="button"
-            class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-            @click="emit('trigger-capture'); showAddMenu = false"
-          >
-            <Camera class="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> {{ t('canvas.captureImage') }}
-          </button>
-
-          <template v-if="isDesktop && isEditing">
-            <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
-            <button
-              v-if="!kuborWorkspace"
-              type="button"
-              data-testid="create-kubor-workspace"
-              class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-              @click="createWorkspace"
-            >
-              <Frame class="h-4 w-4 text-[#02A3FE]" /> {{ t('canvas.createWorkspace') }}
-            </button>
-            <button
-              v-else
-              type="button"
-              data-testid="delete-kubor-workspace"
-              class="flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl px-3 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
-              @click="deleteWorkspace"
-            >
-              <Frame class="h-4 w-4" /> {{ t('canvas.deleteWorkspace') }}
-            </button>
-          </template>
-
-          <div class="my-1 border-t border-zinc-900/6 dark:border-white/10"></div>
-          <button
-            type="button"
-            data-testid="toggle-edit-controls"
-            class="flex min-h-[40px] w-full items-center justify-between rounded-2xl px-3 text-left text-xs font-medium transition"
-            :class="isEditing ? 'bg-[#02A3FE]/15 text-[#02A3FE]' : 'text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10'"
-            @click="emit('update:isEditing', !isEditing); showAddMenu = false"
-          >
-            <span class="inline-flex items-center gap-2.5">
-              <SlidersHorizontal class="h-4 w-4" />
-              {{ isEditing ? t('canvas.exitAdjust') : t('canvas.adjustCards') }}
-            </span>
-          </button>
-        </div>
+          :show-workspace="showWorkspaceToggle"
+          :workspace-active="Boolean(kuborWorkspace)"
+          @close="showAddMenu = false"
+          @select="addCard($event.type, $event.overrides)"
+          @toggle-workspace="toggleWorkspace"
+        />
       </Transition>
 
       <button
@@ -874,7 +952,7 @@ onBeforeUnmount(() => {
         :aria-label="t('canvas.addOrAdjust')"
         :aria-expanded="showAddMenu"
         class="kubo-glass flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-zinc-800 transition-transform hover:scale-105 active:scale-95 dark:text-zinc-100"
-        @click="showAddMenu = !showAddMenu; showLinkInput = false"
+        @click="showAddMenu = !showAddMenu; showLinkInput = false; if (showAddMenu) emit('update:isEditing', true)"
       >
         <Plus class="h-5 w-5 transition-transform duration-200" :class="showAddMenu ? 'rotate-45' : ''" />
       </button>

@@ -62,7 +62,7 @@ import {
   type KuboWorkspaceRegion,
   type KuboWorkspaceState
 } from './core/kubo-canvas'
-import { getCardSizePreset } from './core/kubo-card-presets'
+import { getCardSizePreset, getGitHubWidgetVariant } from './core/kubo-card-presets'
 import { resolveCardSizePresetId } from './core/kubo-canvas-types'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
 import {
@@ -126,6 +126,12 @@ const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 12
 const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
 const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
 const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
+const isWindowsElectron = computed(() => (
+  isElectron.value && (window.kubo?.os ?? window.studyLens?.os) === 'win32'
+))
+const showWorkspaceToggle = computed(() => (
+  !isAndroid.value && (!isElectron.value || isWindowsElectron.value)
+))
 const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
 type DeviceKind = 'desktop' | 'tablet' | 'phone'
 const deviceKind = computed<DeviceKind>(() => {
@@ -149,6 +155,15 @@ let colorSchemeQuery: MediaQueryList | null = null
 function handleSystemThemeChange(e: MediaQueryListEvent) {
   systemPrefersDark.value = e.matches
 }
+function handleAuthenticated(session: KuboLocalSession) {
+  authLeaving.value = true
+  if (authLeaveTimer !== undefined) window.clearTimeout(authLeaveTimer)
+  authLeaveTimer = window.setTimeout(() => {
+    authLeaveTimer = undefined
+    localSession.value = session
+  }, 320)
+}
+
 function applyThemeClass() {
   if (typeof document === 'undefined') return
   const dark = resolveIsDarkTheme(workspace.value.settings.themeMode ?? 'light', systemPrefersDark.value)
@@ -158,6 +173,8 @@ function applyThemeClass() {
 // Workspace & Identity state
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
 const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
+const authLeaving = ref(false)
+let authLeaveTimer: number | undefined
 const sharedIdentity = ref<KuboIdentity>(loadKuboIdentity())
 const agentPresets = ref<KuboAgentPresetsState>(loadKuboAgentPresets(
   sharedIdentity.value,
@@ -279,7 +296,15 @@ const agentClient = new AgentClient({
   credentials: import.meta.env.DEV ? 'include' : 'same-origin',
   timeoutMs: import.meta.env.DEV ? 90_000 : undefined
 })
-const account = useAccountController(agentState, agentClient, agentTokenStorage, identity, t, import.meta.env.DEV)
+const account = useAccountController(
+  agentState,
+  agentClient,
+  agentTokenStorage,
+  identity,
+  t,
+  import.meta.env.DEV || import.meta.env.VITE_DEMO_AUTH === 'true',
+  import.meta.env.VITE_DEMO_AUTH !== 'true'
+)
 const {
   accountBusy, accountCode, accountCodeSending, accountEmail, accountError, accountNotice,
   accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing,
@@ -478,6 +503,22 @@ function handleMobileAddCard(payload: { type: CanvasCardType; overrides?: Record
   canvasRef.value?.addCard(payload.type, payload.overrides as Partial<CanvasCard> | undefined)
 }
 
+function connectGitHub() {
+  window.location.assign(`${AGENT_API_ORIGIN}/functions/v1/app/github/oauth/start`)
+}
+
+async function refreshGitHub() {
+  try {
+    const data = await agentClient.refreshGitHub()
+    workspace.value = {
+      ...workspace.value,
+      cards: workspace.value.cards.map((card) => card.type === 'github' ? { ...card, ...data } : card)
+    }
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : t('errors.agentUnavailable')
+  }
+}
+
 function updateIdentity(next: KuboIdentity) {
   identity.value = next
 }
@@ -513,6 +554,13 @@ function regenerateUsername() {
 watch(workspace, (next) => {
   saveKuboWorkspace(next)
 }, { deep: true })
+
+watch(
+  () => workspace.value.cards.some((card) => card.type === 'github'),
+  (hasGitHubCard, hadGitHubCard) => {
+    if (hasGitHubCard && !hadGitHubCard) void refreshGitHub()
+  }
+)
 
 watch(agentPresets, (next) => {
   saveKuboAgentPresets(next)
@@ -749,14 +797,16 @@ async function sendAgentMessage(message: string) {
         })),
         workspace: {
           cards: workspace.value.cards.map((card) => {
-            const preset = getCardSizePreset(resolveCardSizePresetId(card))
+            const size = card.type === 'github'
+              ? getGitHubWidgetVariant(card.githubVariant)
+              : getCardSizePreset(resolveCardSizePresetId(card))
             return {
               id: card.id,
               type: card.type,
               x: card.x,
               y: card.y,
-              width: preset.width,
-              height: preset.height
+              width: size.width,
+              height: size.height
             }
           }),
           region: workspace.value.kuborWorkspace
@@ -1027,6 +1077,12 @@ onMounted(() => {
   void syncPushRegistration()
   void scanAgentSources(true)
   void restoreSession()
+  const githubStatus = new URLSearchParams(window.location.search).get('github')
+  if (workspace.value.cards.some((card) => card.type === 'github') && githubStatus !== 'denied') {
+    void refreshGitHub()
+  } else if (githubStatus === 'denied') {
+    agentError.value = 'Only MalloyManga can connect GitHub in this demo.'
+  }
 })
 
 watch(() => [workspace.value.settings.themeMode, systemPrefersDark.value], () => {
@@ -1042,6 +1098,7 @@ onBeforeUnmount(() => {
   if (feedbackLoadingTimer !== undefined) window.clearTimeout(feedbackLoadingTimer)
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
   if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
+  if (authLeaveTimer !== undefined) window.clearTimeout(authLeaveTimer)
   colorSchemeQuery?.removeEventListener?.('change', handleSystemThemeChange)
   unsubscribeCapture?.()
   unsubscribeAgentContext?.()
@@ -1060,7 +1117,8 @@ onBeforeUnmount(() => {
 
   <KuboAuthGate
     v-if="!localSession"
-    @authenticated="localSession = $event"
+    :leaving="authLeaving"
+    @authenticated="handleAuthenticated"
   />
 
   <template v-else>
@@ -1180,6 +1238,7 @@ onBeforeUnmount(() => {
           :is-editing="isEditingCards"
           :kubor-workspace="workspace.kuborWorkspace"
           :is-desktop="isDesktop"
+          :show-workspace-toggle="showWorkspaceToggle"
           :read-locked-card-ids="readingCardIds"
           :search-query="canvasSearchQuery"
           :active-match-id="activeMatchId"
@@ -1197,6 +1256,8 @@ onBeforeUnmount(() => {
           @ask-kubo="handleCardAskKubo"
           @follow-link="handleFollowLink"
           @trigger-capture="startCapture"
+          @github-connect="connectGitHub"
+          @github-refresh="refreshGitHub"
           @saved-feedback="showSavedFeedback"
         />
       </div>
@@ -1224,6 +1285,8 @@ onBeforeUnmount(() => {
               :grid-columns="canvasGridColumns"
               :can-screen-capture="isAndroid"
               :is-editing="isEditingCards"
+              :kubor-workspace="workspace.kuborWorkspace"
+              :show-workspace-toggle="showWorkspaceToggle"
               :search-query="canvasSearchQuery"
               :active-match-id="activeMatchId"
               :show-bottom-add-button="false"
@@ -1232,12 +1295,15 @@ onBeforeUnmount(() => {
               :on-card-operation="handleCardOperation"
               :on-resize-dock-open-change="setResizeDockOpen"
               @update:cards="updateCards"
+              @update:kubor-workspace="updateKuboWorkspaceRegion"
               @update:settings="updateCanvasSettings"
               @update:is-editing="isEditingCards = $event"
               @clear-search="canvasSearchQuery = ''"
               @ask-kubo="handleCardAskKubo"
               @follow-link="handleFollowLink"
               @trigger-capture="startCapture"
+              @github-connect="connectGitHub"
+              @github-refresh="refreshGitHub"
               @saved-feedback="showSavedFeedback"
             />
           </div>

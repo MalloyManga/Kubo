@@ -200,6 +200,48 @@ export function findFreeCardPosition(
   }
 }
 
+export function findCardPositionInViewport(
+  cards: CanvasCard[],
+  width: number,
+  height: number,
+  viewport: { left: number; top: number; right: number; bottom: number },
+  preferred?: { x: number; y: number },
+  gap = 24,
+  gridSnap = true
+): { x: number; y: number } | null {
+  const grid = KUBO_GRID_SIZE
+  const stepX = Math.max(width + gap, grid)
+  const stepY = Math.max(height + gap, grid)
+  const minX = gridSnap ? Math.ceil(viewport.left / grid) * grid : viewport.left
+  const minY = gridSnap ? Math.ceil(viewport.top / grid) * grid : viewport.top
+  const maxX = gridSnap ? Math.floor((viewport.right - width) / grid) * grid : viewport.right - width
+  const maxY = gridSnap ? Math.floor((viewport.bottom - height) / grid) * grid : viewport.bottom - height
+  if (maxX < minX || maxY < minY) return null
+
+  const centerX = preferred?.x ?? (viewport.left + viewport.right - width) / 2
+  const centerY = preferred?.y ?? (viewport.top + viewport.bottom - height) / 2
+  const positions: Array<{ x: number; y: number }> = [{
+    x: snapCoordinate(Math.max(minX, Math.min(maxX, centerX)), gridSnap),
+    y: snapCoordinate(Math.max(minY, Math.min(maxY, centerY)), gridSnap)
+  }]
+  for (let y = minY; y <= maxY; y += stepY) {
+    for (let x = minX; x <= maxX; x += stepX) {
+      const candidate = { x: snapCoordinate(x, gridSnap), y: snapCoordinate(y, gridSnap) }
+      if (!positions.some((position) => position.x === candidate.x && position.y === candidate.y)) positions.push(candidate)
+      if (positions.length >= 10_000) break
+    }
+    if (positions.length >= 10_000) break
+  }
+  positions.sort((a, b) => (a.x - centerX) ** 2 + (a.y - centerY) ** 2 - ((b.x - centerX) ** 2 + (b.y - centerY) ** 2))
+
+  const boxes = cards.map(getFreeformCardBox)
+  for (const position of positions) {
+    const candidate = { ...position, width, height }
+    if (!boxes.some((box) => freeformBoxesOverlap(candidate, box, gap))) return position
+  }
+  return null
+}
+
 export const FREEFORM_HORIZONTAL_PADDING = 1600
 export const FREEFORM_VERTICAL_PADDING = 1200
 

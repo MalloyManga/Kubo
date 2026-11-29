@@ -1,3 +1,5 @@
+import type { GitHubContributionDay, GitHubPullRequest } from './kubo-canvas-types'
+
 export type AgentMessageRole = 'user' | 'agent'
 
 export interface AgentMessage {
@@ -68,7 +70,7 @@ export interface AgentContext {
 
 export interface AgentWorkspaceCard {
   id: string
-  type: 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image'
+  type: 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github'
   x: number
   y: number
   width: number
@@ -78,6 +80,16 @@ export interface AgentWorkspaceCard {
 export interface AgentWorkspace {
   cards: AgentWorkspaceCard[]
   region: { x: number; y: number; width: number; height: number } | null
+}
+
+export interface GitHubIntegrationData {
+  githubConnected: boolean
+  githubUsername: string
+  githubContributionDays: GitHubContributionDay[]
+  githubContributionCount: number
+  githubPullRequestCount: number
+  githubPullRequests: GitHubPullRequest[]
+  githubUpdatedAt?: string
 }
 
 export interface AgentReply {
