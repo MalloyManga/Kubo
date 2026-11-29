@@ -432,6 +432,7 @@
     "captureStartFailed": "无法启动屏幕截取。",
     "captureFailed": "屏幕截取失败。",
     "analysisFailed": "分析失败。",
+    "workspaceSaveFailed": "当前更改无法保存在此设备，请尝试更小的图片或清理浏览器存储。",
     "agentUnavailable": "Agent 暂时无法回复，请重试。"
   }
 }

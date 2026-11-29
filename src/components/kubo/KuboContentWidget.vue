@@ -42,7 +42,13 @@ const compactSegments = computed(() => splitHttpsLinks(displayText.value || prop
 
 <template>
   <template v-if="isCompactRow">
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <img
+        v-if="card.type === 'image' && card.imageDataUrl"
+        :src="card.imageDataUrl"
+        :alt="card.title"
+        class="h-9 w-9 shrink-0 rounded-lg object-cover"
+      />
       <p class="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
         <template v-for="(segment, index) in compactSegments" :key="index">
           <span v-if="segment.isLink" class="font-medium text-[#02A3FE]">{{ segment.text }}</span>
@@ -75,8 +81,13 @@ const compactSegments = computed(() => splitHttpsLinks(displayText.value || prop
 
   <template v-else>
     <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
-      <div v-if="card.type === 'image' && card.imageDataUrl && isTallOrLarge" class="overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]">
-        <img :src="card.imageDataUrl" :alt="card.title" class="h-32 w-full object-cover" />
+      <div v-if="card.type === 'image' && card.imageDataUrl" class="overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]">
+        <img
+          :src="card.imageDataUrl"
+          :alt="card.title"
+          class="w-full object-cover"
+          :class="isTallOrLarge ? 'h-32' : 'h-24'"
+        />
       </div>
 
       <div v-if="card.type === 'link' && card.linkUrl" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">

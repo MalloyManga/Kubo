@@ -432,6 +432,7 @@
     "captureStartFailed": "Could not start screen capture.",
     "captureFailed": "Screen capture failed.",
     "analysisFailed": "Analysis failed.",
+    "workspaceSaveFailed": "Could not save this change on the device. Try a smaller image or free up browser storage.",
     "agentUnavailable": "The agent is unavailable. Try again."
   }
 }

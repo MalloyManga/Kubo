@@ -401,7 +401,7 @@ export function createCanvasCard(
     'todo': { x: 96, y: 552, preset: 'sm', title: '待办' },
     'note': { x: 408, y: 408, preset: 'sm', title: '随手笔记' },
     'link': { x: 720, y: 408, preset: 'sm', title: '链接' },
-    'image': { x: 408, y: 720, preset: 'sm', title: '图片' },
+    'image': { x: 408, y: 720, preset: 'sm', title: '卡片标题' },
     'github': { x: 720, y: 120, preset: 'sm', title: 'GitHub' }
   }
   const meta = defaults[type]

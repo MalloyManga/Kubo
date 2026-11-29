@@ -72,7 +72,7 @@ function sampleCard(type: CanvasCardType, presetId?: CardSizePresetId, variant?:
     overrides.title = '学习链接'
     overrides.linkUrl = 'https://github.com/MalloyManga'
   }
-  if (type === 'image') overrides.title = '学习图片'
+  if (type === 'image') overrides.title = '卡片标题'
   if (type === 'github') {
     overrides.title = 'GitHub'
     overrides.githubVariant = variant

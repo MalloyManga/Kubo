@@ -482,7 +482,7 @@ function regenerateUsername() {
 }
 
 watch(workspace, (next) => {
-  saveKuboWorkspace(next)
+  if (!saveKuboWorkspace(next)) showSavedFeedback(t('errors.workspaceSaveFailed'), false)
 }, { deep: true })
 
 watch(

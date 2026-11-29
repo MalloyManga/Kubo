@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, ImagePlus, Plus, Trash2, X } from 'lucide-vue-next'
 import { getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import { optimizeImageFile } from '../../core/image-upload'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
 import {
   createCardId,
@@ -77,16 +78,11 @@ function removeGoalRow(id: string) {
   todoItemsDraft.value = todoItemsDraft.value.filter((i) => i.id !== id)
 }
 
-function handleImagePick(files: FileList | null) {
+async function handleImagePick(files: FileList | null) {
   if (!files || files.length === 0) return
   const file = files[0]
   if (!file || !file.type.startsWith('image/')) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    const res = typeof reader.result === 'string' ? reader.result : undefined
-    if (res) imageDataDraft.value = res
-  }
-  reader.readAsDataURL(file)
+  imageDataDraft.value = await optimizeImageFile(file)
 }
 
 function formatDueAtInput(value?: string | null) {

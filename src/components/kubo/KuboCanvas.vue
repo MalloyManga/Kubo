@@ -23,6 +23,7 @@ import {
 } from '../../core/kubo-canvas'
 import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsideWorkspace } from '../../core/kubo-workspace'
 import { GITHUB_WIDGET_VARIANTS, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import { optimizeImageFile } from '../../core/image-upload'
 import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
 import KuboCard from './KuboCard.vue'
@@ -411,21 +412,16 @@ function addLinkCard() {
   showLinkInput.value = false
 }
 
-function handleImageFiles(files: FileList | null) {
+async function handleImageFiles(files: FileList | null) {
   if (!files || files.length === 0) return
   const file = files[0]
   if (!file || !file.type.startsWith('image/')) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    const dataUrl = typeof reader.result === 'string' ? reader.result : ''
-    if (!dataUrl) return
-    addCard('image', {
-      title: file.name.replace(/\.[^.]+$/, '') || t('canvas.imageMaterial'),
-      imageDataUrl: dataUrl,
-      summary: ''
-    })
-  }
-  reader.readAsDataURL(file)
+  const dataUrl = await optimizeImageFile(file)
+  addCard('image', {
+    title: '卡片标题',
+    imageDataUrl: dataUrl,
+    summary: ''
+  })
 }
 
 function handleCanvasDoubleClick(event: MouseEvent) {
