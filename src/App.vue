@@ -107,7 +107,7 @@ const { t } = useI18n()
 
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
 const GITHUB_SITE_ORIGIN = 'https://kubo-i68p2x8jx2u.qoder.zone'
-const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
+const AUTO_SCAN_INTERVAL_MS = 2 * 60 * 60 * 1000
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
 // Viewport & Theme tracking
@@ -267,6 +267,7 @@ const isOffline = ref(typeof navigator !== 'undefined' && !navigator.onLine)
 const answeredFlash = ref(false)
 let answeredTimer: number | undefined
 const agentUnreadCount = computed(() => getUnreadNotificationCount(agentState.value))
+const latestUnreadNotification = computed(() => agentState.value.notifications.find((item) => !item.read)?.body ?? '')
 const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
@@ -1359,10 +1360,17 @@ onBeforeUnmount(() => {
             {{ agentUnreadCount > 9 ? '9+' : agentUnreadCount }}
           </span>
         </button>
+        <div
+          v-if="customAgentAvatarUrl && latestUnreadNotification"
+          class="pointer-events-none absolute bottom-full right-0 mb-3 w-60 max-w-[70vw] rounded-2xl bg-white px-3.5 py-3 text-xs leading-relaxed text-zinc-700 shadow-[0_12px_36px_rgba(24,24,27,0.16)] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:text-zinc-200 dark:ring-white/10"
+        >
+          <p class="line-clamp-3">{{ latestUnreadNotification }}</p>
+        </div>
         <KuboOrb
           v-else
           :mood="orbMood"
           :unread-count="agentUnreadCount"
+          :message="latestUnreadNotification"
           :open="isAgentOpen"
           @click="openAgent"
         />
@@ -1506,10 +1514,17 @@ onBeforeUnmount(() => {
           {{ agentUnreadCount > 9 ? '9+' : agentUnreadCount }}
         </span>
       </button>
+      <div
+        v-if="customAgentAvatarUrl && latestUnreadNotification"
+        class="pointer-events-none absolute bottom-full right-0 mb-3 w-60 max-w-[70vw] rounded-2xl bg-white px-3.5 py-3 text-xs leading-relaxed text-zinc-700 shadow-[0_12px_36px_rgba(24,24,27,0.16)] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:text-zinc-200 dark:ring-white/10"
+      >
+        <p class="line-clamp-3">{{ latestUnreadNotification }}</p>
+      </div>
       <KuboOrb
         v-else
         :mood="orbMood"
         :unread-count="agentUnreadCount"
+        :message="latestUnreadNotification"
         @click="openAgent"
       />
     </div>

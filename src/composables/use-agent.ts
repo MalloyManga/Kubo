@@ -24,7 +24,7 @@ import { usePushNotifications } from './use-push-notifications'
 
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
 const AGENT_STATE_EVENT = 'kubo:agent-state'
-const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
+const AUTO_SCAN_INTERVAL_MS = 2 * 60 * 60 * 1000
 
 function readPreference(key: string): string | null {
   try {

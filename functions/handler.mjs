@@ -443,7 +443,6 @@ export function createHandler(env = {}, options = {}) {
         return respond(await handleAgent(payload, { ...model, fetchImpl }))
       }
       if (route === 'scan-now') {
-        if (options.demoMode) return respond({ error: 'feature_unavailable' }, 503)
         validateManualScanPayload(payload)
         const repository = await resolveRepository('scanRepository')
         const authRepository = await resolveRepository('authRepository')
@@ -459,7 +458,6 @@ export function createHandler(env = {}, options = {}) {
         }))
       }
       if (route === 'scan') {
-        if (options.demoMode) return respond({ error: 'feature_unavailable' }, 503)
         validateCronPayload(payload)
         const repository = await resolveRepository('scanRepository')
         return respond(await handleCronScan(payload, {

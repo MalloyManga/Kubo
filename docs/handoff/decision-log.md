@@ -133,8 +133,11 @@ Updated: 2026-11-30
 ### D-021 Agent-driven link monitoring
 
 - Link monitoring is performed by an Agent tool call and adds the link to the user's scan sources.
-- Detected changes create an in-app notification and use Web Push when permission is granted.
-- Production scheduling uses GitHub Actions to call `POST /scan` every 15 minutes with `SCAN_CRON_SECRET`.
+- The single preset account persists sources, hashes, check times, and notifications in Qoder Storage.
+- Checks run every two hours. DeepSeek is called only when a source hash changes.
+- Detected changes create an in-app notification; the Inbox and Kubor orb display the unread message.
+- Production scheduling uses GitHub Actions to call `POST /scan` every two hours with `SCAN_CRON_SECRET`.
+- Real email login and background Web Push/FCM remain disabled for the competition release.
 
 ### D-022 Single Agent reply
 

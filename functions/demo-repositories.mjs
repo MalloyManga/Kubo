@@ -4,7 +4,7 @@ const CODE_TTL_MS = 10 * 60 * 1000
 const RESEND_COOLDOWN_MS = 60 * 1000
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000
-const SCAN_INTERVAL_MS = 60 * 60 * 1000
+const SCAN_INTERVAL_MS = 2 * 60 * 60 * 1000
 
 function clone(value) {
   return value == null ? value : structuredClone(value)

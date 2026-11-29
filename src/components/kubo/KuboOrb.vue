@@ -12,6 +12,7 @@ import KuboOrbShellIcon from './icons/KuboOrbShellIcon.vue'
 const props = withDefaults(defineProps<{
   mood?: KuboOrbState
   unreadCount?: number
+  message?: string
   size?: 'sm' | 'fab'
   interactive?: boolean
   open?: boolean
@@ -19,6 +20,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   mood: 'idle',
   unreadCount: 0,
+  message: '',
   size: 'fab',
   interactive: true,
   open: false,
@@ -140,6 +142,13 @@ onBeforeUnmount(() => {
       >
         <KuboOrbShellIcon />
       </div>
+    </div>
+
+    <div
+      v-if="interactive && message"
+      class="pointer-events-none absolute bottom-full right-0 mb-3 w-60 max-w-[70vw] rounded-2xl bg-white px-3.5 py-3 text-xs leading-relaxed text-zinc-700 shadow-[0_12px_36px_rgba(24,24,27,0.16)] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:text-zinc-200 dark:ring-white/10"
+    >
+      <p class="line-clamp-3">{{ message }}</p>
     </div>
 
     <span
