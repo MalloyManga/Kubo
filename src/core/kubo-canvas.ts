@@ -38,6 +38,7 @@ import {
 } from './kubo-freeform'
 import { findGridDropTarget, packMobileGridCards } from './kubo-grid'
 import { normalizeKuboWorkspaceRegion } from './kubo-workspace'
+import { normalizeShowcaseWorkspaces } from './kubo-showcase'
 
 export {
   CARD_SIZE_PRESETS,
@@ -75,6 +76,8 @@ export type {
   CardSizePresetId,
   DesktopChatMode,
   EffectiveCanvasLayout,
+  KuboCardActivityState,
+  KuboShowcaseWorkspace,
   KuboWorkspaceRegion,
   KuboWorkspaceState,
   LanguagePreference,
@@ -132,7 +135,8 @@ export function createDefaultWorkspace(): KuboWorkspaceState {
   return {
     cards: [],
     settings: createDefaultCanvasSettings(),
-    kuborWorkspace: null
+    kuborWorkspace: null,
+    showcaseWorkspaces: []
   }
 }
 
@@ -370,10 +374,10 @@ export function getScheduleWidgetView(
     visibleEntries = picked.slice(0, 4)
     modeLabel = todayEntries.length > 0 ? '' : '近期课程'
   } else if (presetId === 'tall') {
-    visibleEntries = upcomingOrdered.slice(0, 5)
+    visibleEntries = upcomingOrdered.slice(0, 7)
     modeLabel = '近期课表'
   } else {
-    visibleEntries = sorted.slice(0, 8)
+    visibleEntries = sorted.slice(0, 12)
     modeLabel = '本周总览'
   }
 
@@ -401,7 +405,7 @@ export function createCanvasCard(
     'todo': { x: 96, y: 552, preset: 'sm', title: '待办' },
     'note': { x: 408, y: 408, preset: 'sm', title: '随手笔记' },
     'link': { x: 720, y: 408, preset: 'sm', title: '链接' },
-    'image': { x: 408, y: 720, preset: 'sm', title: '卡片标题' },
+    'image': { x: 408, y: 720, preset: 'sm', title: '图片' },
     'github': { x: 720, y: 120, preset: 'sm', title: 'GitHub' }
   }
   const meta = defaults[type]
@@ -720,12 +724,17 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
       showWindowsSearch: parsed.settings?.showWindowsSearch !== false
     }
     const cards = Array.isArray(parsed.cards)
-      ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard))
+      ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard)).map((card) => (
+          card.type === 'image' && card.title === '卡片标题'
+            ? { ...card, title: '图片' }
+            : card
+        ))
       : []
     return {
       cards,
       settings,
-      kuborWorkspace: normalizeKuboWorkspaceRegion(parsed.kuborWorkspace, cards)
+      kuborWorkspace: normalizeKuboWorkspaceRegion(parsed.kuborWorkspace, cards),
+      showcaseWorkspaces: normalizeShowcaseWorkspaces(parsed.showcaseWorkspaces, cards)
     }
   } catch {
     return createDefaultWorkspace()

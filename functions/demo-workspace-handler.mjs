@@ -4,12 +4,13 @@ const STORAGE_PATH = 'demo/workspace.json'
 const CARD_TYPES = new Set(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github'])
 const SIZE_PRESETS = new Set(['xs', 'sm', 'strip', 'md', 'tall', 'lg'])
 const GITHUB_VARIANTS = new Set(['contributions-small', 'contributions-large', 'pr-count', 'pr-list-medium', 'pr-list-large'])
+const AGENT_STATES = new Set(['idle', 'working', 'attention'])
 const CARD_KEYS = new Set([
   'id', 'type', 'title', 'x', 'y', 'width', 'height', 'colSpan', 'mobileColStart', 'sizePreset',
   'createdAt', 'updatedAt', 'scheduleEntries', 'todoNote', 'todoItems', 'noteText', 'linkUrl',
   'bookmarkPreview', 'imageDataUrl', 'summary', 'monitoringRequested', 'monitoringActive', 'githubVariant',
   'githubUsername', 'githubConnected', 'githubContributionDays', 'githubContributionCount',
-  'githubPullRequestCount', 'githubPullRequests', 'githubUpdatedAt'
+  'githubPullRequestCount', 'githubPullRequests', 'githubUpdatedAt', 'agentState', 'agentColor', 'agentId'
 ])
 
 function finiteNumber(value) {
@@ -39,6 +40,11 @@ function validateCard(value) {
   if (card.imageDataUrl !== undefined && card.imageDataUrl !== '' && (typeof card.imageDataUrl !== 'string' || !card.imageDataUrl.startsWith('data:image/'))) {
     throw new HttpError('invalid_payload', 400)
   }
+  if (card.agentState !== undefined && !AGENT_STATES.has(card.agentState)) throw new HttpError('invalid_payload', 400)
+  if (card.agentColor !== undefined && (typeof card.agentColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(card.agentColor))) {
+    throw new HttpError('invalid_payload', 400)
+  }
+  if (card.agentId !== undefined && !stringValue(card.agentId, 128, false)) throw new HttpError('invalid_payload', 400)
   return card
 }
 
@@ -72,6 +78,26 @@ function validateRegion(value) {
   return { x: value.x, y: value.y, width: value.width, height: value.height }
 }
 
+function validateShowcaseWorkspaces(value) {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 20) throw new HttpError('invalid_payload', 400)
+  const workspaces = value.map((item) => {
+    if (!isRecord(item)
+      || !stringValue(item.id, 128, false)
+      || !stringValue(item.name, 80, false)
+      || typeof item.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(item.color)) {
+      throw new HttpError('invalid_payload', 400)
+    }
+    const region = validateRegion(item.region)
+    if (!region) throw new HttpError('invalid_payload', 400)
+    return { id: item.id, name: item.name, color: item.color, region }
+  })
+  if (new Set(workspaces.map((workspace) => workspace.id)).size !== workspaces.length) {
+    throw new HttpError('invalid_payload', 400)
+  }
+  return workspaces
+}
+
 export function validateDemoWorkspace(value) {
   if (!isRecord(value) || !Array.isArray(value.cards) || value.cards.length > 500) {
     throw new HttpError('invalid_payload', 400)
@@ -81,7 +107,8 @@ export function validateDemoWorkspace(value) {
   return {
     cards,
     settings: validateSettings(value.settings),
-    kuborWorkspace: validateRegion(value.kuborWorkspace)
+    kuborWorkspace: validateRegion(value.kuborWorkspace),
+    showcaseWorkspaces: validateShowcaseWorkspaces(value.showcaseWorkspaces)
   }
 }
 

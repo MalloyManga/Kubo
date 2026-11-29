@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppLanguage } from './composables/use-app-language'
 import { usePlatform } from './composables/use-platform'
@@ -33,6 +33,7 @@ import { createSessionTokenStorage } from './core/auth-client'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
+  appendAgentNotification,
   AGENT_STATE_EVENT,
   deleteAgentMemory as deleteAgentMemoryFromState,
   getUnreadNotificationCount,
@@ -57,6 +58,8 @@ import {
   type CanvasCardType,
   type CanvasSettings,
   type DesktopChatMode,
+  type KuboCardActivityState,
+  type KuboShowcaseWorkspace,
   type LocalCanvasActionResult,
   type KuboWorkspaceRegion,
   type KuboWorkspaceState
@@ -74,6 +77,11 @@ import {
   type KuboAgentPresetsState
 } from './core/kubo-agent-presets'
 import { createKuboReplyPlan, type KuboReplyPlan } from './core/kubo-personality'
+import {
+  applyCardActivity,
+  loadShowcaseTemplate,
+  saveShowcaseTemplate
+} from './core/kubo-showcase'
 import {
   loadKuboIdentity,
   nextSequentialUsername,
@@ -105,6 +113,10 @@ import type { FeedbackStatus, MobilePage, SettingsJumpSection } from './core/ui-
 const { t } = useI18n()
 
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
+const GITHUB_SITE_ORIGIN = 'https://kubo-i68p2x8jx2u.qoder.zone'
+const KuboShowcaseControl = import.meta.env.DEV
+  ? defineAsyncComponent(() => import('./components/kubo/KuboShowcaseControl.vue'))
+  : null
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
@@ -274,6 +286,9 @@ const agentClient = new AgentClient({
   timeoutMs: import.meta.env.DEV ? 90_000 : undefined,
   maxRequestBytes: 8 * 1024 * 1024
 })
+const githubClient = import.meta.env.DEV
+  ? new AgentClient({ baseUrl: GITHUB_SITE_ORIGIN, credentials: 'omit' })
+  : agentClient
 const account = useAccountController(
   agentState,
   agentClient,
@@ -389,6 +404,41 @@ function updateKuboWorkspaceRegion(region: KuboWorkspaceRegion | null) {
   workspace.value = { ...workspace.value, kuborWorkspace: region }
 }
 
+function updateShowcaseWorkspaces(showcaseWorkspaces: KuboShowcaseWorkspace[]) {
+  workspace.value = { ...workspace.value, showcaseWorkspaces }
+}
+
+function updateCardActivity(payload: { cardId: string; state: KuboCardActivityState; agentId: string; color: string }) {
+  workspace.value = {
+    ...workspace.value,
+    cards: applyCardActivity(
+      workspace.value.cards,
+      new Set([payload.cardId]),
+      payload.state,
+      payload.agentId,
+      payload.color
+    )
+  }
+}
+
+function saveLocalShowcaseTemplate() {
+  const saved = saveShowcaseTemplate(workspace.value)
+  showSavedFeedback(saved ? '本地模板已保存' : '本地模板保存失败', false)
+}
+
+function loadLocalShowcaseTemplate() {
+  const template = loadShowcaseTemplate()
+  if (!template) {
+    showSavedFeedback('还没有本地模板', false)
+    return
+  }
+  workspace.value = {
+    ...template,
+    showcaseWorkspaces: template.showcaseWorkspaces ?? []
+  }
+  showSavedFeedback('本地模板已载入', false)
+}
+
 function updateCanvasSettings(settings: CanvasSettings) {
   agentPresets.value = updateKuboAgentPreset(agentPresets.value, agentPresets.value.activePresetId, {
     personality: settings.personality
@@ -454,7 +504,17 @@ async function refreshBookmarkPreview(cardId: string, url: string) {
   if (bookmarkPreviewRequests.has(cardId) || !url) return
   bookmarkPreviewRequests.add(cardId)
   try {
-    const preview = await agentClient.getBookmarkPreview(url)
+    const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`
+    const preview = import.meta.env.DEV && new URL(normalizedUrl).origin === GITHUB_SITE_ORIGIN
+      ? {
+          url: new URL(normalizedUrl).href,
+          title: 'Kubo',
+          description: '和 Kubo 与伙伴们一起，安放课表、目标与想法。',
+          siteName: 'Kubo',
+          imageUrl: `${GITHUB_SITE_ORIGIN}/icon-512.png`,
+          faviconUrl: `${GITHUB_SITE_ORIGIN}/favicon.png`
+        }
+      : await agentClient.getBookmarkPreview(url)
     workspace.value = {
       ...workspace.value,
       cards: workspace.value.cards.map((card) => card.id === cardId ? { ...card, bookmarkPreview: preview } : card)
@@ -471,7 +531,7 @@ async function ensureBookmarkPreviews() {
   await Promise.all(cards.map((card) => refreshBookmarkPreview(card.id, card.linkUrl ?? '')))
 }
 
-async function saveDemoLayout() {
+async function syncShowcaseToSite() {
   if (savingDemoLayout.value) return
   savingDemoLayout.value = true
   try {
@@ -480,9 +540,9 @@ async function saveDemoLayout() {
       agentTokenStorage.set(session.token)
     }
     await agentClient.saveDemoWorkspace(workspace.value)
-    showSavedFeedback(t('settings.demoLayoutSaved'), false)
+    showSavedFeedback('站点模板已同步', false)
   } catch {
-    showSavedFeedback(t('settings.demoLayoutSaveFailed'), false)
+    showSavedFeedback('站点同步失败，请检查 GitHub 所有者连接', false)
   } finally {
     savingDemoLayout.value = false
   }
@@ -493,12 +553,13 @@ function handleMobileAddCard(payload: { type: CanvasCardType; overrides?: Record
 }
 
 function connectGitHub() {
-  window.location.assign(`${AGENT_API_ORIGIN}/functions/v1/app/github/oauth/start`)
+  const origin = import.meta.env.DEV ? GITHUB_SITE_ORIGIN : AGENT_API_ORIGIN
+  window.location.assign(`${origin}/functions/v1/app/github/oauth/start`)
 }
 
 async function refreshGitHub() {
   try {
-    const data = await agentClient.refreshGitHub()
+    const data = await githubClient.refreshGitHub()
     workspace.value = {
       ...workspace.value,
       cards: workspace.value.cards.map((card) => card.type === 'github' ? { ...card, ...data } : card)
@@ -726,6 +787,29 @@ async function sendAgentMessage(message: string) {
   agentToolCalling.value = false
   agentToolEvents.value = []
   agentError.value = ''
+  const agentDefinition = getKuboAgentPresetDefinition(agentPresets.value.activePresetId)
+  const previousActivity = new Map<string, {
+    agentState?: CanvasCard['agentState']
+    agentColor?: string
+    agentId?: string
+  }>()
+
+  const setCardActivity = (state: KuboCardActivityState, cardIds: ReadonlySet<string>) => {
+    workspace.value = {
+      ...workspace.value,
+      cards: applyCardActivity(workspace.value.cards, cardIds, state, agentDefinition.id, agentDefinition.color)
+    }
+  }
+  const restoreCardActivity = () => {
+    if (previousActivity.size === 0) return
+    workspace.value = {
+      ...workspace.value,
+      cards: workspace.value.cards.map((card) => {
+        const previous = previousActivity.get(card.id)
+        return previous ? { ...card, ...previous } : card
+      })
+    }
+  }
 
   try {
     commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
@@ -733,6 +817,15 @@ async function sendAgentMessage(message: string) {
     const scopedIds = await callWorkspaceCardIdsTool()
     const scopedIdSet = new Set(scopedIds)
     const scopedCards = workspace.value.cards.filter((card) => scopedIdSet.has(card.id))
+    for (const card of scopedCards) {
+      previousActivity.set(card.id, {
+        agentState: card.agentState,
+        agentColor: card.agentColor,
+        agentId: card.agentId
+      })
+    }
+    setCardActivity('working', scopedIdSet)
+
     let localAction: LocalCanvasActionResult
     try {
       localAction = scopedCards.length > 0
@@ -742,6 +835,7 @@ async function sendAgentMessage(message: string) {
       readingCardIds.value = new Set()
     }
     let primaryReply: string
+    let mutatedCards = false
     if (localAction.handledLocally && localAction.reply) {
       const outsideCards = workspace.value.cards.filter((card) => !scopedIdSet.has(card.id))
       workspace.value = {
@@ -750,6 +844,13 @@ async function sendAgentMessage(message: string) {
         settings: { ...workspace.value.settings, onboardingDismissed: true }
       }
       primaryReply = localAction.reply
+      mutatedCards = true
+      setCardActivity('attention', new Set(localAction.cards.map((card) => card.id)))
+      commitAgentState(appendAgentNotification(
+        loadAgentState(),
+        t('canvas.updated'),
+        primaryReply.slice(0, 600)
+      ))
       showSavedFeedback(t('canvas.updated'))
     } else {
       agentToolCalling.value = true
@@ -774,10 +875,29 @@ async function sendAgentMessage(message: string) {
       if (reply.workspaceCards && (reply.toolEvents?.length ?? 0) > 0) {
         workspace.value = { ...workspace.value, cards: reply.workspaceCards }
       }
-      commitAgentState(mergeAgentReply(loadAgentState(), reply))
+      const mutationEvents = (reply.toolEvents ?? []).filter((event) => (
+        event.name === 'create_card' || event.name === 'update_card'
+      ))
+      if (mutationEvents.length > 0) {
+        mutatedCards = true
+        const mutatedIds = new Set(mutationEvents.flatMap((event) => event.cardId ? [event.cardId] : []))
+        if (mutatedIds.size === 0) scopedIds.forEach((id) => mutatedIds.add(id))
+        setCardActivity('attention', mutatedIds)
+      }
+      const replyWithNotification = mutationEvents.length > 0 && !reply.notification
+        ? {
+            ...reply,
+            notification: {
+              title: t('canvas.updated'),
+              body: mutationEvents.map((event) => event.summary).join('；').slice(0, 600)
+            }
+          }
+        : reply
+      commitAgentState(mergeAgentReply(loadAgentState(), replyWithNotification))
       primaryReply = reply.reply
     }
 
+    if (!mutatedCards) restoreCardActivity()
     const plan = createKuboReplyPlan({
       personality: getActiveKuboAgentPreset(agentPresets.value).personality,
       primaryReply,
@@ -786,6 +906,7 @@ async function sendAgentMessage(message: string) {
     const completed = await playReplyPlan(plan, runId)
     if (completed && runId === sendRunId) flashAnswered()
   } catch (error) {
+    restoreCardActivity()
     agentError.value = error instanceof Error ? error.message : t('errors.agentUnavailable')
   } finally {
     agentToolCalling.value = false
@@ -1185,6 +1306,8 @@ onBeforeUnmount(() => {
           :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
           :kubor-workspace="workspace.kuborWorkspace"
+          :showcase-workspaces="workspace.showcaseWorkspaces ?? []"
+          :showcase-interactive="Boolean(KuboShowcaseControl)"
           :is-desktop="isDesktop"
           :show-workspace-toggle="showWorkspaceToggle"
           :read-locked-card-ids="readingCardIds"
@@ -1198,6 +1321,7 @@ onBeforeUnmount(() => {
           @pan-change="isCanvasPanning = $event"
           @update:cards="updateCards"
           @update:kubor-workspace="updateKuboWorkspaceRegion"
+          @update:showcase-workspaces="updateShowcaseWorkspaces"
           @update:settings="updateCanvasSettings"
           @update:is-editing="isEditingCards = $event"
           @clear-search="canvasSearchQuery = ''"
@@ -1235,6 +1359,8 @@ onBeforeUnmount(() => {
               :can-screen-capture="isAndroid"
               :is-editing="isEditingCards"
               :kubor-workspace="workspace.kuborWorkspace"
+              :showcase-workspaces="workspace.showcaseWorkspaces ?? []"
+              :showcase-interactive="Boolean(KuboShowcaseControl)"
               :show-workspace-toggle="showWorkspaceToggle"
               :search-query="canvasSearchQuery"
               :active-match-id="activeMatchId"
@@ -1245,6 +1371,7 @@ onBeforeUnmount(() => {
               :on-resize-dock-open-change="setResizeDockOpen"
               @update:cards="updateCards"
               @update:kubor-workspace="updateKuboWorkspaceRegion"
+              @update:showcase-workspaces="updateShowcaseWorkspaces"
               @update:settings="updateCanvasSettings"
               @update:is-editing="isEditingCards = $event"
               @clear-search="canvasSearchQuery = ''"
@@ -1288,6 +1415,19 @@ onBeforeUnmount(() => {
         @send="sendAgentMessage"
         @stop="stopAgentMessage"
         @mark-notification-read="markAgentNotificationRead"
+      />
+
+      <KuboShowcaseControl
+        v-if="KuboShowcaseControl && isDesktop"
+        :workspace="workspace"
+        :busy="agentSending"
+        :syncing="savingDemoLayout"
+        @update:showcase-workspaces="updateShowcaseWorkspaces"
+        @update:card-activity="updateCardActivity"
+        @save-template="saveLocalShowcaseTemplate"
+        @load-template="loadLocalShowcaseTemplate"
+        @sync-site="syncShowcaseToSite"
+        @saved-feedback="showSavedFeedback($event, false)"
       />
 
       <!-- Desktop Bottom-Right Circular Kubor Mascot Orb (hidden when desktop chat panel is open) -->
@@ -1381,7 +1521,6 @@ onBeforeUnmount(() => {
         :base-url="baseUrl"
         :api-key="apiKey"
         :scanning="agentScanning"
-        :saving-demo-layout="savingDemoLayout"
         @close="isHubOpen = false"
         @update:identity="updateIdentity"
         @focus-agent-preset="focusAgentPreset"
@@ -1391,7 +1530,6 @@ onBeforeUnmount(() => {
         @update:language="languagePreference = $event"
         @reset-view="resetCanvasView"
         @clear-canvas="clearCanvas"
-        @save-demo-layout="saveDemoLayout"
         @update:level="level = $event"
         @toggle-push="togglePushNotifications"
         @update:account-email="accountEmail = $event"

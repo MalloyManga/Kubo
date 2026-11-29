@@ -113,19 +113,49 @@ Updated: 2026-11-29
 - Double-clicking the canvas does not create cards.
 - Published Site content and the Qoder workbench use the Kubo name only.
 
-### D-013 Public demo layout
-
-- The public Kubo Site can load a shared demo workspace snapshot for new visitors.
-- Saving the demo layout requires the existing GitHub owner connection; only `MalloyManga` can write the snapshot.
-- Local browser edits remain local until the user explicitly saves the demo layout.
-
 ### D-015 Agent canvas tools
 
 - The Agent can read visible workspace card IDs, create cards, and update existing card fields through real tool calls.
 - Tool activity is shown in the conversation and resulting card changes are applied to the canvas.
 - Workspace visibility boundaries remain enforced; cards outside the active workspace are not exposed to the Agent.
 
+### D-016 Local multi-agent showcase
+
+- The public Site does not expose a save-to-Site button or local debugging controls.
+- A development-only floating control can create multiple colored Kubor Workspaces that overlap the same cards.
+- Cards have three Agent states: idle, working, and attention. Working uses the active Kubor color wave; attention uses a continuous outward highlight ripple.
+- Attention ripples fade while the card is hovered or interacted with and resume after interaction ends.
+- Only one Agent may operate on a card at a time.
+- Completing a canvas operation leaves a message in the right-side conversation.
+- Showcase templates are saved locally and published only through an explicit manual sync action.
+- Development-only showcase controls are excluded from production builds.
+
+### D-017 Local-only Picker and schedule fixes
+
+- Picker card previews are inert and must never navigate to an external site.
+- Link previews must not use the developer's GitHub URL as sample content.
+- The `tall` schedule preset shows up to 7 courses and `lg` shows up to 12, using compact rows.
+- These fixes currently live only on `feat/local-multi-agent-showcase` and require a later explicit sync to the Site.
+
+### D-018 Local image card presentation
+
+- Image cards use `图片` as their default title and display the normal title header; the invalid default `卡片标题` is never used.
+- Image cards render `imageDataUrl` with `object-contain` so the complete PNG or other uploaded image is visible.
+- This fix currently lives only on `feat/local-multi-agent-showcase` and requires a later explicit sync to the Site.
+
+### D-019 Local Kubo Bookmark metadata
+
+- Kubo's entry document includes Open Graph and Twitter metadata using `icon-512.png` and a concise product description.
+- Local development can preview the Kubo Site Bookmark before those metadata changes are published.
+- This fix currently lives only on `feat/local-multi-agent-showcase` and requires a later explicit sync to the Site.
+
 ## Superseded Decisions
+
+### D-013 Public demo layout — Superseded
+
+- Superseded by D-016: the public Site no longer exposes save-to-Site controls.
+- The previous flow allowed new visitors to load a shared demo workspace snapshot and required GitHub owner authorization to save it.
+- Local browser edits remained local until an explicit save action.
 
 ### S-001 Six card types only
 

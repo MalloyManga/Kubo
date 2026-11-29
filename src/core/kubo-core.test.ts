@@ -148,6 +148,12 @@ describe('kubo-wave', () => {
     expect(resolveKuboCardBorderState({ isSearchMatch: true })).toBe('search')
     expect(resolveKuboCardBorderState({ isActiveSearchMatch: true })).toBe('active-search')
     expect(resolveKuboCardBorderState({ isAgentProcessing: true })).toBe('agent')
+    expect(resolveKuboCardBorderState({ agentState: 'working' })).toBe('agent')
+    expect(resolveKuboCardBorderState({ agentState: 'attention' })).toBe('attention')
+    expect(resolveKuboCardBorderState({
+      agentState: 'attention',
+      isSearchMatch: true
+    })).toBe('search')
     expect(resolveKuboCardBorderState({
       isAgentProcessing: true,
       isSearchMatch: true
@@ -185,6 +191,7 @@ describe('kubo-canvas', () => {
     expect(defaults.showWindowsSearch).toBe(true)
     expect(defaults.themeMode).toBe('light')
     expect(createDefaultWorkspace().kuborWorkspace).toBeNull()
+    expect(createCanvasCard('image').title).toBe('图片')
     expect(resolveIsDarkTheme('light', true)).toBe(false)
     expect(resolveIsDarkTheme('dark', false)).toBe(true)
     expect(resolveIsDarkTheme('system', true)).toBe(true)
@@ -237,13 +244,15 @@ describe('kubo-canvas', () => {
       cards: [
         { ...base, id: 'unknown-card', type: 'unknown-card', title: '未知类型' },
         { ...base, id: 'current-todo', type: 'todo', title: '待办', todoItems: [] },
-        { ...base, id: 'current-note', type: 'note', title: '笔记', noteText: '正文' }
+        { ...base, id: 'current-note', type: 'note', title: '笔记', noteText: '正文' },
+        { ...base, id: 'current-image', type: 'image', title: '卡片标题', imageDataUrl: '' }
       ],
       settings: {}
     }))
 
     const loaded = loadKuboWorkspace(storage)
-    expect(loaded.cards.map((card) => card.id)).toEqual(['current-todo', 'current-note'])
+    expect(loaded.cards.map((card) => card.id)).toEqual(['current-todo', 'current-note', 'current-image'])
+    expect(loaded.cards.find((card) => card.id === 'current-image')?.title).toBe('图片')
   })
 
   it('snaps coordinates, clamps zoom and card resize bounds, and applies fixed presets', () => {
@@ -339,6 +348,19 @@ describe('kubo-canvas', () => {
     const tall = getScheduleWidgetView(entries, 'tall', wed)
     expect(tall.visibleEntries).toHaveLength(5)
     expect(tall.overflowCount).toBe(0)
+  })
+
+  it('shows more courses in tall and large schedule cards', () => {
+    const now = new Date(2026, 10, 25, 10, 15, 0)
+    const entries = Array.from({ length: 14 }, (_, index) => ({
+      id: `course-${index}`,
+      dayOfWeek: (index % 7) + 1,
+      startTime: `${String(8 + Math.floor(index / 7)).padStart(2, '0')}:00`,
+      endTime: `${String(9 + Math.floor(index / 7)).padStart(2, '0')}:00`,
+      title: `课程 ${index + 1}`
+    }))
+    expect(getScheduleWidgetView(entries, 'tall', now).visibleEntries).toHaveLength(7)
+    expect(getScheduleWidgetView(entries, 'lg', now).visibleEntries).toHaveLength(12)
   })
 
   it('filters canvas cards, matches IDs non-destructively, and reorders cards cleanly', () => {

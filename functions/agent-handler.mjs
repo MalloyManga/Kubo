@@ -522,6 +522,7 @@ function executeToolCall(call, workspace) {
   const name = call.function.name
   let result
   let summary
+  let cardId
   if (name === 'get_workspace_card_ids') {
     if (!isRecord(args) || Object.keys(args).length > 0) throw new HttpError('invalid_upstream_result', 502)
     const cardIds = getWorkspaceCardIds(workspace)
@@ -529,10 +530,12 @@ function executeToolCall(call, workspace) {
     summary = `已读取工作区，共 ${cardIds.length} 张卡片`
   } else if (name === 'create_card') {
     const card = createAgentCard(workspace, args)
+    cardId = card.id
     result = { card }
     summary = `已创建卡片「${card.title}」`
   } else if (name === 'update_card') {
     const card = updateAgentCard(workspace, args)
+    cardId = card.id
     result = { card }
     summary = `已更新卡片「${card.title}」`
   } else {
@@ -541,7 +544,7 @@ function executeToolCall(call, workspace) {
   return {
     assistant: { role: 'assistant', content: null, tool_calls: [call] },
     tool: { role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) },
-    event: { id: call.id, name, status: 'done', summary }
+    event: { id: call.id, name, status: 'done', summary, ...(cardId ? { cardId } : {}) }
   }
 }
 

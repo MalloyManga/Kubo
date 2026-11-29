@@ -102,7 +102,7 @@ export function useCaptureController(
       mode.value = 'result'
       if (!isElectron.value) {
         const card = createCanvasCard('image', {
-          title: '卡片标题',
+          title: '图片',
           imageDataUrl: image.dataUrl,
           summary: `${outcome.result.summary}\n${outcome.result.translation}`
         })

@@ -12,6 +12,10 @@ const props = defineProps<{
   region: KuboWorkspaceRegion
   cards: CanvasCard[]
   zoom: number
+  color?: string
+  label?: string
+  moveCards?: boolean
+  interactive?: boolean
   readLockedCardIds?: ReadonlySet<string>
 }>()
 
@@ -23,6 +27,12 @@ const emit = defineEmits<{
 
 const dragging = ref(false)
 const resizing = ref(false)
+const workspaceColor = computed(() => props.color ?? '#02A3FE')
+const workspaceStyle = computed(() => ({
+  borderColor: `${workspaceColor.value}b3`,
+  backgroundColor: `${workspaceColor.value}0d`,
+  boxShadow: `0 0 0 1px ${workspaceColor.value}14`
+}))
 const moveOrigin = ref<{
   pointerX: number
   pointerY: number
@@ -65,12 +75,12 @@ function handleMove(event: PointerEvent) {
   const zoom = props.zoom || 1
   const moved = moveKuboWorkspaceRegion(
     origin.region,
-    origin.cards,
+    props.moveCards === false ? [] : origin.cards,
     (event.clientX - origin.pointerX) / zoom,
     (event.clientY - origin.pointerY) / zoom
   )
   emit('update:region', moved.region)
-  emit('update:cards', moved.cards)
+  if (props.moveCards !== false) emit('update:cards', moved.cards)
 }
 
 function stopMove() {
@@ -129,16 +139,24 @@ onBeforeUnmount(() => {
   <div
     :data-testid="KUBO_TEST_IDS.workspaceRegion"
     data-no-pan
-    class="pointer-events-auto absolute cursor-grab rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)] active:cursor-grabbing"
+    class="absolute rounded-[20px] border-2"
+    :class="interactive === false ? 'pointer-events-none' : 'pointer-events-auto cursor-grab active:cursor-grabbing'"
     :style="{
       left: `${region.x}px`,
       top: `${region.y}px`,
       width: `${region.width}px`,
-      height: `${region.height}px`
+      height: `${region.height}px`,
+      ...workspaceStyle
     }"
     @pointerdown="startMove"
   >
     <div
+      v-if="label"
+      class="pointer-events-none absolute -top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+      :style="{ backgroundColor: workspaceColor }"
+    >{{ label }}</div>
+    <div
+      v-if="interactive !== false"
       data-testid="kubo-workspace-move-top"
       data-no-pan
       class="pointer-events-auto absolute -top-1.5 right-0 left-0 h-3 cursor-grab active:cursor-grabbing"
@@ -146,27 +164,32 @@ onBeforeUnmount(() => {
       @pointerdown="startMove"
     />
     <div
+      v-if="interactive !== false"
       data-no-pan
       class="pointer-events-auto absolute -bottom-1.5 right-0 left-0 h-3 cursor-grab active:cursor-grabbing"
       :class="hasLockedInsideCard ? 'cursor-default' : ''"
       @pointerdown="startMove"
     />
     <div
+      v-if="interactive !== false"
       data-no-pan
       class="pointer-events-auto absolute -left-1.5 top-0 bottom-0 w-3 cursor-grab active:cursor-grabbing"
       :class="hasLockedInsideCard ? 'cursor-default' : ''"
       @pointerdown="startMove"
     />
     <div
+      v-if="interactive !== false"
       data-no-pan
       class="pointer-events-auto absolute -right-1.5 top-0 bottom-0 w-3 cursor-grab active:cursor-grabbing"
       :class="hasLockedInsideCard ? 'cursor-default' : ''"
       @pointerdown="startMove"
     />
     <div
+      v-if="interactive !== false"
       data-testid="kubo-workspace-resize-handle"
       data-no-pan
-      class="pointer-events-auto absolute -right-2 -bottom-2 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#02A3FE] shadow-[0_3px_10px_rgba(2,163,254,0.35)] transition-transform hover:scale-110 active:scale-95"
+      class="pointer-events-auto absolute -right-2 -bottom-2 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow-[0_3px_10px_rgba(2,163,254,0.35)] transition-transform hover:scale-110 active:scale-95"
+      :style="{ backgroundColor: workspaceColor }"
       :class="hasLockedInsideCard ? 'cursor-default' : 'cursor-nwse-resize'"
       @pointerdown="startResize"
     >

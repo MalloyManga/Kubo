@@ -56,6 +56,7 @@ export interface CardSizePreset {
   mobileRows: 1 | 2 | 3 | 4
 }
 export type ThemeMode = 'light' | 'dark' | 'system'
+export type KuboCardActivityState = 'idle' | 'working' | 'attention'
 
 export interface ScheduleEntry {
   id: string
@@ -104,6 +105,9 @@ export interface CanvasCard {
   githubPullRequestCount?: number
   githubPullRequests?: GitHubPullRequest[]
   githubUpdatedAt?: string
+  agentState?: KuboCardActivityState
+  agentColor?: string
+  agentId?: string
 }
 
 export interface CanvasSettings {
@@ -128,10 +132,18 @@ export interface KuboWorkspaceRegion {
   height: number
 }
 
+export interface KuboShowcaseWorkspace {
+  id: string
+  name: string
+  color: string
+  region: KuboWorkspaceRegion
+}
+
 export interface KuboWorkspaceState {
   cards: CanvasCard[]
   settings: CanvasSettings
   kuborWorkspace: KuboWorkspaceRegion | null
+  showcaseWorkspaces?: KuboShowcaseWorkspace[]
 }
 
 export function snapCoordinate(value: number, enabled: boolean, gridSize = KUBO_GRID_SIZE): number {

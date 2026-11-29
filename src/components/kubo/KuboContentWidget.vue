@@ -15,7 +15,18 @@ const bookmarkPreview = computed(() => props.card.bookmarkPreview ?? null)
 
 <template>
   <div
-    v-if="card.type === 'note'"
+    v-if="card.type === 'image' && card.imageDataUrl"
+    class="min-h-0 flex-1 overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]"
+  >
+    <img
+      :src="card.imageDataUrl"
+      :alt="card.title"
+      class="h-full w-full object-contain"
+    />
+  </div>
+
+  <div
+    v-else-if="card.type === 'note'"
     class="markdown-body min-h-0 flex-1 overflow-hidden text-xs leading-relaxed text-zinc-700 dark:text-zinc-200"
     v-html="markdownHtml"
   ></div>

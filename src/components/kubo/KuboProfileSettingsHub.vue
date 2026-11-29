@@ -87,12 +87,10 @@ const props = withDefaults(defineProps<{
   baseUrl: string
   apiKey: string
   scanning: boolean
-  savingDemoLayout?: boolean
 }>(), {
   initialSection: 'persona',
   isDesktop: false,
-  orbMood: 'idle',
-  savingDemoLayout: false
+  orbMood: 'idle'
 })
 
 const emit = defineEmits<{
@@ -105,7 +103,6 @@ const emit = defineEmits<{
   'update:language': [LanguagePreference]
   'reset-view': []
   'clear-canvas': []
-  'save-demo-layout': []
   'update:level': [JapaneseLevel]
   'toggle-push': []
   'update:accountEmail': [string]
@@ -1104,11 +1101,9 @@ onBeforeUnmount(() => {
                 :canvas-settings="canvasSettings"
                 :card-count="cardCount"
                 :is-desktop="isDesktop"
-                :saving-demo-layout="savingDemoLayout"
                 @update:canvas-settings="emit('update:canvasSettings', $event)"
                 @reset-view="emit('reset-view')"
                 @clear-canvas="emit('clear-canvas')"
-                @save-demo-layout="emit('save-demo-layout')"
               />
             </div>
 

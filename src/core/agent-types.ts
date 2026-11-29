@@ -79,6 +79,7 @@ export interface AgentToolEvent {
   name: 'get_workspace_card_ids' | 'create_card' | 'update_card'
   status: 'running' | 'done'
   summary: string
+  cardId?: string
 }
 
 export interface GitHubIntegrationData {

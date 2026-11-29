@@ -74,6 +74,7 @@ const emit = defineEmits<{
 }>()
 
 const now = ref(new Date())
+const isHovered = ref(false)
 let clockTimer: number | undefined
 
 // Frosted blur veil when switching card preset sizes so layout changes glide behind frost
@@ -106,11 +107,20 @@ const isCompactRow = computed(() => presetId.value === 'xs' || presetId.value ==
 const isTallOrLarge = computed(() => presetId.value === 'tall' || presetId.value === 'lg')
 const showFrostCurtain = computed(() => props.isResizing || isMorphFrosting.value)
 const borderState = computed(() => resolveKuboCardBorderState({
+  agentState: props.card.agentState,
   isAgentProcessing: props.isAgentProcessing,
   isSearchMatch: props.isSearchMatch,
   isActiveSearchMatch: props.isActiveSearchMatch
 }))
-const waveMode = computed<WaveBorderMode>(() => borderState.value === 'agent' ? 'agent' : 'idle')
+const waveMode = computed<WaveBorderMode>(() => {
+  if (borderState.value === 'attention') return 'attention'
+  return borderState.value === 'agent' ? 'agent' : 'idle'
+})
+const waveColor = computed(() => props.card.agentColor ?? '#398bff')
+const wavePaused = computed(() => (
+  borderState.value === 'attention'
+  && (isHovered.value || props.isDragging || props.isResizing || props.isEditing)
+))
 const searchBorderClass = computed(() => {
   if (borderState.value === 'active-search') return 'ring-2 ring-[#398bff]'
   if (borderState.value === 'search') return 'ring-2 ring-[#9299a3]'
@@ -317,6 +327,7 @@ function handleResizePointerDown(event: PointerEvent) {
     :data-search-match="isSearchMatch ? 'true' : 'false'"
     :data-search-active="isActiveSearchMatch ? 'true' : 'false'"
     :data-agent-processing="isAgentProcessing ? 'true' : 'false'"
+    :data-agent-state="card.agentState ?? 'idle'"
     :data-border-state="borderState"
     class="group absolute flex flex-col rounded-[20px] text-zinc-900 select-none dark:text-zinc-100"
     :class="[
@@ -338,8 +349,15 @@ function handleResizePointerDown(event: PointerEvent) {
     :style="cardInlineStyle"
     @pointerdown="handleCardPointerDown"
     @click="handleCardClick"
+    @pointerenter="isHovered = true"
+    @pointerleave="isHovered = false"
   >
-    <KuboWaveBorder :mode="waveMode" :corner-radius="20" />
+    <KuboWaveBorder
+      :mode="waveMode"
+      :corner-radius="20"
+      :color="waveColor"
+      :paused="wavePaused"
+    />
 
     <!-- Opaque Rounded Card Surface Layer (sits above Wave Border inner edge, masks Wave inner band cleanly) -->
     <div
@@ -376,6 +394,7 @@ function handleResizePointerDown(event: PointerEvent) {
 
       <!-- Header / Drag Handle -->
       <header
+        v-if="card.type !== 'github'"
         data-card-header
         style="touch-action: none"
         class="flex shrink-0 items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
@@ -384,7 +403,7 @@ function handleResizePointerDown(event: PointerEvent) {
           isEditing ? 'pointer-events-none' : ''
         ]"
       >
-        <div v-if="card.type !== 'github'" class="flex min-w-0 items-center gap-1.5">
+        <div class="flex min-w-0 items-center gap-1.5">
           <component
             :is="typeMeta.icon"
             class="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500"

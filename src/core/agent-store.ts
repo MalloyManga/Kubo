@@ -138,6 +138,32 @@ export function appendAgentMessage(
   return { ...state, messages: [...state.messages, message] }
 }
 
+export function appendAgentNotification(
+  state: AgentState,
+  title: string,
+  body: string,
+  now = new Date()
+): AgentState {
+  const normalizedTitle = title.trim()
+  const normalizedBody = body.trim()
+  if (!normalizedTitle || !normalizedBody) return state
+  const duplicate = state.notifications.some((item) => (
+    normalizeText(item.title) === normalizeText(normalizedTitle)
+    && normalizeText(item.body) === normalizeText(normalizedBody)
+  ))
+  if (duplicate) return state
+  return {
+    ...state,
+    notifications: [...state.notifications, {
+      id: createId(),
+      title: normalizedTitle,
+      body: normalizedBody,
+      createdAt: now.toISOString(),
+      read: false
+    }]
+  }
+}
+
 export function mergeAgentReply(state: AgentState, reply: AgentReply, now = new Date()): AgentState {
   const createdAt = now.toISOString()
   const memories = [...state.memories]

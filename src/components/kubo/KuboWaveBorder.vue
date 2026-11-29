@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { buildOceanWavePath, KUBO_WAVE_COLORS, KUBO_WAVE_TRANSITION_MS, type WaveBorderMode } from '../../core/kubo-wave'
+import { buildOceanWavePath, KUBO_WAVE_TRANSITION_MS, type WaveBorderMode } from '../../core/kubo-wave'
 
 const props = withDefaults(defineProps<{
   mode: WaveBorderMode
   cornerRadius?: number
+  color?: string
+  paused?: boolean
 }>(), {
-  cornerRadius: 20
+  cornerRadius: 20,
+  color: '#398bff',
+  paused: false
 })
 
 const hostRef = ref<HTMLElement | null>(null)
@@ -44,7 +48,7 @@ function stopLoop() {
 }
 
 function renderPath() {
-  if (waveHeight.value <= 0) {
+  if (props.mode !== 'agent' || waveHeight.value <= 0) {
     pathD.value = ''
     return
   }
@@ -74,6 +78,7 @@ function renderFrame(now: number) {
   } else {
     waveHeight.value = transitionTarget
     renderPath()
+    if (props.mode === 'agent') rafId = requestAnimationFrame(renderFrame)
   }
 }
 
@@ -121,21 +126,82 @@ onBeforeUnmount(() => {
     ref="hostRef"
     :data-wave-mode="mode"
     :data-wave-height="waveHeight.toFixed(3)"
+    :data-wave-paused="paused ? 'true' : 'false'"
     aria-hidden="true"
-    class="pointer-events-none absolute inset-0 z-0 overflow-visible"
+    class="pointer-events-none absolute inset-0 z-0 overflow-visible transition-opacity duration-300 ease-out"
+    :class="paused ? 'opacity-0' : 'opacity-100'"
   >
     <svg
-      v-if="pathD"
+      v-if="mode === 'agent' && pathD"
       :viewBox="`0 0 ${boxWidth} ${boxHeight}`"
       preserveAspectRatio="none"
       class="h-full w-full overflow-visible"
     >
       <path
         :d="pathD"
-        :fill="KUBO_WAVE_COLORS.agent"
+        :fill="color"
         fill-rule="evenodd"
-        :opacity="0.92"
+        :opacity="0.96"
+      />
+    </svg>
+    <svg
+      v-else-if="mode === 'attention'"
+      :viewBox="`0 0 ${boxWidth} ${boxHeight}`"
+      preserveAspectRatio="none"
+      class="h-full w-full overflow-visible"
+    >
+      <rect
+        :x="2"
+        :y="2"
+        :width="Math.max(0, boxWidth - 4)"
+        :height="Math.max(0, boxHeight - 4)"
+        :rx="cornerRadius"
+        fill="none"
+        :stroke="color"
+        stroke-width="3.5"
+        opacity="0.72"
+      />
+      <rect
+        v-for="delay in [0, 1.2]"
+        :key="delay"
+        :x="2"
+        :y="2"
+        :width="Math.max(0, boxWidth - 4)"
+        :height="Math.max(0, boxHeight - 4)"
+        :rx="cornerRadius"
+        fill="none"
+        :stroke="color"
+        stroke-width="3.5"
+        class="kubo-attention-ripple"
+        :style="{ animationDelay: `${delay}s` }"
       />
     </svg>
   </div>
 </template>
+
+<style scoped>
+.kubo-attention-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: kubo-attention-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes kubo-attention-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.82;
+  }
+  75%,
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kubo-attention-ripple {
+    animation: none;
+    opacity: 0.35;
+  }
+}
+</style>

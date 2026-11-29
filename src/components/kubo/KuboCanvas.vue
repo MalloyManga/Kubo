@@ -18,6 +18,7 @@ import {
   type CanvasSettings,
   type CardSizePresetId,
   type EffectiveCanvasLayout,
+  type KuboShowcaseWorkspace,
   type KuboWorkspaceRegion
 } from '../../core/kubo-canvas'
 import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsideWorkspace } from '../../core/kubo-workspace'
@@ -47,6 +48,8 @@ const props = withDefaults(defineProps<{
   onResizeDockOpenChange?: (open: boolean) => void
   gridColumns?: 2 | 4 | 6 | 12
   kuborWorkspace?: KuboWorkspaceRegion | null
+  showcaseWorkspaces?: KuboShowcaseWorkspace[]
+  showcaseInteractive?: boolean
   isDesktop?: boolean
   showWorkspaceToggle?: boolean
   readLockedCardIds?: ReadonlySet<string>
@@ -59,6 +62,8 @@ const props = withDefaults(defineProps<{
   showFinishButton: true,
   gridColumns: 4,
   kuborWorkspace: null,
+  showcaseWorkspaces: () => [],
+  showcaseInteractive: false,
   isDesktop: false,
   showWorkspaceToggle: false,
   readLockedCardIds: undefined
@@ -67,6 +72,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:cards': [cards: CanvasCard[]]
   'update:kuborWorkspace': [region: KuboWorkspaceRegion | null]
+  'update:showcaseWorkspaces': [workspaces: KuboShowcaseWorkspace[]]
   'update:settings': [settings: CanvasSettings]
   'update:isEditing': [value: boolean]
   'update:resizeDockOpen': [value: boolean]
@@ -126,6 +132,30 @@ const gridWorkspaceFrame = computed(() => {
   const right = Math.max(...slots.map((slot) => slot.x + slot.width)) + 12
   const bottom = Math.max(...slots.map((slot) => slot.y + slot.height)) + 12
   return { x: left, y: top, width: right - left, height: bottom - top }
+})
+
+const gridShowcaseFrames = computed(() => {
+  if (props.layout !== 'grid') return []
+  return props.showcaseWorkspaces.map((workspace) => {
+    const slots = props.cards
+      .filter((card) => isCardFullyInsideWorkspace(card, workspace.region))
+      .map((card) => packedMobileGrid.value.slotsById[card.id])
+      .filter(Boolean)
+    if (slots.length === 0) {
+      return {
+        workspace,
+        x: 16,
+        y: 16,
+        width: Math.max(240, Math.min(workspace.region.width, gridContainerWidth.value - 32)),
+        height: Math.max(168, Math.min(workspace.region.height, 320))
+      }
+    }
+    const left = Math.min(...slots.map((slot) => slot.x)) - 12
+    const top = Math.min(...slots.map((slot) => slot.y)) - 12
+    const right = Math.max(...slots.map((slot) => slot.x + slot.width)) + 12
+    const bottom = Math.max(...slots.map((slot) => slot.y + slot.height)) + 12
+    return { workspace, x: left, y: top, width: right - left, height: bottom - top }
+  })
 })
 
 const gestures = useCanvasGestures(props, emit, packedMobileGrid, gridContainerWidth, viewportRef)
@@ -291,6 +321,12 @@ defineExpose({
   toggleWorkspace
 })
 
+function updateShowcaseRegion(id: string, region: KuboWorkspaceRegion) {
+  emit('update:showcaseWorkspaces', props.showcaseWorkspaces.map((workspace) => (
+    workspace.id === id ? { ...workspace, region } : workspace
+  )))
+}
+
 function createWorkspace() {
   const rect = viewportRef.value?.getBoundingClientRect()
   const zoom = props.settings.zoom || 1
@@ -420,7 +456,7 @@ async function handleImageFiles(files: FileList | null) {
   if (!file || !file.type.startsWith('image/')) return
   const dataUrl = await optimizeImageFile(file)
   addCard('image', {
-    title: '卡片标题',
+    title: '图片',
     imageDataUrl: dataUrl,
     summary: ''
   })
@@ -628,6 +664,19 @@ onBeforeUnmount(() => {
         @update:cards="emit('update:cards', $event)"
         @move-change="workspaceMoving = $event"
       />
+      <KuboWorkspaceRegionOverlay
+        v-for="workspace in showcaseWorkspaces"
+        :key="workspace.id"
+        :region="workspace.region"
+        :cards="cards"
+        :zoom="settings.zoom"
+        :color="workspace.color"
+        :label="workspace.name"
+        :move-cards="false"
+        :interactive="showcaseInteractive"
+        @update:region="updateShowcaseRegion(workspace.id, $event)"
+        @move-change="workspaceMoving = $event"
+      />
 
       <KuboCard
         v-for="card in freeformPreviewCards ?? cards"
@@ -706,6 +755,26 @@ onBeforeUnmount(() => {
           height: `${gridWorkspaceFrame.height}px`
         }"
       ></div>
+      <div
+        v-for="frame in gridShowcaseFrames"
+        :key="frame.workspace.id"
+        :data-testid="`${KUBO_TEST_IDS.workspaceRegion}-${frame.workspace.id}`"
+        class="pointer-events-none absolute z-10 rounded-[20px] border-2"
+        :style="{
+          left: `${frame.x}px`,
+          top: `${frame.y}px`,
+          width: `${frame.width}px`,
+          height: `${frame.height}px`,
+          borderColor: `${frame.workspace.color}b3`,
+          backgroundColor: `${frame.workspace.color}0d`,
+          boxShadow: `0 0 0 1px ${frame.workspace.color}14`
+        }"
+      >
+        <span
+          class="absolute -top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+          :style="{ backgroundColor: frame.workspace.color }"
+        >{{ frame.workspace.name }}</span>
+      </div>
       <div
         v-if="gridDraggingCardId && gridSnapTarget"
         data-testid="grid-snap-footprint"

@@ -232,6 +232,8 @@ test('agent creates and updates canvas cards through tool calls', async () => {
   assert.equal(response.status, 200)
   const body = await response.json()
   assert.deepEqual(body.result.toolEvents.map((event) => event.name), ['create_card', 'update_card'])
+  assert.equal(body.result.toolEvents[0].cardId, body.result.workspaceCards[0].id)
+  assert.equal(body.result.toolEvents[1].cardId, body.result.workspaceCards[0].id)
   assert.equal(body.result.workspaceCards.length, 1)
   assert.equal(body.result.workspaceCards[0].title, 'Agent 已编辑待办')
   assert.equal(body.result.workspaceCards[0].todoItems[0].done, true)

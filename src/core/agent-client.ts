@@ -252,7 +252,8 @@ const agentReplySchema = z.object({
     id: z.string(),
     name: z.enum(['get_workspace_card_ids', 'create_card', 'update_card']),
     status: z.enum(['running', 'done']),
-    summary: z.string().max(500)
+    summary: z.string().max(500),
+    cardId: z.string().max(128).optional()
   })).optional(),
   workspaceCards: z.array(canvasCardSchema).optional()
 })
@@ -307,7 +308,18 @@ const demoWorkspaceResponseSchema = z.object({
       y: z.number().finite(),
       width: z.number().positive(),
       height: z.number().positive()
-    }).nullable()
+    }).nullable(),
+    showcaseWorkspaces: z.array(z.object({
+      id: z.string().min(1).max(128),
+      name: z.string().min(1).max(80),
+      color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      region: z.object({
+        x: z.number().finite(),
+        y: z.number().finite(),
+        width: z.number().positive(),
+        height: z.number().positive()
+      })
+    })).max(20).optional()
   }).nullable(),
   updatedAt: z.string().nullable()
 })

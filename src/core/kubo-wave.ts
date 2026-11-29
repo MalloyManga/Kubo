@@ -1,30 +1,36 @@
-export type WaveBorderMode = 'idle' | 'agent'
-export type KuboCardBorderState = KuboCardBorderSearchState | 'agent' | 'idle'
+import type { KuboCardActivityState } from './kubo-canvas-types'
+
+export type WaveBorderMode = 'idle' | 'agent' | 'attention'
+export type KuboCardBorderState = KuboCardBorderSearchState | 'agent' | 'attention' | 'idle'
 type KuboCardBorderSearchState = 'search' | 'active-search'
 
 export interface KuboCardBorderStateInput {
+  agentState?: KuboCardActivityState
   isAgentProcessing?: boolean
   isSearchMatch?: boolean
   isActiveSearchMatch?: boolean
 }
 
-export const KUBO_WAVE_AMP = 10
+export const KUBO_WAVE_AMP = 14
 export const KUBO_WAVE_SPEED = 1.025
-export const KUBO_WAVE_THICK = 16
+export const KUBO_WAVE_THICK = 20
 export const KUBO_WAVE_TRANSITION_MS = 320
 
 export const KUBO_WAVE_COLORS: Record<Exclude<WaveBorderMode, 'idle'>, string> = {
-  agent: '#398bff'
+  agent: '#398bff',
+  attention: '#398bff'
 }
 
 export function resolveKuboCardBorderState({
+  agentState = 'idle',
   isAgentProcessing = false,
   isSearchMatch = false,
   isActiveSearchMatch = false
 }: KuboCardBorderStateInput): KuboCardBorderState {
   if (isActiveSearchMatch) return 'active-search'
   if (isSearchMatch) return 'search'
-  if (isAgentProcessing) return 'agent'
+  if (agentState === 'attention') return 'attention'
+  if (agentState === 'working' || isAgentProcessing) return 'agent'
   return 'idle'
 }
 
