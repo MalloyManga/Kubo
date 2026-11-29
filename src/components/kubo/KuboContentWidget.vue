@@ -63,7 +63,12 @@ const compactSegments = computed(() => splitHttpsLinks(displayText.value || prop
 
   <template v-else-if="isCompactRow">
     <div class="flex items-center gap-2">
-      <p class="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
+      <p
+        class="min-w-0 flex-1 text-xs"
+        :class="card.type === 'note'
+          ? 'whitespace-pre-line break-words line-clamp-3 leading-relaxed text-zinc-600 dark:text-zinc-300'
+          : 'truncate text-zinc-600 dark:text-zinc-300'"
+      >
         <template v-for="(segment, index) in compactSegments" :key="index">
           <span v-if="segment.isLink" class="font-medium text-[#02A3FE]">{{ segment.text }}</span>
           <template v-else>{{ segment.text }}</template>
