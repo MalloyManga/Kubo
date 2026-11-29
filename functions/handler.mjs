@@ -2,8 +2,10 @@ import { handleAgent, HttpError, isRecord } from './agent-handler.mjs'
 import {
   handleGitHubData,
   handleGitHubOAuthCallback,
-  handleGitHubOAuthStart
+  handleGitHubOAuthStart,
+  isDemoOwnerRequest
 } from './github-handler.mjs'
+import { handleDemoWorkspaceGet, handleDemoWorkspacePut } from './demo-workspace-handler.mjs'
 import {
   createScanRepository,
   handleCronScan,
@@ -45,7 +47,11 @@ const LOCAL_CORS_ORIGINS = new Set([
   'http://localhost:5173',
   'https://localhost:5173',
   'http://127.0.0.1:5173',
-  'https://127.0.0.1:5173'
+  'https://127.0.0.1:5173',
+  'http://localhost:5174',
+  'https://localhost:5174',
+  'http://127.0.0.1:5174',
+  'https://127.0.0.1:5174'
 ])
 
 function modelConfigFromEnv(env) {
@@ -234,6 +240,7 @@ function routeFor(pathname) {
   if (pathname.endsWith('/github/oauth/start')) return 'github-oauth-start'
   if (pathname.endsWith('/github/oauth/callback')) return 'github-oauth-callback'
   if (pathname.endsWith('/github/data')) return 'github-data'
+  if (pathname.endsWith('/demo/workspace')) return 'demo-workspace'
   if (pathname.endsWith('/auth/local')) return 'local-auth'
   if (pathname.endsWith('/auth/request-code')) return 'request-code'
   if (pathname.endsWith('/auth/verify')) return 'verify'
@@ -286,12 +293,12 @@ export function createHandler(env = {}, options = {}) {
     if (!route) return respond({ error: 'not_found' }, 404)
     const notificationRoute = route === 'web-push' || route === 'android'
     const githubRoute = route === 'github-oauth-start' || route === 'github-oauth-callback' || route === 'github-data'
-    const allowedMethods = githubRoute ? ['GET'] : notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : ['POST']
+    const allowedMethods = githubRoute ? ['GET'] : notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : route === 'demo-workspace' ? ['GET', 'PUT'] : ['POST']
     if (!allowedMethods.includes(request.method)) return respond({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
       return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
-    if ((route === 'agent' || route === 'scan-now' || route === 'state' || route === 'workspace' || notificationRoute) && !hasBearerToken(request)) {
+    if ((route === 'agent' || route === 'scan-now' || route === 'state' || route === 'workspace' || notificationRoute || (route === 'demo-workspace' && request.method === 'PUT')) && !hasBearerToken(request)) {
       return respond({ error: 'unauthorized' }, 401)
     }
 
@@ -303,6 +310,9 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'github-oauth-start') return handleGitHubOAuthStart({ env })
       if (route === 'github-oauth-callback') return handleGitHubOAuthCallback({ url, env, storage: options.storage, fetchImpl })
       if (route === 'github-data') return respond(await handleGitHubData({ storage: options.storage, fetchImpl }))
+      if (route === 'demo-workspace' && request.method === 'GET') {
+        return respond(await handleDemoWorkspaceGet({ storage: options.storage }), 200, { 'Cache-Control': 'no-store' })
+      }
       if (route === 'scan') authorizeCron(request, env.SCAN_CRON_SECRET)
       if (route === 'refresh' || route === 'logout') requireAuthOrigin(request, appOrigin)
       const contentLength = Number(request.headers.get('content-length') ?? 0)
@@ -323,6 +333,7 @@ export function createHandler(env = {}, options = {}) {
           || route === 'local-auth'
           || (route === 'state' && request.method === 'GET')
           || (route === 'workspace' && request.method === 'GET')
+          || (route === 'demo-workspace' && request.method === 'GET')
           || (notificationRoute && request.method === 'DELETE')
         if (!allowEmpty) return respond({ error: 'invalid_json' }, 400)
         payload = {}
@@ -332,6 +343,11 @@ export function createHandler(env = {}, options = {}) {
         } catch {
           return respond({ error: 'invalid_json' }, 400)
         }
+      }
+
+      if (route === 'demo-workspace' && request.method === 'PUT') {
+        const isOwner = await isDemoOwnerRequest(request, env.GITHUB_OAUTH_CLIENT_SECRET)
+        return respond(await handleDemoWorkspacePut({ payload, storage: options.storage, isOwner }), 200, { 'Cache-Control': 'no-store' })
       }
 
       if (route === 'analyze') {

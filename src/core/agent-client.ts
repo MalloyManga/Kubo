@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { agentStateSchema } from './agent-store'
 import type { CanvasCardType, DesktopChatMode, ThemeMode } from './kubo-canvas-types'
 import type { AppLocale } from './locale'
+import type { KuboWorkspaceState } from './kubo-canvas-types'
 import type {
   AgentContext,
   AgentReply,
@@ -276,6 +277,20 @@ const saveWorkspaceResponseSchema = z.object({
   })
 })
 
+const demoWorkspaceResponseSchema = z.object({
+  workspace: z.object({
+    cards: z.array(z.object({}).passthrough()),
+    settings: z.object({}).passthrough(),
+    kuborWorkspace: z.object({
+      x: z.number().finite(),
+      y: z.number().finite(),
+      width: z.number().positive(),
+      height: z.number().positive()
+    }).nullable()
+  }).nullable(),
+  updatedAt: z.string().nullable()
+})
+
 const knownErrorCodes = new Set<AgentApiErrorCode>([
   'invalid_input',
   'unauthorized',
@@ -454,6 +469,15 @@ export class AgentClient {
   async refreshGitHub(): Promise<GitHubIntegrationData> {
     const response = await getApiJson('/github/data', githubIntegrationSchema, this.config)
     return response
+  }
+
+  async getDemoWorkspace(): Promise<KuboWorkspaceState | null> {
+    const response = await getApiJson('/demo/workspace', demoWorkspaceResponseSchema, this.config)
+    return response.workspace as KuboWorkspaceState | null
+  }
+
+  async saveDemoWorkspace(workspace: KuboWorkspaceState): Promise<void> {
+    await putApiJson('/demo/workspace', { workspace }, demoWorkspaceResponseSchema, this.config)
   }
 
   async scan(): Promise<ScanResponse> {

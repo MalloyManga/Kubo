@@ -49,6 +49,7 @@ import {
   createDefaultCanvasSettings,
   getMatchingCardIds,
   interpretLocalCanvasCommand,
+  KUBO_WORKSPACE_STORAGE_KEY,
   loadKuboWorkspace,
   resolveEffectiveLayout,
   saveKuboWorkspace,
@@ -137,7 +138,15 @@ function handleAuthenticated(session: KuboLocalSession) {
 }
 
 // Workspace & Identity state
+const hasLocalWorkspace = (() => {
+  try {
+    return Boolean(localStorage.getItem(KUBO_WORKSPACE_STORAGE_KEY))
+  } catch {
+    return false
+  }
+})()
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
+const savingDemoLayout = ref(false)
 useTheme(computed(() => workspace.value.settings.themeMode ?? 'light'))
 const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
 const authLeaving = ref(false)
@@ -261,7 +270,8 @@ const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
   getToken: () => agentTokenStorage.get(),
   credentials: import.meta.env.DEV ? 'include' : 'same-origin',
-  timeoutMs: import.meta.env.DEV ? 90_000 : undefined
+  timeoutMs: import.meta.env.DEV ? 90_000 : undefined,
+  maxRequestBytes: 8 * 1024 * 1024
 })
 const account = useAccountController(
   agentState,
@@ -426,6 +436,33 @@ function clearCanvas() {
   workspace.value = {
     ...workspace.value,
     cards: []
+  }
+}
+
+async function loadDemoWorkspace() {
+  if (hasLocalWorkspace) return
+  try {
+    const demo = await agentClient.getDemoWorkspace()
+    if (demo) workspace.value = demo
+  } catch {
+    return
+  }
+}
+
+async function saveDemoLayout() {
+  if (savingDemoLayout.value) return
+  savingDemoLayout.value = true
+  try {
+    if (!agentTokenStorage.get()) {
+      const session = await agentClient.createLocalSession()
+      agentTokenStorage.set(session.token)
+    }
+    await agentClient.saveDemoWorkspace(workspace.value)
+    showSavedFeedback(t('settings.demoLayoutSaved'), false)
+  } catch {
+    showSavedFeedback(t('settings.demoLayoutSaveFailed'), false)
+  } finally {
+    savingDemoLayout.value = false
   }
 }
 
@@ -951,6 +988,7 @@ let unsubscribeCapture: (() => void) | undefined
 let unsubscribeAgentContext: (() => void) | undefined
 
 onMounted(() => {
+  void loadDemoWorkspace()
   document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
   unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => void startCapture())
   if (isStandaloneAgent.value) {
@@ -1318,6 +1356,7 @@ onBeforeUnmount(() => {
         :base-url="baseUrl"
         :api-key="apiKey"
         :scanning="agentScanning"
+        :saving-demo-layout="savingDemoLayout"
         @close="isHubOpen = false"
         @update:identity="updateIdentity"
         @focus-agent-preset="focusAgentPreset"
@@ -1327,6 +1366,7 @@ onBeforeUnmount(() => {
         @update:language="languagePreference = $event"
         @reset-view="resetCanvasView"
         @clear-canvas="clearCanvas"
+        @save-demo-layout="saveDemoLayout"
         @update:level="level = $event"
         @toggle-push="togglePushNotifications"
         @update:account-email="accountEmail = $event"

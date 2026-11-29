@@ -6,6 +6,8 @@ const GITHUB_GRAPHQL_URL = 'https://api.github.com/graphql'
 const GITHUB_PR_SEARCH_URL = 'https://api.github.com/search/issues'
 const STORAGE_PATH = 'integrations/github-owner.json'
 const STATE_TTL_MS = 10 * 60 * 1000
+const OWNER_COOKIE_NAME = 'kubo_demo_owner'
+const OWNER_COOKIE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const ALLOWED_LOGIN = 'MalloyManga'
 
 function bytes(value) {
@@ -48,8 +50,15 @@ function config(env) {
   return { clientId, clientSecret, origin }
 }
 
-function redirect(url) {
-  return new Response(null, { status: 302, headers: { Location: url, 'Cache-Control': 'no-store' } })
+function redirect(url, setCookie) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: url,
+      'Cache-Control': 'no-store',
+      ...(setCookie ? { 'Set-Cookie': setCookie } : {})
+    }
+  })
 }
 
 async function defaultStorage() {
@@ -69,6 +78,30 @@ async function readToken(storage) {
   } catch (error) {
     if (error?.status === 404 || error?.code === 'not_found') return null
     throw new HttpError('storage_unavailable', 503)
+  }
+}
+
+async function createOwnerCookie(secret, origin) {
+  const payload = base64url(bytes(JSON.stringify({ login: ALLOWED_LOGIN, exp: Date.now() + OWNER_COOKIE_TTL_MS })))
+  const signature = await hmac(payload, secret)
+  const secure = origin.startsWith('https://') ? '; Secure' : ''
+  return `${OWNER_COOKIE_NAME}=${payload}.${signature}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(OWNER_COOKIE_TTL_MS / 1000)}${secure}`
+}
+
+export async function isDemoOwnerRequest(request, secret) {
+  if (!secret) return false
+  const cookieHeader = request.headers.get('cookie') ?? ''
+  const raw = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${OWNER_COOKIE_NAME}=`))?.slice(OWNER_COOKIE_NAME.length + 1)
+  if (!raw) return false
+  const [payload, signature] = raw.split('.')
+  if (!payload || !signature || await hmac(payload, secret) !== signature) return false
+  try {
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4)
+    const value = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(padded), (char) => char.charCodeAt(0))))
+    return isRecord(value) && value.login === ALLOWED_LOGIN && Number.isFinite(value.exp) && value.exp > Date.now()
+  } catch {
+    return false
   }
 }
 
@@ -140,7 +173,8 @@ export async function handleGitHubOAuthCallback({ url, env, storage, fetchImpl =
   } catch {
     return redirect(`${origin}/?github=storage_failed`)
   }
-  return redirect(`${origin}/?github=connected`)
+  const ownerCookie = await createOwnerCookie(clientSecret, origin)
+  return redirect(`${origin}/?github=connected`, ownerCookie)
 }
 
 export async function handleGitHubData({ storage, fetchImpl = globalThis.fetch }) {

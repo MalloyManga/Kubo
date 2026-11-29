@@ -1,20 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RotateCcw, Trash2 } from 'lucide-vue-next'
+import { RotateCcw, Save, Trash2 } from 'lucide-vue-next'
 import { clampZoom, KUBO_MAX_ZOOM, KUBO_MIN_ZOOM, type CanvasLayoutPreference, type CanvasSettings, type ThemeMode } from '../../core/kubo-canvas'
 
 const props = withDefaults(defineProps<{
   canvasSettings: CanvasSettings
   cardCount: number
   isDesktop?: boolean
+  savingDemoLayout?: boolean
 }>(), {
-  isDesktop: false
+  isDesktop: false,
+  savingDemoLayout: false
 })
 const emit = defineEmits<{
   'update:canvasSettings': [CanvasSettings]
   'reset-view': []
   'clear-canvas': []
+  'save-demo-layout': []
 }>()
 const { t } = useI18n()
 const confirmClear = ref(false)
@@ -135,6 +138,22 @@ function handleConfirmClear() {
         :class="canvasSettings.swapMobileActions ? 'bg-[#02A3FE]' : 'bg-zinc-300 dark:bg-zinc-700'"
         @click="emit('update:canvasSettings', { ...canvasSettings, swapMobileActions: !canvasSettings.swapMobileActions })">
         <span class="inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform" :class="canvasSettings.swapMobileActions ? 'translate-x-5.5' : 'translate-x-1'"></span>
+      </button>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 py-4">
+      <div>
+        <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ t('settings.saveDemoLayout') }}</p>
+        <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.demoLayoutDescription') }}</p>
+      </div>
+      <button
+        type="button"
+        data-testid="setting-save-demo-layout"
+        :disabled="savingDemoLayout"
+        class="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#02A3FE] px-3.5 text-xs font-semibold text-white transition hover:bg-[#0091e4] disabled:opacity-40"
+        @click="emit('save-demo-layout')"
+      >
+        <Save class="h-3.5 w-3.5" /> {{ savingDemoLayout ? t('settings.savingDemoLayout') : t('settings.saveDemoLayout') }}
       </button>
     </div>
 

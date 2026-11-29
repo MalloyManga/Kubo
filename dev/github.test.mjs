@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import {
   handleGitHubData,
   handleGitHubOAuthCallback,
-  handleGitHubOAuthStart
+  handleGitHubOAuthStart,
+  isDemoOwnerRequest
 } from '../functions/github-handler.mjs'
 
 const env = {
@@ -81,6 +82,10 @@ test('OAuth callback stores the owner token and returns contribution and PR data
   assert.equal(callback.headers.get('location'), 'https://kubo.test/?github=connected')
   assert.equal(storage.values.size, 1)
   assert.equal(JSON.parse(storage.values.get('integrations/github-owner.json').body).accessToken, 'owner-token')
+  const ownerCookie = callback.headers.get('set-cookie')?.split(';')[0]
+  assert.ok(ownerCookie)
+  assert.equal(await isDemoOwnerRequest(new Request('https://kubo.test', { headers: { cookie: ownerCookie } }), env.GITHUB_OAUTH_CLIENT_SECRET), true)
+  assert.equal(await isDemoOwnerRequest(new Request('https://kubo.test', { headers: { cookie: ownerCookie } }), 'wrong-secret'), false)
 
   const dataFetch = async (url, init) => {
     if (url === 'https://api.github.com/graphql') {

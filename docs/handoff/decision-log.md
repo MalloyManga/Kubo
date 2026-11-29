@@ -108,6 +108,12 @@ Updated: 2026-11-29
 - Link cards use a Bookmark presentation with favicon, hostname, and optional description.
 - Both reuse the existing `note` and `link` types; no new card type is introduced.
 
+### D-013 Public demo layout
+
+- The public Kubo Site can load a shared demo workspace snapshot for new visitors.
+- Saving the demo layout requires the existing GitHub owner connection; only `MalloyManga` can write the snapshot.
+- Local browser edits remain local until the user explicitly saves the demo layout.
+
 ## Superseded Decisions
 
 ### S-001 Six card types only
