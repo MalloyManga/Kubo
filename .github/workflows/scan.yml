@@ -16,5 +16,6 @@ jobs:
           curl --fail-with-body --silent --show-error \
             --request POST 'https://kubo-i68p2x8jx2u.qoder.zone/functions/v1/app/scan' \
             --header "Authorization: Bearer ${SCAN_CRON_SECRET}" \
+            --header 'Origin: https://kubo-i68p2x8jx2u.qoder.zone' \
             --header 'Content-Type: application/json' \
             --data '{"limit":100}'
