@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { agentStateSchema } from './agent-store'
 import type { CanvasCardType, DesktopChatMode, ThemeMode } from './kubo-canvas-types'
 import type { AppLocale } from './locale'
-import type { KuboWorkspaceState } from './kubo-canvas-types'
+import type { BookmarkPreview, KuboWorkspaceState } from './kubo-canvas-types'
 import type {
   AgentContext,
   AgentReply,
@@ -277,6 +277,15 @@ const saveWorkspaceResponseSchema = z.object({
   })
 })
 
+const bookmarkPreviewSchema = z.object({
+  url: z.string().url(),
+  title: z.string().max(300),
+  description: z.string().max(600),
+  siteName: z.string().max(120),
+  imageUrl: z.string().max(2_000),
+  faviconUrl: z.string().max(2_000)
+})
+
 const demoWorkspaceResponseSchema = z.object({
   workspace: z.object({
     cards: z.array(z.object({}).passthrough()),
@@ -478,6 +487,11 @@ export class AgentClient {
 
   async saveDemoWorkspace(workspace: KuboWorkspaceState): Promise<void> {
     await putApiJson('/demo/workspace', { workspace }, demoWorkspaceResponseSchema, this.config)
+  }
+
+  async getBookmarkPreview(rawUrl: string): Promise<BookmarkPreview> {
+    const response = await getApiJson(`/bookmark/preview?url=${encodeURIComponent(rawUrl)}`, bookmarkPreviewSchema, this.config)
+    return response
   }
 
   async scan(): Promise<ScanResponse> {

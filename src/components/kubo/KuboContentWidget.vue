@@ -10,13 +10,13 @@ const props = defineProps<{ card: CanvasCard; presetId: CardSizePresetId; isEdit
 const isCompactRow = computed(() => props.presetId === 'xs' || props.presetId === 'strip')
 const markdownHtml = computed(() => renderMarkdown(props.card.noteText ?? ''))
 const bookmark = computed(() => getBookmarkPresentation(props.card.linkUrl))
+const bookmarkPreview = computed(() => props.card.bookmarkPreview ?? null)
 </script>
 
 <template>
   <div
     v-if="card.type === 'note'"
     class="markdown-body min-h-0 flex-1 overflow-hidden text-xs leading-relaxed text-zinc-700 dark:text-zinc-200"
-    :class="isCompactRow ? 'max-h-[4.5rem]' : ''"
     v-html="markdownHtml"
   ></div>
 
@@ -25,27 +25,46 @@ const bookmark = computed(() => getBookmarkPresentation(props.card.linkUrl))
     :href="bookmark.url"
     target="_blank"
     rel="noreferrer"
-    class="flex min-h-0 flex-1 flex-col justify-center gap-2 rounded-xl transition hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"
+    class="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-hidden rounded-xl transition hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"
     :class="isCompactRow ? 'flex-row items-center' : 'p-2'"
   >
-    <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f7f7f5] text-[#02A3FE] dark:bg-[#27282e]">
-      <ExternalLink class="h-4 w-4" />
-      <img
-        :src="bookmark.faviconUrl"
-        alt=""
-        referrerpolicy="no-referrer"
-        class="absolute inset-0 h-full w-full object-contain p-1.5"
-        @error="($event.target as HTMLImageElement).style.display = 'none'"
-      />
-    </div>
-    <div class="min-w-0 flex-1">
-      <p class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ bookmark.hostname }}</p>
-      <p
-        v-if="!isCompactRow && card.summary"
-        class="mt-1 line-clamp-3 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400"
-      >
-        {{ card.summary }}
-      </p>
+    <img
+      v-if="bookmarkPreview?.imageUrl"
+      :src="bookmarkPreview.imageUrl"
+      alt=""
+      referrerpolicy="no-referrer"
+      class="w-full rounded-lg object-cover"
+      :class="isCompactRow ? 'h-12 w-16 shrink-0' : 'h-24 shrink-0'"
+      @error="($event.target as HTMLImageElement).style.display = 'none'"
+    />
+    <div class="flex min-w-0 flex-1 items-center gap-2.5">
+      <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f7f7f5] text-[#02A3FE] dark:bg-[#27282e]">
+        <ExternalLink class="h-4 w-4" />
+        <img
+          :src="bookmarkPreview?.faviconUrl || bookmark.faviconUrl"
+          alt=""
+          referrerpolicy="no-referrer"
+          class="absolute inset-0 h-full w-full object-contain p-1.5"
+          @error="($event.target as HTMLImageElement).style.display = 'none'"
+        />
+      </div>
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-[11px] font-medium text-zinc-400">
+          {{ bookmarkPreview?.siteName || bookmark.hostname }}
+        </p>
+        <p
+          v-if="bookmarkPreview?.title && bookmarkPreview.title !== card.title"
+          class="mt-0.5 line-clamp-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+        >
+          {{ bookmarkPreview.title }}
+        </p>
+        <p
+          v-if="!isCompactRow && (bookmarkPreview?.description || card.summary)"
+          class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400"
+        >
+          {{ bookmarkPreview?.description || card.summary }}
+        </p>
+      </div>
     </div>
   </a>
 

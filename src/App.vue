@@ -147,6 +147,7 @@ const hasLocalWorkspace = (() => {
 })()
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
 const savingDemoLayout = ref(false)
+const bookmarkPreviewRequests = new Set<string>()
 useTheme(computed(() => workspace.value.settings.themeMode ?? 'light'))
 const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
 const authLeaving = ref(false)
@@ -447,6 +448,27 @@ async function loadDemoWorkspace() {
   } catch {
     return
   }
+}
+
+async function refreshBookmarkPreview(cardId: string, url: string) {
+  if (bookmarkPreviewRequests.has(cardId) || !url) return
+  bookmarkPreviewRequests.add(cardId)
+  try {
+    const preview = await agentClient.getBookmarkPreview(url)
+    workspace.value = {
+      ...workspace.value,
+      cards: workspace.value.cards.map((card) => card.id === cardId ? { ...card, bookmarkPreview: preview } : card)
+    }
+  } catch {
+    return
+  } finally {
+    bookmarkPreviewRequests.delete(cardId)
+  }
+}
+
+async function ensureBookmarkPreviews() {
+  const cards = workspace.value.cards.filter((card) => card.type === 'link' && card.linkUrl && !card.bookmarkPreview)
+  await Promise.all(cards.map((card) => refreshBookmarkPreview(card.id, card.linkUrl ?? '')))
 }
 
 async function saveDemoLayout() {
@@ -988,7 +1010,8 @@ let unsubscribeCapture: (() => void) | undefined
 let unsubscribeAgentContext: (() => void) | undefined
 
 onMounted(() => {
-  void loadDemoWorkspace()
+  void loadDemoWorkspace().then(ensureBookmarkPreviews)
+  void ensureBookmarkPreviews()
   document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
   unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => void startCapture())
   if (isStandaloneAgent.value) {
@@ -1185,6 +1208,7 @@ onBeforeUnmount(() => {
           @trigger-capture="startCapture"
           @github-connect="connectGitHub"
           @github-refresh="refreshGitHub"
+          @bookmark-preview="refreshBookmarkPreview($event.cardId, $event.url)"
           @saved-feedback="showSavedFeedback"
         />
       </div>
@@ -1231,6 +1255,7 @@ onBeforeUnmount(() => {
               @trigger-capture="startCapture"
               @github-connect="connectGitHub"
               @github-refresh="refreshGitHub"
+              @bookmark-preview="refreshBookmarkPreview($event.cardId, $event.url)"
               @saved-feedback="showSavedFeedback"
             />
           </div>

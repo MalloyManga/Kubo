@@ -105,8 +105,13 @@ Updated: 2026-11-29
 ### D-012 Note Markdown and Link Bookmark
 
 - Note cards render safe Markdown; raw HTML is disabled.
-- Link cards use a Bookmark presentation with favicon, hostname, and optional description.
+- Link cards use a Bookmark presentation with favicon, hostname, optional description, and fetched page preview metadata.
 - Both reuse the existing `note` and `link` types; no new card type is introduced.
+
+### D-014 Canvas creation and branding
+
+- Double-clicking the canvas does not create cards.
+- Published Site content and the Qoder workbench use the Kubo name only.
 
 ### D-013 Public demo layout
 

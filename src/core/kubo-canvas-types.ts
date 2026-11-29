@@ -25,6 +25,14 @@ export interface GitHubPullRequest {
   state: 'open' | 'closed' | 'merged'
   updatedAt: string
 }
+
+export interface BookmarkPreview {
+  title: string
+  description: string
+  siteName: string
+  imageUrl: string
+  faviconUrl: string
+}
 export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
 export const KUBO_GRID_SIZE = 24
 export const KUBO_MIN_ZOOM = 0.6
@@ -83,6 +91,7 @@ export interface CanvasCard {
   todoItems?: TodoItem[]
   noteText?: string
   linkUrl?: string
+  bookmarkPreview?: BookmarkPreview
   imageDataUrl?: string
   summary?: string
   monitoringRequested?: boolean

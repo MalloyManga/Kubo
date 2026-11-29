@@ -7,7 +7,7 @@ const GITHUB_VARIANTS = new Set(['contributions-small', 'contributions-large', '
 const CARD_KEYS = new Set([
   'id', 'type', 'title', 'x', 'y', 'width', 'height', 'colSpan', 'mobileColStart', 'sizePreset',
   'createdAt', 'updatedAt', 'scheduleEntries', 'todoNote', 'todoItems', 'noteText', 'linkUrl',
-  'imageDataUrl', 'summary', 'monitoringRequested', 'monitoringActive', 'githubVariant',
+  'bookmarkPreview', 'imageDataUrl', 'summary', 'monitoringRequested', 'monitoringActive', 'githubVariant',
   'githubUsername', 'githubConnected', 'githubContributionDays', 'githubContributionCount',
   'githubPullRequestCount', 'githubPullRequests', 'githubUpdatedAt'
 ])

@@ -6,6 +6,7 @@ import {
   isDemoOwnerRequest
 } from './github-handler.mjs'
 import { handleDemoWorkspaceGet, handleDemoWorkspacePut } from './demo-workspace-handler.mjs'
+import { handleBookmarkPreview } from './bookmark-handler.mjs'
 import {
   createScanRepository,
   handleCronScan,
@@ -241,6 +242,7 @@ function routeFor(pathname) {
   if (pathname.endsWith('/github/oauth/callback')) return 'github-oauth-callback'
   if (pathname.endsWith('/github/data')) return 'github-data'
   if (pathname.endsWith('/demo/workspace')) return 'demo-workspace'
+  if (pathname.endsWith('/bookmark/preview')) return 'bookmark-preview'
   if (pathname.endsWith('/auth/local')) return 'local-auth'
   if (pathname.endsWith('/auth/request-code')) return 'request-code'
   if (pathname.endsWith('/auth/verify')) return 'verify'
@@ -293,7 +295,7 @@ export function createHandler(env = {}, options = {}) {
     if (!route) return respond({ error: 'not_found' }, 404)
     const notificationRoute = route === 'web-push' || route === 'android'
     const githubRoute = route === 'github-oauth-start' || route === 'github-oauth-callback' || route === 'github-data'
-    const allowedMethods = githubRoute ? ['GET'] : notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : route === 'demo-workspace' ? ['GET', 'PUT'] : ['POST']
+    const allowedMethods = githubRoute ? ['GET'] : notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : route === 'demo-workspace' ? ['GET', 'PUT'] : route === 'bookmark-preview' ? ['GET'] : ['POST']
     if (!allowedMethods.includes(request.method)) return respond({ error: 'method_not_allowed' }, 405)
     if (isRateLimited(buckets, clientKey(request), now())) {
       return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
@@ -312,6 +314,9 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'github-data') return respond(await handleGitHubData({ storage: options.storage, fetchImpl }))
       if (route === 'demo-workspace' && request.method === 'GET') {
         return respond(await handleDemoWorkspaceGet({ storage: options.storage }), 200, { 'Cache-Control': 'no-store' })
+      }
+      if (route === 'bookmark-preview') {
+        return respond(await handleBookmarkPreview({ rawUrl: url.searchParams.get('url'), fetchImpl }), 200, { 'Cache-Control': 'no-store' })
       }
       if (route === 'scan') authorizeCron(request, env.SCAN_CRON_SECRET)
       if (route === 'refresh' || route === 'logout') requireAuthOrigin(request, appOrigin)

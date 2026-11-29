@@ -129,6 +129,7 @@ function handleSave() {
     updated.summary = summaryDraft.value
   } else if (props.card.type === 'link') {
     updated.linkUrl = linkUrlDraft.value.trim()
+    if (updated.linkUrl !== props.card.linkUrl) updated.bookmarkPreview = undefined
     updated.summary = summaryDraft.value
   } else if (props.card.type === 'image') {
     updated.imageDataUrl = imageDataDraft.value

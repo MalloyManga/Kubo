@@ -13,7 +13,6 @@ import {
   getMatchingCardIds,
   packMobileGridCards,
   resolveCardSizePresetId,
-  snapCardPosition,
   type CanvasCard,
   type CanvasCardType,
   type CanvasSettings,
@@ -79,6 +78,7 @@ const emit = defineEmits<{
   'trigger-capture': []
   'github-connect': [cardId: string]
   'github-refresh': [cardId: string]
+  'bookmark-preview': [payload: { cardId: string; url: string }]
   'saved-feedback': [label?: string]
 }>()
 
@@ -261,6 +261,7 @@ function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
   )
   const card = { ...draft, ...position }
   emit('update:cards', [...props.cards, card])
+  if (card.type === 'link' && card.linkUrl) emit('bookmark-preview', { cardId: card.id, url: card.linkUrl })
   enteringCardId.value = card.id
   if (cardMotionTimer !== undefined) window.clearTimeout(cardMotionTimer)
   cardMotionTimer = window.setTimeout(() => {
@@ -340,6 +341,7 @@ function updateCard(updated: CanvasCard) {
 
 function saveDetailEditorCard(updated: CanvasCard) {
   updateCard(updated)
+  if (updated.type === 'link' && updated.linkUrl) emit('bookmark-preview', { cardId: updated.id, url: updated.linkUrl })
   editingDetailCardId.value = null
   emit('saved-feedback', t('canvas.cardSaved'))
 }
@@ -421,23 +423,6 @@ async function handleImageFiles(files: FileList | null) {
     title: '卡片标题',
     imageDataUrl: dataUrl,
     summary: ''
-  })
-}
-
-function handleCanvasDoubleClick(event: MouseEvent) {
-  if (props.layout !== 'freeform') return
-  const target = event.target as HTMLElement | null
-  if (target?.closest('[data-card-id], button, input, textarea, [data-no-pan]')) return
-  const rect = viewportRef.value?.getBoundingClientRect()
-  const zoom = props.settings.zoom || 1
-  const localX = rect ? (event.clientX - rect.left - props.settings.panX) / zoom : 144
-  const localY = rect ? (event.clientY - rect.top - props.settings.panY) / zoom : 144
-  const snapped = snapCardPosition(Math.max(48, localX - 144), Math.max(72, localY - 40), props.settings.gridSnap)
-  addCard('note', {
-    x: snapped.x,
-    y: snapped.y,
-    title: t('canvas.newIdea'),
-    noteText: ''
   })
 }
 
@@ -572,7 +557,6 @@ onBeforeUnmount(() => {
       isPanning ? 'cursor-grabbing' : ''
     ]"
     @pointerdown="handleCanvasPointerDown"
-    @dblclick="handleCanvasDoubleClick"
     @dragover.prevent
     @drop="handleDrop"
   >
