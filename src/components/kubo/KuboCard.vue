@@ -370,7 +370,7 @@ function handleResizePointerDown(event: PointerEvent) {
           v-if="showFrostCurtain"
           data-testid="card-frost-veil"
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 z-25 rounded-[20px] bg-white/80 backdrop-blur-md dark:bg-[#1b1c20]/80"
+          class="pointer-events-none absolute inset-0 z-25 rounded-[20px] bg-white/80 backdrop-blur-xl dark:bg-[#1b1c20]/80"
         ></div>
       </Transition>
 

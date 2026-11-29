@@ -569,7 +569,7 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="open"
-        class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#f5f5f2] text-zinc-900 sm:items-center sm:justify-center sm:bg-zinc-950/20 sm:p-6 sm:backdrop-blur-xs dark:bg-[#111214] dark:text-zinc-100 dark:sm:bg-black/60"
+        class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#f5f5f2] text-zinc-900 sm:items-center sm:justify-center sm:bg-zinc-950/20 sm:p-6 sm:backdrop-blur-sm dark:bg-[#111214] dark:text-zinc-100 dark:sm:bg-black/60"
         @click.self="emit('close')"
       >
         <section

@@ -16,7 +16,7 @@
   border: 0;
   background: rgb(4 8 13 / 62%);
   cursor: pointer;
-  backdrop-filter: blur(3px);
+  backdrop-filter: blur(12px);
 }
 
 .agent-panel {

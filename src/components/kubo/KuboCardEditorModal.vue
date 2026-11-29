@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="card"
-        class="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/25 p-0 backdrop-blur-xs sm:items-center sm:p-6 dark:bg-black/55"
+        class="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/25 p-0 backdrop-blur-sm sm:items-center sm:p-6 dark:bg-black/55"
         @click.self="emit('close')"
       >
         <section

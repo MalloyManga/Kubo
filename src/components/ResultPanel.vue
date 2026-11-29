@@ -220,7 +220,7 @@ onBeforeUnmount(() => {
   background: rgb(20 26 34 / 97%);
   box-shadow: 0 16px 44px rgb(0 0 0 / 38%);
   color: var(--text);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(36px);
 }
 
 .panel-header,

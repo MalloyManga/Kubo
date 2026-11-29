@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="activeAgreement"
-          class="fixed inset-0 z-[80] flex items-end justify-center bg-zinc-950/30 p-0 backdrop-blur-sm sm:items-center sm:p-6 dark:bg-black/60"
+          class="fixed inset-0 z-[80] flex items-end justify-center bg-zinc-950/30 p-0 backdrop-blur-md sm:items-center sm:p-6 dark:bg-black/60"
           @click.self="closeAgreement"
         >
           <section
