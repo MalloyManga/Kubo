@@ -22,6 +22,7 @@ const calendarDays = computed(() => {
 })
 const pullRequests = computed(() => props.card.githubPullRequests ?? [])
 const connected = computed(() => Boolean(props.card.githubConnected))
+const heatmapCellSize = computed(() => variant.value === 'contributions-large' ? 10 : 8)
 
 function level(count: number) {
   if (count <= 0) return 0
@@ -104,26 +105,31 @@ function level(count: number) {
           <p class="text-xs text-zinc-500 dark:text-zinc-400">
             <span class="font-semibold text-zinc-900 dark:text-white">{{ card.githubContributionCount ?? 0 }}</span> contributions
           </p>
-          <div class="mt-3 flex min-h-0 flex-1 items-center">
-            <div
-              class="grid w-full grid-flow-col gap-[2px]"
-              :style="{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))', gridAutoColumns: 'minmax(0, 1fr)' }"
-            >
-              <template v-for="(day, index) in calendarDays" :key="day?.date ?? `empty-${index}`">
-                <span
-                  v-if="day"
-                  class="aspect-square rounded-[1px]"
-                  :class="[
-                    level(day.count) === 0 ? 'bg-[#ebedf0] dark:bg-[#161b22]' : '',
-                    level(day.count) === 1 ? 'bg-[#9be9a8] dark:bg-[#0e4429]' : '',
-                    level(day.count) === 2 ? 'bg-[#40c463] dark:bg-[#006d32]' : '',
-                    level(day.count) === 3 ? 'bg-[#30a14e] dark:bg-[#26a641]' : '',
-                    level(day.count) === 4 ? 'bg-[#216e39] dark:bg-[#39d353]' : ''
-                  ]"
-                  :title="`${day.date}: ${day.count}`"
-                ></span>
-                <span v-else class="aspect-square"></span>
-              </template>
+          <div class="mt-3 flex min-h-0 flex-1 items-center overflow-hidden rounded-xl bg-zinc-50 p-2 dark:bg-[#27282e]">
+            <div class="max-h-full w-full overflow-x-auto overflow-y-hidden">
+              <div
+                class="grid w-max grid-flow-col gap-[2px]"
+                :style="{
+                  gridTemplateRows: `repeat(7, ${heatmapCellSize}px)`,
+                  gridAutoColumns: `${heatmapCellSize}px`
+                }"
+              >
+                <template v-for="(day, index) in calendarDays" :key="day?.date ?? `empty-${index}`">
+                  <span
+                    v-if="day"
+                    class="rounded-[1px]"
+                    :class="[
+                      level(day.count) === 0 ? 'bg-[#ebedf0] dark:bg-[#161b22]' : '',
+                      level(day.count) === 1 ? 'bg-[#9be9a8] dark:bg-[#0e4429]' : '',
+                      level(day.count) === 2 ? 'bg-[#40c463] dark:bg-[#006d32]' : '',
+                      level(day.count) === 3 ? 'bg-[#30a14e] dark:bg-[#26a641]' : '',
+                      level(day.count) === 4 ? 'bg-[#216e39] dark:bg-[#39d353]' : ''
+                    ]"
+                    :title="`${day.date}: ${day.count}`"
+                  ></span>
+                  <span v-else></span>
+                </template>
+              </div>
             </div>
           </div>
         </div>
