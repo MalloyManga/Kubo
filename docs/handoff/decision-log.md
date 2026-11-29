@@ -102,6 +102,12 @@ Updated: 2026-11-29
 - Before asking, check the current message, `AGENTS.md`, and this file.
 - Only a genuine unresolved product fork may be asked; technical implementation choices are made by the Agent.
 
+### D-012 Note Markdown and Link Bookmark
+
+- Note cards render safe Markdown; raw HTML is disabled.
+- Link cards use a Bookmark presentation with favicon, hostname, and optional description.
+- Both reuse the existing `note` and `link` types; no new card type is introduced.
+
 ## Superseded Decisions
 
 ### S-001 Six card types only

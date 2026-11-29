@@ -2,109 +2,116 @@
 import { computed } from 'vue'
 import { ExternalLink } from 'lucide-vue-next'
 import type { CanvasCard, CardSizePresetId } from '../../core/kubo-canvas'
+import { getBookmarkPresentation } from '../../core/bookmark'
+import { renderMarkdown } from '../../core/markdown'
 
 const props = defineProps<{ card: CanvasCard; presetId: CardSizePresetId; isEditing: boolean }>()
 
 const isCompactRow = computed(() => props.presetId === 'xs' || props.presetId === 'strip')
-const displayText = computed(() => (
-  props.card.type === 'note' ? props.card.noteText ?? '' : props.card.summary ?? ''
-))
-
-interface TextSegment {
-  text: string
-  isLink: boolean
-}
-
-function splitHttpsLinks(value: string): TextSegment[] {
-  const segments: TextSegment[] = []
-  const matcher = /https:\/\/[^\s<>"']+/gi
-  let cursor = 0
-  for (const match of value.matchAll(matcher)) {
-    const index = match.index ?? 0
-    const text = match[0]
-    try {
-      if (new URL(text).protocol !== 'https:') continue
-    } catch {
-      continue
-    }
-    if (index > cursor) segments.push({ text: value.slice(cursor, index), isLink: false })
-    segments.push({ text, isLink: true })
-    cursor = index + text.length
-  }
-  if (cursor < value.length) segments.push({ text: value.slice(cursor), isLink: false })
-  return segments.length > 0 ? segments : [{ text: value, isLink: false }]
-}
-
-const displaySegments = computed(() => splitHttpsLinks(displayText.value))
-const compactSegments = computed(() => splitHttpsLinks(displayText.value || props.card.linkUrl || ''))
+const markdownHtml = computed(() => renderMarkdown(props.card.noteText ?? ''))
+const bookmark = computed(() => getBookmarkPresentation(props.card.linkUrl))
 </script>
 
 <template>
-  <template v-if="card.type === 'image' && card.imageDataUrl">
-    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-      <div class="min-h-0 flex-1 overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]">
-        <img
-          :src="card.imageDataUrl"
-          :alt="card.title"
-          class="h-full w-full object-contain"
-        />
-      </div>
+  <div
+    v-if="card.type === 'note'"
+    class="markdown-body min-h-0 flex-1 overflow-hidden text-xs leading-relaxed text-zinc-700 dark:text-zinc-200"
+    :class="isCompactRow ? 'max-h-[4.5rem]' : ''"
+    v-html="markdownHtml"
+  ></div>
+
+  <a
+    v-else-if="card.type === 'link' && bookmark"
+    :href="bookmark.url"
+    target="_blank"
+    rel="noreferrer"
+    class="flex min-h-0 flex-1 flex-col justify-center gap-2 rounded-xl transition hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"
+    :class="isCompactRow ? 'flex-row items-center' : 'p-2'"
+  >
+    <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f7f7f5] text-[#02A3FE] dark:bg-[#27282e]">
+      <ExternalLink class="h-4 w-4" />
+      <img
+        :src="bookmark.faviconUrl"
+        alt=""
+        referrerpolicy="no-referrer"
+        class="absolute inset-0 h-full w-full object-contain p-1.5"
+        @error="($event.target as HTMLImageElement).style.display = 'none'"
+      />
+    </div>
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ bookmark.hostname }}</p>
       <p
-        v-if="displayText"
-        class="line-clamp-2 shrink-0 whitespace-pre-line text-xs leading-relaxed text-zinc-600 dark:text-zinc-300"
+        v-if="!isCompactRow && card.summary"
+        class="mt-1 line-clamp-3 text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400"
       >
-        <template v-for="(segment, index) in displaySegments" :key="index">
-          <span v-if="segment.isLink" class="font-medium text-[#02A3FE]">{{ segment.text }}</span>
-          <template v-else>{{ segment.text }}</template>
-        </template>
+        {{ card.summary }}
       </p>
     </div>
-  </template>
+  </a>
 
-  <template v-else-if="isCompactRow">
-    <div class="flex items-center gap-2">
-      <p
-        class="min-w-0 flex-1 text-xs"
-        :class="card.type === 'note'
-          ? 'whitespace-pre-line break-words line-clamp-3 leading-relaxed text-zinc-600 dark:text-zinc-300'
-          : 'truncate text-zinc-600 dark:text-zinc-300'"
-      >
-        <template v-for="(segment, index) in compactSegments" :key="index">
-          <span v-if="segment.isLink" class="font-medium text-[#02A3FE]">{{ segment.text }}</span>
-          <template v-else>{{ segment.text }}</template>
-        </template>
-      </p>
-    </div>
-  </template>
-
-  <template v-else-if="presetId === 'sm'">
-    <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
-      <div v-if="card.type === 'link' && card.linkUrl" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
-        <ExternalLink class="h-3 w-3 shrink-0 text-[#02A3FE]" />
-        <span class="truncate text-xs font-medium text-[#02A3FE]">{{ card.linkUrl }}</span>
-      </div>
-      <p class="line-clamp-3 whitespace-pre-line text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
-        <template v-for="(segment, index) in displaySegments" :key="index">
-          <span v-if="segment.isLink" class="font-medium text-[#02A3FE]">{{ segment.text }}</span>
-          <template v-else>{{ segment.text }}</template>
-        </template>
-      </p>
-    </div>
-  </template>
-
-  <template v-else>
-    <div class="min-h-0 flex-1 space-y-2 overflow-hidden">
-      <div v-if="card.type === 'link' && card.linkUrl" class="flex items-center gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
-        <ExternalLink class="h-3 w-3 shrink-0 text-[#02A3FE]" />
-        <span class="truncate text-xs font-medium text-[#02A3FE]">{{ card.linkUrl }}</span>
-      </div>
-
-      <p class="whitespace-pre-line text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
-        <template v-for="(segment, index) in displaySegments" :key="index">
-          <span v-if="segment.isLink" class="font-medium text-[#02A3FE]">{{ segment.text }}</span>
-          <template v-else>{{ segment.text }}</template>
-        </template>
-      </p>
-    </div>
-  </template>
+  <p v-else-if="card.type === 'link'" class="truncate text-xs text-zinc-500 dark:text-zinc-400">
+    {{ card.linkUrl }}
+  </p>
 </template>
+
+<style scoped>
+.markdown-body :deep(p) {
+  margin: 0 0 0.5em;
+}
+.markdown-body :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.markdown-body :deep(h1),
+.markdown-body :deep(h2),
+.markdown-body :deep(h3) {
+  margin: 0.4em 0 0.25em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.markdown-body :deep(h1) {
+  font-size: 1.15em;
+}
+.markdown-body :deep(h2) {
+  font-size: 1.05em;
+}
+.markdown-body :deep(h3) {
+  font-size: 1em;
+}
+.markdown-body :deep(ul),
+.markdown-body :deep(ol) {
+  margin: 0.25em 0 0.5em;
+  padding-left: 1.25em;
+}
+.markdown-body :deep(ul) {
+  list-style: disc;
+}
+.markdown-body :deep(ol) {
+  list-style: decimal;
+}
+.markdown-body :deep(li) {
+  margin: 0.15em 0;
+}
+.markdown-body :deep(a) {
+  color: #02a3fe;
+  text-decoration: underline;
+}
+.markdown-body :deep(code) {
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 5%);
+  padding: 0.1em 0.3em;
+  font-size: 0.92em;
+}
+.markdown-body :deep(pre) {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 5%);
+  padding: 0.6rem;
+}
+.markdown-body :deep(blockquote) {
+  margin: 0.4em 0;
+  border-left: 2px solid rgb(2 163 254 / 45%);
+  padding-left: 0.6rem;
+  color: rgb(113 113 122);
+}
+</style>
