@@ -1,4 +1,4 @@
-import type { CanvasCardType, GitHubContributionDay, GitHubPullRequest, KuboWorkspaceRegion } from './kubo-canvas-types'
+import type { CanvasCard, GitHubContributionDay, GitHubPullRequest, KuboWorkspaceRegion } from './kubo-canvas-types'
 
 export type AgentMessageRole = 'user' | 'agent'
 export type AccountSyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
@@ -69,18 +69,16 @@ export interface AgentContext {
   translation?: string
 }
 
-export interface AgentWorkspaceCard {
-  id: string
-  type: CanvasCardType
-  x: number
-  y: number
-  width: number
-  height: number
+export interface AgentWorkspace {
+  cards: CanvasCard[]
+  region: KuboWorkspaceRegion | null
 }
 
-export interface AgentWorkspace {
-  cards: AgentWorkspaceCard[]
-  region: KuboWorkspaceRegion | null
+export interface AgentToolEvent {
+  id: string
+  name: 'get_workspace_card_ids' | 'create_card' | 'update_card'
+  status: 'running' | 'done'
+  summary: string
 }
 
 export interface GitHubIntegrationData {
@@ -98,6 +96,8 @@ export interface AgentReply {
   memories: Array<{ content: string; confidence: number }>
   tasks: Array<{ title: string; dueAt: string | null }>
   notification: { title: string; body: string } | null
+  toolEvents?: AgentToolEvent[]
+  workspaceCards?: CanvasCard[]
 }
 
 export interface ScanSourceInput {

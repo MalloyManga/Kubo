@@ -36,6 +36,115 @@ const WORKSPACE_TOOL = {
   }
 }
 
+const CREATE_CARD_TOOL = {
+  type: 'function',
+  function: {
+    name: 'create_card',
+    description: 'Create a new canvas card. Use fields to set card content such as noteText, summary, linkUrl, todoItems, or scheduleEntries.',
+    parameters: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: [...WORKSPACE_CARD_TYPES] },
+        title: { type: 'string', maxLength: 500 },
+        sizePreset: { type: 'string', enum: ['xs', 'sm', 'strip', 'md', 'tall', 'lg'] },
+        githubVariant: { type: 'string', enum: ['contributions-small', 'contributions-large', 'pr-count', 'pr-list-medium', 'pr-list-large'] },
+        x: { type: 'number' },
+        y: { type: 'number' },
+        fields: { type: 'object', description: 'Card content fields to set on creation.', additionalProperties: true }
+      },
+      required: ['type'],
+      additionalProperties: false
+    }
+  }
+}
+
+const UPDATE_CARD_TOOL = {
+  type: 'function',
+  function: {
+    name: 'update_card',
+    description: 'Update an existing card. Allowed fields include title, noteText, summary, linkUrl, todoItems, scheduleEntries, sizePreset, githubVariant, x, y, width, and height.',
+    parameters: {
+      type: 'object',
+      properties: {
+        cardId: { type: 'string', minLength: 1, maxLength: 128 },
+        fields: { type: 'object', description: 'Card fields to replace or update.', additionalProperties: true }
+      },
+      required: ['cardId', 'fields'],
+      additionalProperties: false
+    }
+  }
+}
+
+const WORKSPACE_TOOLS = [WORKSPACE_TOOL, CREATE_CARD_TOOL, UPDATE_CARD_TOOL]
+const AGENT_REPLY_JSON_SCHEMA = {
+  name: 'agent_reply',
+  schema: {
+    type: 'object',
+    properties: {
+      reply: { type: 'string' },
+      memories: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { content: { type: 'string' }, confidence: { type: 'number' } },
+          required: ['content', 'confidence'],
+          additionalProperties: false
+        }
+      },
+      tasks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { title: { type: 'string' }, dueAt: { type: ['string', 'null'] } },
+          required: ['title', 'dueAt'],
+          additionalProperties: false
+        }
+      },
+      notification: {
+        type: ['object', 'null'],
+        properties: { title: { type: 'string' }, body: { type: 'string' } },
+        required: ['title', 'body'],
+        additionalProperties: false
+      }
+    },
+    required: ['reply', 'memories', 'tasks', 'notification'],
+    additionalProperties: false
+  }
+}
+const CARD_SIZE_PRESETS = {
+  xs: { width: 240, height: 168, colSpan: 1 },
+  sm: { width: 288, height: 264, colSpan: 1 },
+  strip: { width: 432, height: 168, colSpan: 2 },
+  md: { width: 432, height: 264, colSpan: 2 },
+  tall: { width: 288, height: 408, colSpan: 1 },
+  lg: { width: 432, height: 408, colSpan: 2 }
+}
+const GITHUB_VARIANTS = {
+  'contributions-small': { width: 240, height: 240 },
+  'contributions-large': { width: 432, height: 432 },
+  'pr-count': { width: 240, height: 240 },
+  'pr-list-medium': { width: 432, height: 264 },
+  'pr-list-large': { width: 432, height: 408 }
+}
+const CARD_DEFAULT_TITLES = {
+  schedule: '本周课表',
+  'clock-course': '时间与当前课程',
+  todo: '待办',
+  note: '随手笔记',
+  link: '链接',
+  image: '卡片标题',
+  github: 'GitHub'
+}
+const EDITABLE_CARD_FIELDS = new Set([
+  'title', 'noteText', 'summary', 'linkUrl', 'todoNote', 'todoItems', 'scheduleEntries',
+  'imageDataUrl', 'bookmarkPreview', 'monitoringRequested', 'monitoringActive',
+  'sizePreset', 'githubVariant', 'githubUsername', 'githubConnected',
+  'githubContributionDays', 'githubContributionCount', 'githubPullRequestCount',
+  'githubPullRequests', 'githubUpdatedAt', 'x', 'y', 'width', 'height', 'colSpan',
+  'mobileColStart'
+])
+const CARD_KEYS = new Set([...EDITABLE_CARD_FIELDS, 'id', 'type', 'createdAt', 'updatedAt'])
+
 export class HttpError extends Error {
   constructor(code, status = 500, headers = {}) {
     super(code)
@@ -68,6 +177,15 @@ export function isIsoDate(value) {
 
 function validText(value, maxLength, required = true) {
   return typeof value === 'string' && value.length <= maxLength && (!required || value.trim().length > 0)
+}
+
+function sanitizeWorkspaceCard(card) {
+  if (!isRecord(card) || !validText(card.id, 128) || !WORKSPACE_CARD_TYPES.has(card.type)
+    || ![card.x, card.y, card.width, card.height].every((value) => typeof value === 'number' && Number.isFinite(value))
+    || card.width <= 0 || card.height <= 0) {
+    throw new HttpError('invalid_payload', 400)
+  }
+  return Object.fromEntries(Object.entries(card).filter(([key]) => CARD_KEYS.has(key)))
 }
 
 function stringArray(value, maxItems, maxLength) {
@@ -105,12 +223,7 @@ export function validateAgentPayload(payload) {
   if (payload.workspace !== undefined && payload.workspace !== null) {
     if (!isRecord(payload.workspace) || !Array.isArray(payload.workspace.cards)
       || payload.workspace.cards.length > 500) throw new HttpError('invalid_payload', 400)
-    const cards = payload.workspace.cards.map((card) => {
-      if (!isRecord(card) || !validText(card.id, 128) || !WORKSPACE_CARD_TYPES.has(card.type)
-        || ![card.x, card.y, card.width, card.height].every((value) => typeof value === 'number' && Number.isFinite(value))
-        || card.width <= 0 || card.height <= 0) throw new HttpError('invalid_payload', 400)
-      return { id: card.id.trim(), type: card.type, x: card.x, y: card.y, width: card.width, height: card.height }
-    })
+    const cards = payload.workspace.cards.map(sanitizeWorkspaceCard)
     if (new Set(cards.map((card) => card.id)).size !== cards.length) throw new HttpError('invalid_payload', 400)
     const value = payload.workspace.region
     if (value !== undefined && value !== null) {
@@ -184,7 +297,8 @@ export async function requestChatCompletion({
   messages,
   tools,
   toolChoice,
-  responseFormat = true
+  responseFormat = true,
+  jsonSchema
 }) {
   if (baseUrl === DEEPSEEK_URL && !apiKey) throw new HttpError('service_not_configured', 503)
   const headers = { 'Content-Type': 'application/json' }
@@ -199,7 +313,9 @@ export async function requestChatCompletion({
         model,
         max_tokens: 2048,
         temperature: 0.2,
-        ...(responseFormat ? { response_format: { type: 'json_object' } } : {}),
+        ...(responseFormat
+          ? { response_format: jsonSchema ? { type: 'json_schema', json_schema: jsonSchema } : { type: 'json_object' } }
+          : {}),
         ...(tools ? { tools, ...(toolChoice ? { tool_choice: toolChoice } : {}) } : {}),
         messages: messages ?? [
           { role: 'system', content: systemPrompt },
@@ -234,9 +350,23 @@ export async function requestChatCompletion({
   return message
 }
 
+function readMessageContent(message) {
+  if (typeof message.content === 'string' && message.content.trim()) return message.content
+  if (typeof message.reasoning_content !== 'string') return ''
+  const reasoning = message.reasoning_content.trim()
+  try {
+    JSON.parse(reasoning)
+    return reasoning
+  } catch {
+    const start = reasoning.indexOf('{')
+    const end = reasoning.lastIndexOf('}')
+    return start >= 0 && end > start ? reasoning.slice(start, end + 1) : ''
+  }
+}
+
 export async function requestAgentCompletion(options) {
   const message = await requestChatCompletion(options)
-  const content = message.content
+  const content = readMessageContent(message)
   if (typeof content !== 'string' || !content.trim()) throw new HttpError('empty_upstream_result', 502)
   try {
     return { value: JSON.parse(content) }
@@ -255,23 +385,163 @@ export function getWorkspaceCardIds(workspace) {
     && card.y + card.height <= region.y + region.height - padding).map((card) => card.id)
 }
 
-function toolResult(message, workspace) {
-  const calls = message.tool_calls
-  if (!Array.isArray(calls) || calls.length === 0) return null
-  if (calls.length > 1) throw new HttpError('invalid_upstream_result', 502)
-  const call = calls[0]
-  if (!isRecord(call) || call.type !== 'function' || call.function?.name !== 'get_workspace_card_ids'
-    || typeof call.id !== 'string' || !call.id) throw new HttpError('invalid_upstream_result', 502)
+function normalizeCardFields(fields) {
+  if (!isRecord(fields)) throw new HttpError('invalid_tool_arguments', 400)
+  const normalized = {}
+  for (const [key, value] of Object.entries(fields)) {
+    if (!EDITABLE_CARD_FIELDS.has(key)) throw new HttpError('invalid_tool_arguments', 400)
+    if (key === 'title') {
+      if (!validText(value, 500)) throw new HttpError('invalid_tool_arguments', 400)
+      normalized.title = value.trim()
+    } else if (key === 'noteText' || key === 'summary' || key === 'todoNote') {
+      if (typeof value !== 'string' || value.length > 12_000) throw new HttpError('invalid_tool_arguments', 400)
+      normalized[key] = value
+    } else if (key === 'linkUrl') {
+      if (typeof value !== 'string' || value.length > 2_048 || (value && !/^https?:\/\//i.test(value))) {
+        throw new HttpError('invalid_tool_arguments', 400)
+      }
+      normalized.linkUrl = value
+    } else if (key === 'imageDataUrl') {
+      if (typeof value !== 'string' || (value && !value.startsWith('data:image/'))) {
+        throw new HttpError('invalid_tool_arguments', 400)
+      }
+      normalized.imageDataUrl = value
+    } else if (key === 'todoItems') {
+      if (!Array.isArray(value) || value.length > 100 || value.some((item) => !isRecord(item)
+        || !validText(item.text, 500) || (item.done !== undefined && typeof item.done !== 'boolean')
+        || (item.completed !== undefined && typeof item.completed !== 'boolean'))) {
+        throw new HttpError('invalid_tool_arguments', 400)
+      }
+      normalized.todoItems = value.map((item) => ({
+        id: validText(item.id, 128) ? item.id : `item-${crypto.randomUUID()}`,
+        text: item.text.trim(),
+        done: item.done === true || item.completed === true,
+        ...(item.dueAt !== undefined ? { dueAt: item.dueAt } : {})
+      }))
+    } else if (key === 'scheduleEntries') {
+      if (!Array.isArray(value) || value.length > 100 || value.some((item) => !isRecord(item)
+        || !validText(item.id, 128) || !validText(item.title, 500)
+        || !Number.isInteger(item.dayOfWeek) || item.dayOfWeek < 1 || item.dayOfWeek > 7
+        || !validText(item.startTime, 5) || !validText(item.endTime, 5))) {
+        throw new HttpError('invalid_tool_arguments', 400)
+      }
+      normalized.scheduleEntries = value.map((item) => ({ ...item, title: item.title.trim() }))
+    } else if (key === 'sizePreset') {
+      if (!CARD_SIZE_PRESETS[value]) throw new HttpError('invalid_tool_arguments', 400)
+      normalized.sizePreset = value
+    } else if (key === 'githubVariant') {
+      if (!GITHUB_VARIANTS[value]) throw new HttpError('invalid_tool_arguments', 400)
+      normalized.githubVariant = value
+    } else if (key === 'x' || key === 'y') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new HttpError('invalid_tool_arguments', 400)
+      normalized[key] = value
+    } else if (key === 'width' || key === 'height') {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw new HttpError('invalid_tool_arguments', 400)
+      normalized[key] = value
+    } else if (key === 'colSpan') {
+      if (value !== 1 && value !== 2) throw new HttpError('invalid_tool_arguments', 400)
+      normalized.colSpan = value
+    } else if (key === 'mobileColStart') {
+      if (![1, 2, 3].includes(value)) throw new HttpError('invalid_tool_arguments', 400)
+      normalized.mobileColStart = value
+    } else {
+      normalized[key] = value
+    }
+  }
+  return normalized
+}
+
+function applyCardSize(card, fields) {
+  if (fields.sizePreset) {
+    const preset = CARD_SIZE_PRESETS[fields.sizePreset]
+    card.sizePreset = preset.id
+    card.width = preset.width
+    card.height = preset.height
+    card.colSpan = preset.colSpan
+  }
+  if (card.type === 'github' && fields.githubVariant) {
+    const size = GITHUB_VARIANTS[fields.githubVariant]
+    card.githubVariant = fields.githubVariant
+    card.width = size.width
+    card.height = size.height
+  }
+}
+
+function createAgentCard(workspace, args) {
+  if (!isRecord(args) || !WORKSPACE_CARD_TYPES.has(args.type)) throw new HttpError('invalid_tool_arguments', 400)
+  if (args.title !== undefined && !validText(args.title, 500)) throw new HttpError('invalid_tool_arguments', 400)
+  if (args.sizePreset !== undefined && !CARD_SIZE_PRESETS[args.sizePreset]) throw new HttpError('invalid_tool_arguments', 400)
+  if (args.githubVariant !== undefined && !GITHUB_VARIANTS[args.githubVariant]) throw new HttpError('invalid_tool_arguments', 400)
+  const now = new Date().toISOString()
+  const preset = CARD_SIZE_PRESETS[args.sizePreset] ?? CARD_SIZE_PRESETS.sm
+  const githubSize = args.type === 'github' ? GITHUB_VARIANTS[args.githubVariant] ?? GITHUB_VARIANTS['contributions-small'] : null
+  const card = {
+    id: `${args.type}-${crypto.randomUUID()}`,
+    type: args.type,
+    title: args.title?.trim() || CARD_DEFAULT_TITLES[args.type],
+    x: Number.isFinite(args.x) ? args.x : 96,
+    y: Number.isFinite(args.y) ? args.y : 120,
+    width: githubSize?.width ?? preset.width,
+    height: githubSize?.height ?? preset.height,
+    colSpan: preset.colSpan,
+    sizePreset: args.sizePreset ?? 'sm',
+    createdAt: now,
+    updatedAt: now,
+    ...(args.type === 'github' ? { githubVariant: args.githubVariant ?? 'contributions-small', githubUsername: 'MalloyManga', githubConnected: false } : {})
+  }
+  const fields = normalizeCardFields(args.fields ?? {})
+  Object.assign(card, fields)
+  applyCardSize(card, fields)
+  card.updatedAt = now
+  workspace.cards.push(card)
+  return card
+}
+
+function updateAgentCard(workspace, args) {
+  if (!isRecord(args) || !validText(args.cardId, 128)) throw new HttpError('invalid_tool_arguments', 400)
+  const card = workspace.cards.find((item) => item.id === args.cardId)
+  if (!card) throw new HttpError('card_not_found', 404)
+  const fields = normalizeCardFields(args.fields)
+  Object.assign(card, fields)
+  applyCardSize(card, fields)
+  card.updatedAt = new Date().toISOString()
+  return card
+}
+
+function executeToolCall(call, workspace) {
+  if (!isRecord(call) || call.type !== 'function' || typeof call.id !== 'string' || !call.id
+    || !isRecord(call.function) || typeof call.function.name !== 'string') {
+    throw new HttpError('invalid_upstream_result', 502)
+  }
   let args
   try {
     args = JSON.parse(call.function.arguments ?? '{}')
   } catch {
     throw new HttpError('invalid_upstream_result', 502)
   }
-  if (!isRecord(args) || Object.keys(args).length !== 0) throw new HttpError('invalid_upstream_result', 502)
+  const name = call.function.name
+  let result
+  let summary
+  if (name === 'get_workspace_card_ids') {
+    if (!isRecord(args) || Object.keys(args).length > 0) throw new HttpError('invalid_upstream_result', 502)
+    const cardIds = getWorkspaceCardIds(workspace)
+    result = { cardIds }
+    summary = `已读取工作区，共 ${cardIds.length} 张卡片`
+  } else if (name === 'create_card') {
+    const card = createAgentCard(workspace, args)
+    result = { card }
+    summary = `已创建卡片「${card.title}」`
+  } else if (name === 'update_card') {
+    const card = updateAgentCard(workspace, args)
+    result = { card }
+    summary = `已更新卡片「${card.title}」`
+  } else {
+    throw new HttpError('invalid_upstream_result', 502)
+  }
   return {
-    assistant: { role: 'assistant', content: message.content ?? null, tool_calls: calls },
-    tool: { role: 'tool', tool_call_id: call.id, content: JSON.stringify({ cardIds: getWorkspaceCardIds(workspace) }) }
+    assistant: { role: 'assistant', content: null, tool_calls: [call] },
+    tool: { role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) },
+    event: { id: call.id, name, status: 'done', summary }
   }
 }
 
@@ -281,38 +551,53 @@ export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl }
   const languageInstruction = input.locale === 'en'
     ? 'Reply in English. Keep any preserved source-language quotations unchanged.'
     : '请使用简体中文回复。'
-  const systemPrompt = `${SYSTEM_PROMPT}\n${languageInstruction}`
+  const systemPrompt = `${SYSTEM_PROMPT}\n${languageInstruction}\n当用户要求创建、编辑或修改画布卡片时，必须调用相应工具，不要只用文字声称已经修改。`
   const userContent = JSON.stringify(modelInput)
   const options = { apiKey, fetchImpl, model, baseUrl }
+  const localModel = typeof baseUrl === 'string' && /127\.0\.0\.1|localhost/.test(baseUrl)
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: userContent }
+  ]
+  const toolEvents = []
   let message
 
   if (workspace) {
+    for (let round = 0; round < 4; round += 1) {
+      message = await requestChatCompletion({
+        ...options,
+        messages,
+        tools: WORKSPACE_TOOLS,
+        toolChoice: 'auto',
+        responseFormat: false
+      })
+      const calls = message.tool_calls
+      if (!Array.isArray(calls) || calls.length === 0) break
+      if (calls.length > 3) throw new HttpError('invalid_upstream_result', 502)
+      messages.push({ role: 'assistant', content: message.content ?? null, tool_calls: calls })
+      for (const call of calls) {
+        const execution = executeToolCall(call, workspace)
+        messages.push(execution.tool)
+        toolEvents.push(execution.event)
+      }
+    }
+    message = await requestChatCompletion({
+      ...options,
+      messages,
+      responseFormat: true,
+      ...(localModel ? { jsonSchema: AGENT_REPLY_JSON_SCHEMA } : {})
+    })
+  } else {
     message = await requestChatCompletion({
       ...options,
       systemPrompt,
       userContent,
-      tools: [WORKSPACE_TOOL],
-      toolChoice: 'auto',
-      responseFormat: false
+      responseFormat: true,
+      ...(localModel ? { jsonSchema: AGENT_REPLY_JSON_SCHEMA } : {})
     })
-    const result = toolResult(message, workspace)
-    if (result) {
-      message = await requestChatCompletion({
-        ...options,
-        systemPrompt,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent },
-          result.assistant,
-          result.tool
-        ]
-      })
-    }
-  } else {
-    message = await requestChatCompletion({ ...options, systemPrompt, userContent })
   }
 
-  const content = message.content
+  const content = readMessageContent(message)
   if (typeof content !== 'string' || !content.trim()) throw new HttpError('empty_upstream_result', 502)
   let value
   try {
@@ -322,5 +607,9 @@ export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl }
   }
   const result = validateAgentReply(value)
   if (!result) throw new HttpError('invalid_upstream_result', 502)
-  return { result }
+  return {
+    result: workspace
+      ? { ...result, toolEvents, workspaceCards: workspace.cards }
+      : result
+  }
 }

@@ -19,7 +19,7 @@ import {
   Square,
   X
 } from 'lucide-vue-next'
-import type { AgentState } from '../../core/agent-types'
+import type { AgentState, AgentToolEvent } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { DesktopChatMode } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
@@ -27,6 +27,7 @@ import { getAvatarInitials } from '../../core/kubo-username'
 import { useChatAttachments } from '../../composables/use-chat-attachments'
 import KuboInlineLinkEditor from './KuboInlineLinkEditor.vue'
 import KuboOrb from './KuboOrb.vue'
+import KuboToolActivity from './KuboToolActivity.vue'
 import defaultKuborAvatar from '../../assets/kubor-avatar.png'
 
 const { t, locale } = useI18n()
@@ -37,6 +38,7 @@ const props = withDefaults(defineProps<{
   state: AgentState
   cardCount: number
   sending: boolean
+  toolEvents?: AgentToolEvent[]
   error: string
   orbMood: KuboOrbState
   agentName?: string
@@ -49,7 +51,8 @@ const props = withDefaults(defineProps<{
   agentAvatarUrl: undefined,
   userName: '',
   userAvatarUrl: undefined,
-  avatarTone: '#02A3FE'
+  avatarTone: '#02A3FE',
+  toolEvents: () => []
 })
 
 const resolvedAgentAvatarUrl = computed(() => props.agentAvatarUrl || defaultKuborAvatar)
@@ -103,7 +106,7 @@ async function scrollBottom() {
   }
 }
 
-watch(() => [props.open, props.mode, props.state.messages.length, props.sending] as const, async ([isOpen]) => {
+watch(() => [props.open, props.mode, props.state.messages.length, props.sending, props.toolEvents.length] as const, async ([isOpen]) => {
   if (isOpen) {
     showAttachMenu.value = false
     showLinkComposer.value = false
@@ -435,6 +438,8 @@ function formatTime(iso: string): string {
               </time>
             </div>
           </article>
+
+          <KuboToolActivity :events="toolEvents" />
 
           <div v-if="sending" class="flex items-start gap-2.5">
             <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">

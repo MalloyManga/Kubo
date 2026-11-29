@@ -119,6 +119,12 @@ Updated: 2026-11-29
 - Saving the demo layout requires the existing GitHub owner connection; only `MalloyManga` can write the snapshot.
 - Local browser edits remain local until the user explicitly saves the demo layout.
 
+### D-015 Agent canvas tools
+
+- The Agent can read visible workspace card IDs, create cards, and update existing card fields through real tool calls.
+- Tool activity is shown in the conversation and resulting card changes are applied to the canvas.
+- Workspace visibility boundaries remain enforced; cards outside the active workspace are not exposed to the Agent.
+
 ## Superseded Decisions
 
 ### S-001 Six card types only

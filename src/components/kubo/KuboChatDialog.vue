@@ -2,11 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUp, Camera as CameraIcon, FileText, ImagePlus, Link2, Plus, Square, X } from 'lucide-vue-next'
-import type { AgentState } from '../../core/agent-types'
+import type { AgentState, AgentToolEvent } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import { getAvatarInitials } from '../../core/kubo-username'
 import { useChatAttachments } from '../../composables/use-chat-attachments'
+import KuboToolActivity from './KuboToolActivity.vue'
 import defaultKuborAvatar from '../../assets/kubor-avatar.png'
 
 const { t, locale } = useI18n()
@@ -16,6 +17,7 @@ const props = withDefaults(defineProps<{
   state: AgentState
   cardCount: number
   sending: boolean
+  toolEvents?: AgentToolEvent[]
   error: string
   orbMood: KuboOrbState
   agentName?: string
@@ -32,7 +34,8 @@ const props = withDefaults(defineProps<{
   userAvatarUrl: undefined,
   avatarTone: '#02A3FE',
   instructions: '',
-  standalone: false
+  standalone: false,
+  toolEvents: () => []
 })
 
 const emit = defineEmits<{
@@ -86,7 +89,7 @@ watch(() => props.open, async (isOpen) => {
   }
 })
 
-watch(() => [props.state.messages.length, props.sending], async () => {
+watch(() => [props.state.messages.length, props.sending, props.toolEvents.length], async () => {
   if (props.open) await scrollBottom()
 })
 
@@ -289,6 +292,8 @@ function formatTime(iso: string): string {
               </time>
             </div>
           </article>
+
+          <KuboToolActivity :events="toolEvents" />
 
           <div v-if="sending" class="flex items-start gap-2.5">
             <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">

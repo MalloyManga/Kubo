@@ -100,13 +100,54 @@ describe('AgentClient', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: reply }))
     const client = new AgentClient({ fetch: fetchMock })
     const workspaceInput = {
-      cards: [{ id: 'card-1', type: 'note' as const, x: 24, y: 24, width: 240, height: 168 }],
+      cards: [{
+        id: 'card-1',
+        type: 'note' as const,
+        title: 'Test note',
+        x: 24,
+        y: 24,
+        width: 240,
+        height: 168,
+        createdAt: '2026-11-29T00:00:00.000Z',
+        updatedAt: '2026-11-29T00:00:00.000Z'
+      }],
       region: { x: 0, y: 0, width: 400, height: 300 }
     }
 
     await client.sendMessage({ ...chatInput, workspace: workspaceInput })
     const options = fetchMock.mock.calls[0]?.[1] as RequestInit
     expect(JSON.parse(options.body as string).workspace).toEqual(workspaceInput)
+  })
+
+  // 2026-11-29: Preserve full card content and return real tool events to the UI.
+  it('forwards full cards and accepts tool events with updated workspace cards', async () => {
+    const card = {
+      id: 'note-1',
+      type: 'note' as const,
+      title: 'Before',
+      noteText: 'Original note',
+      x: 24,
+      y: 24,
+      width: 288,
+      height: 264,
+      createdAt: '2026-11-29T00:00:00.000Z',
+      updatedAt: '2026-11-29T00:00:00.000Z'
+    }
+    const updatedCard = { ...card, title: 'After', noteText: 'Updated note' }
+    const result = {
+      ...reply,
+      toolEvents: [{ id: 'update-1', name: 'update_card' as const, status: 'done' as const, summary: '已更新卡片「After」' }],
+      workspaceCards: [updatedCard]
+    }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result }))
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.sendMessage({
+      ...chatInput,
+      workspace: { cards: [card], region: null }
+    })).resolves.toEqual(result)
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(options.body as string).workspace.cards[0].noteText).toBe('Original note')
   })
 
   // 2026-11-29: Reject malformed workspace geometry before contacting the backend.
@@ -117,7 +158,17 @@ describe('AgentClient', () => {
     await expect(client.sendMessage({
       ...chatInput,
       workspace: {
-        cards: [{ id: 'card-1', type: 'note', x: 0, y: 0, width: 0, height: 168 }],
+        cards: [{
+          id: 'card-1',
+          type: 'note',
+          title: 'Test note',
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 168,
+          createdAt: '2026-11-29T00:00:00.000Z',
+          updatedAt: '2026-11-29T00:00:00.000Z'
+        }],
         region: null
       }
     })).rejects.toMatchObject({ code: 'invalid_input' })

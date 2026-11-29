@@ -1,0 +1,32 @@
+<script setup lang="ts">
+import { Check, Loader2, Wrench } from 'lucide-vue-next'
+import type { AgentToolEvent } from '../../core/agent-types'
+
+defineProps<{
+  events: AgentToolEvent[]
+}>()
+
+const labels: Record<AgentToolEvent['name'], string> = {
+  get_workspace_card_ids: '读取工作区',
+  create_card: '创建卡片',
+  update_card: '编辑卡片'
+}
+</script>
+
+<template>
+  <div v-if="events.length" class="space-y-1.5" data-testid="agent-tool-events">
+    <div
+      v-for="event in events"
+      :key="event.id"
+      class="flex items-start gap-2 rounded-xl bg-[#02A3FE]/[0.06] px-3 py-2 text-xs dark:bg-[#02A3FE]/10"
+    >
+      <Loader2 v-if="event.status === 'running'" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[#02A3FE]" />
+      <Check v-else class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold text-zinc-700 dark:text-zinc-200">{{ labels[event.name] }}</p>
+        <p class="mt-0.5 leading-relaxed text-zinc-500 dark:text-zinc-400">{{ event.summary }}</p>
+      </div>
+      <Wrench class="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-300 dark:text-zinc-600" />
+    </div>
+  </div>
+</template>

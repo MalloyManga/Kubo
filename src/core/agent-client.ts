@@ -150,15 +150,20 @@ const contextSchema = z.object({
   translation: z.string().max(MAX_CONTENT_LENGTH).optional()
 })
 
+const canvasCardSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+  type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github']),
+  title: z.string().max(500),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  createdAt: z.string().max(100),
+  updatedAt: z.string().max(100)
+}).passthrough()
+
 const workspaceSchema = z.object({
-  cards: z.array(z.object({
-    id: z.string().trim().min(1).max(128),
-    type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github']),
-    x: z.number().finite(),
-    y: z.number().finite(),
-    width: z.number().positive(),
-    height: z.number().positive()
-  })).max(500),
+  cards: z.array(canvasCardSchema).max(500),
   region: z.object({
     x: z.number().finite(),
     y: z.number().finite(),
@@ -242,7 +247,14 @@ const agentReplySchema = z.object({
   notification: z.object({
     title: z.string().max(200),
     body: z.string().max(2_000)
-  }).nullable()
+  }).nullable(),
+  toolEvents: z.array(z.object({
+    id: z.string(),
+    name: z.enum(['get_workspace_card_ids', 'create_card', 'update_card']),
+    status: z.enum(['running', 'done']),
+    summary: z.string().max(500)
+  })).optional(),
+  workspaceCards: z.array(canvasCardSchema).optional()
 })
 
 const agentResponseSchema = z.object({ result: agentReplySchema })

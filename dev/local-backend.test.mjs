@@ -168,15 +168,73 @@ test('agent uses LM Studio and executes get_workspace_card_ids before the final 
   }))
 
   assert.equal(response.status, 200)
-  assert.deepEqual((await response.json()).result, agentReply)
-  assert.equal(calls.length, 2)
+  const body = await response.json()
+  assert.deepEqual(body.result.reply, agentReply.reply)
+  assert.equal(body.result.toolEvents[0].name, 'get_workspace_card_ids')
+  assert.deepEqual(body.result.workspaceCards.map((card) => card.id), ['inside', 'outside'])
+  assert.equal(calls.length, 3)
   assert.equal(calls[0].url, 'http://127.0.0.1:1234/v1/chat/completions')
   assert.equal(calls[0].headers.Authorization, undefined)
   assert.equal(calls[0].body.model, 'qwen/qwen3-vl-8b')
-  assert.equal(calls[0].body.tools[0].function.name, 'get_workspace_card_ids')
+  assert.deepEqual(calls[0].body.tools.map((tool) => tool.function.name), ['get_workspace_card_ids', 'create_card', 'update_card'])
   assert.equal(calls[0].body.response_format, undefined)
   assert.equal(calls[1].body.messages.at(-1).role, 'tool')
   assert.deepEqual(JSON.parse(calls[1].body.messages.at(-1).content), { cardIds: ['inside'] })
+  assert.equal(calls[2].body.response_format.type, 'json_schema')
+  assert.equal(calls[2].body.response_format.json_schema.name, 'agent_reply')
+})
+
+// 2026-11-29: The agent can create a card and then edit its content through real tool calls.
+test('agent creates and updates canvas cards through tool calls', async () => {
+  const calls = []
+  const handler = createLocalHandler({
+    authRepository: { authenticate: async () => ({ id: 'user-1', email: 'local@kubo.app' }) },
+    fetch: async (url, init) => {
+      const body = JSON.parse(init.body)
+      calls.push(body)
+      if (calls.length === 1) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { role: 'assistant', content: null, tool_calls: [{
+            id: 'create-1', type: 'function', function: {
+              name: 'create_card',
+              arguments: JSON.stringify({ type: 'todo', title: 'Agent 待办', fields: { todoItems: [{ id: 'item-1', text: '整理笔记', done: false }] } })
+            }
+          }] } }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (calls.length === 2) {
+        const toolMessage = body.messages.findLast((message) => message.role === 'tool')
+        const created = JSON.parse(toolMessage.content).card
+        return new Response(JSON.stringify({
+          choices: [{ message: { role: 'assistant', content: null, tool_calls: [{
+            id: 'update-1', type: 'function', function: {
+              name: 'update_card',
+              arguments: JSON.stringify({ cardId: created.id, fields: { title: 'Agent 已编辑待办', todoItems: [{ id: 'item-1', text: '整理完成', done: true }] } })
+            }
+          }] } }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return completion(JSON.stringify(agentReply))
+    }
+  })
+
+  const response = await handler(request('/agent', {
+    token: 'A'.repeat(43),
+    body: {
+      message: '创建一个待办卡片，然后把第一条待办标记为完成。',
+      goals: [],
+      memories: [],
+      tasks: [],
+      workspace: { cards: [], region: null }
+    }
+  }))
+
+  assert.equal(response.status, 200)
+  const body = await response.json()
+  assert.deepEqual(body.result.toolEvents.map((event) => event.name), ['create_card', 'update_card'])
+  assert.equal(body.result.workspaceCards.length, 1)
+  assert.equal(body.result.workspaceCards[0].title, 'Agent 已编辑待办')
+  assert.equal(body.result.workspaceCards[0].todoItems[0].done, true)
 })
 
 // 2026-11-29: The public AI demo enables local sessions without a cloud database.

@@ -44,7 +44,7 @@ import {
   saveAgentState,
   updateAgentMemory as updateAgentMemoryInState
 } from './core/agent-store'
-import type { AgentState } from './core/agent-types'
+import type { AgentState, AgentToolEvent } from './core/agent-types'
 import {
   createDefaultCanvasSettings,
   getMatchingCardIds,
@@ -61,8 +61,6 @@ import {
   type KuboWorkspaceRegion,
   type KuboWorkspaceState
 } from './core/kubo-canvas'
-import { getCardSizePreset, getGitHubWidgetVariant } from './core/kubo-card-presets'
-import { resolveCardSizePresetId } from './core/kubo-canvas-types'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
 import {
   focusKuboAgentPreset,
@@ -257,6 +255,8 @@ const effectiveLayout = computed(() => (
 // Agent state & sync
 const agentState = ref<AgentState>(loadAgentState())
 const agentSending = ref(false)
+const agentToolCalling = ref(false)
+const agentToolEvents = ref<AgentToolEvent[]>([])
 let sendRunId = 0
 let replyTimer: number | undefined
 let replyResolve: (() => void) | undefined
@@ -332,7 +332,7 @@ const reviewCount = computed(() => profile.value.reviewItems.length)
 
 const orbMood = computed<KuboOrbState>(() => resolveKuboOrbState({
   offline: isOffline.value,
-  toolCalling: agentScanning.value,
+  toolCalling: agentScanning.value || agentToolCalling.value,
   thinking: agentSending.value || mode.value === 'loading',
   answered: answeredFlash.value,
   alert: agentUnreadCount.value > 0,
@@ -699,6 +699,7 @@ function stopAgentMessage() {
   replyResolve?.()
   replyResolve = undefined
   agentSending.value = false
+  agentToolCalling.value = false
 }
 
 async function playReplyPlan(plan: KuboReplyPlan, runId: number): Promise<boolean> {
@@ -722,6 +723,8 @@ async function sendAgentMessage(message: string) {
   if (!content || agentSending.value) return
   const runId = ++sendRunId
   agentSending.value = true
+  agentToolCalling.value = false
+  agentToolEvents.value = []
   agentError.value = ''
 
   try {
@@ -749,6 +752,7 @@ async function sendAgentMessage(message: string) {
       primaryReply = localAction.reply
       showSavedFeedback(t('canvas.updated'))
     } else {
+      agentToolCalling.value = true
       const reply = await agentClient.sendMessage({
         message: content,
         context: {
@@ -761,23 +765,15 @@ async function sendAgentMessage(message: string) {
           dueAt: task.dueAt
         })),
         workspace: {
-          cards: workspace.value.cards.map((card) => {
-            const size = card.type === 'github'
-              ? getGitHubWidgetVariant(card.githubVariant)
-              : getCardSizePreset(resolveCardSizePresetId(card))
-            return {
-              id: card.id,
-              type: card.type,
-              x: card.x,
-              y: card.y,
-              width: size.width,
-              height: size.height
-            }
-          }),
+          cards: workspace.value.cards,
           region: workspace.value.kuborWorkspace
         },
         locale: languagePreference.value === 'en' ? 'en' : 'zh'
       })
+      agentToolEvents.value = reply.toolEvents ?? []
+      if (reply.workspaceCards && (reply.toolEvents?.length ?? 0) > 0) {
+        workspace.value = { ...workspace.value, cards: reply.workspaceCards }
+      }
       commitAgentState(mergeAgentReply(loadAgentState(), reply))
       primaryReply = reply.reply
     }
@@ -792,6 +788,7 @@ async function sendAgentMessage(message: string) {
   } catch (error) {
     agentError.value = error instanceof Error ? error.message : t('errors.agentUnavailable')
   } finally {
+    agentToolCalling.value = false
     if (runId === sendRunId) agentSending.value = false
   }
 }
@@ -1080,6 +1077,7 @@ onBeforeUnmount(() => {
       :state="agentState"
       :card-count="workspace.cards.length"
       :sending="agentSending"
+      :tool-events="agentToolEvents"
       :error="agentError"
       :orb-mood="orbMood"
       :agent-name="identity.agentName"
@@ -1277,6 +1275,7 @@ onBeforeUnmount(() => {
         :state="agentState"
         :card-count="workspace.cards.length"
         :sending="agentSending"
+        :tool-events="agentToolEvents"
         :error="agentError"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
@@ -1332,6 +1331,7 @@ onBeforeUnmount(() => {
         :state="agentState"
         :card-count="workspace.cards.length"
         :sending="agentSending"
+        :tool-events="agentToolEvents"
         :error="agentError"
         :orb-mood="orbMood"
         :agent-name="identity.agentName"
