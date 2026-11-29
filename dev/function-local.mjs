@@ -8,12 +8,16 @@ import {
   createLocalWorkspaceRepository
 } from '../functions/demo-repositories.mjs'
 
+const modelProvider = process.env.MODEL_PROVIDER ?? (process.env.DEEPSEEK_API_KEY ? 'deepseek' : 'lm-studio')
 const env = {
   ...process.env,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173',
   APP_AUTH_SECRET: process.env.APP_AUTH_SECRET ?? 'kubo-local-only-secret',
-  MODEL_PROVIDER: 'lm-studio',
-  LM_STUDIO_BASE_URL: process.env.LM_STUDIO_BASE_URL ?? 'http://127.0.0.1:1234/v1',
+  RATE_LIMIT: process.env.RATE_LIMIT ?? '1000',
+  MODEL_PROVIDER: modelProvider,
+  LM_STUDIO_BASE_URL: modelProvider === 'lm-studio'
+    ? process.env.LM_STUDIO_BASE_URL ?? 'http://127.0.0.1:1234/v1'
+    : '',
   LM_STUDIO_MODEL: process.env.LM_STUDIO_MODEL ?? 'qwen/qwen3-vl-8b'
 }
 const authRepository = createLocalAuthRepository()
@@ -43,11 +47,14 @@ createServer(async (request, response) => {
     }))
     response.writeHead(result.status, Object.fromEntries(result.headers))
     response.end(Buffer.from(await result.arrayBuffer()))
-  } catch {
+  } catch (error) {
+    console.error('[Kubo local function]', error)
     response.writeHead(500, { 'Content-Type': 'application/json' })
     response.end(JSON.stringify({ error: 'internal_error' }))
   }
 }).listen(port, '127.0.0.1', () => {
   console.log(`Kubo local function server: http://127.0.0.1:${port}`)
-  console.log(`LM Studio: ${env.LM_STUDIO_BASE_URL} (${env.LM_STUDIO_MODEL})`)
+  console.log(modelProvider === 'lm-studio'
+    ? `LM Studio: ${env.LM_STUDIO_BASE_URL} (${env.LM_STUDIO_MODEL})`
+    : 'Model provider: DeepSeek API')
 })

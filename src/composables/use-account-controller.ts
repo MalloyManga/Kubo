@@ -115,8 +115,13 @@ export function useAccountController(
     accountSyncStatus.value = 'syncing'
     accountError.value = ''
     try {
+      const localSnapshot = JSON.stringify(agentState.value)
       const remote = await enqueueRemoteSync(() => agentClient.getRemoteState())
       if (accountToken.value !== token) return false
+      if (JSON.stringify(agentState.value) !== localSnapshot) {
+        scheduleRemoteSave()
+        return true
+      }
       if (remote) {
         if (JSON.stringify(remote) !== JSON.stringify(agentState.value)) await replaceAgentState(remote, true)
         else rememberRemoteSnapshot(JSON.stringify(remote))

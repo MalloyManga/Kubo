@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
 
           <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
             <label v-if="card.type !== 'github'" class="block space-y-1 text-xs">
-              <span class="font-medium text-zinc-500 dark:text-zinc-400">卡片标题</span>
+              <span class="font-medium text-zinc-500 dark:text-zinc-400">标题</span>
               <input
                 v-model="titleDraft"
                 type="text"

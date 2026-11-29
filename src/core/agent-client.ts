@@ -250,9 +250,11 @@ const agentReplySchema = z.object({
   }).nullable(),
   toolEvents: z.array(z.object({
     id: z.string(),
-    name: z.enum(['get_workspace_card_ids', 'create_card', 'update_card']),
+    name: z.enum(['get_workspace_card_ids', 'read_card_content', 'read_card_image', 'monitor_link', 'create_card', 'update_card']),
     status: z.enum(['running', 'done']),
-    summary: z.string().max(500)
+    summary: z.string().max(500),
+    cardId: z.string().max(128).optional(),
+    url: z.string().max(2048).optional()
   })).optional(),
   workspaceCards: z.array(canvasCardSchema).optional()
 })
@@ -497,8 +499,11 @@ export class AgentClient {
     return response.workspace as KuboWorkspaceState | null
   }
 
-  async saveDemoWorkspace(workspace: KuboWorkspaceState): Promise<void> {
-    await putApiJson('/demo/workspace', { workspace }, demoWorkspaceResponseSchema, this.config)
+  async saveDemoWorkspace(workspace: KuboWorkspaceState, baseUrl?: string): Promise<void> {
+    await putApiJson('/demo/workspace', { workspace }, demoWorkspaceResponseSchema, {
+      ...this.config,
+      ...(baseUrl ? { baseUrl, credentials: 'include' as RequestCredentials } : {})
+    })
   }
 
   async getBookmarkPreview(rawUrl: string): Promise<BookmarkPreview> {

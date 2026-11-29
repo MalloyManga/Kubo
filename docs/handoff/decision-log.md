@@ -1,6 +1,6 @@
 # Kubo Decision Log
 
-Updated: 2026-11-29
+Updated: 2026-11-30
 
 ## Decision Rules
 
@@ -92,7 +92,7 @@ Updated: 2026-11-29
 - Public Site name and address use Kubo.
 - The public AI demo uses the existing DeepSeek Secret; do not introduce a new key during local LM Studio testing.
 - Public demo identity is stateless across Edge instances.
-- Local development uses LM Studio and unloads the model after live checks.
+- Local development uses DeepSeek API by default; LM Studio is optional for isolated tests.
 
 ### D-011 Communication and questions
 
@@ -113,19 +113,57 @@ Updated: 2026-11-29
 - Double-clicking the canvas does not create cards.
 - Published Site content and the Qoder workbench use the Kubo name only.
 
-### D-013 Public demo layout
-
-- The public Kubo Site can load a shared demo workspace snapshot for new visitors.
-- Saving the demo layout requires the existing GitHub owner connection; only `MalloyManga` can write the snapshot.
-- Local browser edits remain local until the user explicitly saves the demo layout.
-
 ### D-015 Agent canvas tools
 
 - The Agent can read visible workspace card IDs, create cards, and update existing card fields through real tool calls.
 - Tool activity is shown in the conversation and resulting card changes are applied to the canvas.
 - Workspace visibility boundaries remain enforced; cards outside the active workspace are not exposed to the Agent.
 
+### D-016 Production exclusions
+
+- Local-only debugging controls, showcase templates, and multi-Agent preview state are excluded from production and remote release history.
+- The public Site does not expose save-to-Site controls.
+
+### D-020 Complete Agent workspace understanding
+
+- The Agent receives full Workspace text content, including note bodies, link URLs, summaries, and card metadata.
+- Image cards are read through an explicit vision/OCR tool; image data is not injected into the normal text prompt.
+- Explicit card reads, image reads, and link monitoring must invoke their corresponding tools.
+
+### D-021 Agent-driven link monitoring
+
+- Link monitoring is performed by an Agent tool call and adds the link to the user's scan sources.
+- Detected changes create an in-app notification and use Web Push when permission is granted.
+- Production scheduling uses GitHub Actions to call `POST /scan` every 15 minutes with `SCAN_CRON_SECRET`.
+
+### D-022 Single Agent reply
+
+- Each Agent turn writes its primary reply exactly once.
+- Normal turns and canvas mutations receive only the primary reply; no random follow-ups or completion messages are appended.
+- A scan with no changed sources updates scan timestamps only and does not append a conversation message.
+
+### D-024 DeepSeek-first local development
+
+- Local development reads `DEEPSEEK_API_KEY` from `.env.local` or the process environment.
+- Qoder Site Secrets remain production-only and are never copied into chat.
+- Local Function rate limits may be raised for development; production keeps the default limit.
+
+### D-025 Agent reliability
+
+- DeepSeek image OCR uses `deepseek-flash` and accepts structured JSON or plain-text OCR output.
+- Remote state refreshes cannot overwrite newer local messages.
+- Window focus does not refresh remote state during an active Agent run.
+
+### D-026 Default user avatar
+
+- The bundled manga avatar is the default user avatar for new and existing identities without a custom avatar.
+- Users can still upload a custom avatar or reset to the bundled default.
+
 ## Superseded Decisions
+
+### D-013 Public demo layout — Superseded
+
+- Superseded by D-016: production does not expose save-to-Site or local debugging controls.
 
 ### S-001 Six card types only
 

@@ -8,6 +8,9 @@ defineProps<{
 
 const labels: Record<AgentToolEvent['name'], string> = {
   get_workspace_card_ids: '读取工作区',
+  read_card_content: '读取卡片',
+  read_card_image: '读取图片',
+  monitor_link: '盯梢链接',
   create_card: '创建卡片',
   update_card: '编辑卡片'
 }

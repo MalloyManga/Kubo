@@ -153,14 +153,14 @@ function clientKey(request) {
     || 'anonymous'
 }
 
-function isRateLimited(buckets, key, now) {
+function isRateLimited(buckets, key, now, limit = RATE_LIMIT) {
   if (buckets.size > 1000) {
     for (const [storedKey, timestamps] of buckets) {
       if (!timestamps.some((time) => now - time < RATE_WINDOW_MS)) buckets.delete(storedKey)
     }
   }
   const timestamps = (buckets.get(key) ?? []).filter((time) => now - time < RATE_WINDOW_MS)
-  if (timestamps.length >= RATE_LIMIT) {
+  if (timestamps.length >= limit) {
     buckets.set(key, timestamps)
     return true
   }
@@ -263,6 +263,10 @@ export function createHandler(env = {}, options = {}) {
   const randomUUID = options.randomUUID ?? (() => crypto.randomUUID())
   const resolveRepository = createRepositoryResolver(options)
   const model = options.model ?? modelConfigFromEnv(env)
+  const configuredRateLimit = Number(env.RATE_LIMIT ?? RATE_LIMIT)
+  const rateLimit = Number.isFinite(configuredRateLimit) && configuredRateLimit > 0
+    ? Math.floor(configuredRateLimit)
+    : RATE_LIMIT
   const appOrigin = normalizeAppOrigin(env.APP_ORIGIN)
   const sendCode = options.sendCode
 
@@ -297,7 +301,7 @@ export function createHandler(env = {}, options = {}) {
     const githubRoute = route === 'github-oauth-start' || route === 'github-oauth-callback' || route === 'github-data'
     const allowedMethods = githubRoute ? ['GET'] : notificationRoute ? ['POST', 'DELETE'] : route === 'state' || route === 'workspace' ? ['GET', 'PUT', 'POST'] : route === 'demo-workspace' ? ['GET', 'PUT'] : route === 'bookmark-preview' ? ['GET'] : ['POST']
     if (!allowedMethods.includes(request.method)) return respond({ error: 'method_not_allowed' }, 405)
-    if (isRateLimited(buckets, clientKey(request), now())) {
+    if (isRateLimited(buckets, clientKey(request), now(), rateLimit)) {
       return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
     if ((route === 'agent' || route === 'scan-now' || route === 'state' || route === 'workspace' || notificationRoute || (route === 'demo-workspace' && request.method === 'PUT')) && !hasBearerToken(request)) {

@@ -1,4 +1,5 @@
 import defaultKuborAvatar from '../assets/kubor-avatar.png'
+import defaultUserAvatar from '../assets/default-user-avatar.png'
 
 export const KUBO_IDENTITY_STORAGE_KEY = 'kubo.identity.v1'
 export const KUBO_COUNTER_STORAGE_KEY = 'kubo.identity.counter.v1'
@@ -133,7 +134,7 @@ export function createDefaultIdentity(sequenceNumber = 123): KuboIdentity {
     agentName: DEFAULT_AGENT_NAME,
     agentEmoji: DEFAULT_AGENT_EMOJI,
     agentAvatarUrl: defaultKuborAvatar,
-    userAvatarUrl: undefined,
+    userAvatarUrl: defaultUserAvatar,
     avatarTone: pickAvatarTone(displayName),
     identityMd: DEFAULT_IDENTITY_MD,
     soulMd: DEFAULT_SOUL_MD,
@@ -174,7 +175,7 @@ export function loadKuboIdentity(storage?: StorageLike): KuboIdentity {
             : undefined
       const userAvatarUrl = typeof parsed.userAvatarUrl === 'string' && parsed.userAvatarUrl.startsWith('data:image/')
         ? parsed.userAvatarUrl
-        : undefined
+        : defaultUserAvatar
       const avatarTone = typeof parsed.avatarTone === 'string' && parsed.avatarTone.trim()
         ? parsed.avatarTone.trim()
         : pickAvatarTone(displayName)

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { useI18n } from 'vue-i18n'
+import defaultUserAvatar from '../../assets/default-user-avatar.png'
 import {
   ArrowLeft,
   Brain,
@@ -87,12 +88,10 @@ const props = withDefaults(defineProps<{
   baseUrl: string
   apiKey: string
   scanning: boolean
-  savingDemoLayout?: boolean
 }>(), {
   initialSection: 'persona',
   isDesktop: false,
-  orbMood: 'idle',
-  savingDemoLayout: false
+  orbMood: 'idle'
 })
 
 const emit = defineEmits<{
@@ -105,7 +104,6 @@ const emit = defineEmits<{
   'update:language': [LanguagePreference]
   'reset-view': []
   'clear-canvas': []
-  'save-demo-layout': []
   'update:level': [JapaneseLevel]
   'toggle-push': []
   'update:accountEmail': [string]
@@ -422,7 +420,7 @@ function handleUserAvatarFileChange(event: Event) {
 }
 
 function resetUserAvatar() {
-  emit('update:identity', { ...props.identity, userAvatarUrl: undefined })
+  emit('update:identity', { ...props.identity, userAvatarUrl: defaultUserAvatar })
   emit('saved-feedback', t('settings.userAvatarReset'))
 }
 
@@ -1104,11 +1102,9 @@ onBeforeUnmount(() => {
                 :canvas-settings="canvasSettings"
                 :card-count="cardCount"
                 :is-desktop="isDesktop"
-                :saving-demo-layout="savingDemoLayout"
                 @update:canvas-settings="emit('update:canvasSettings', $event)"
                 @reset-view="emit('reset-view')"
                 @clear-canvas="emit('clear-canvas')"
-                @save-demo-layout="emit('save-demo-layout')"
               />
             </div>
 

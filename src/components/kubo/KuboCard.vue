@@ -376,6 +376,7 @@ function handleResizePointerDown(event: PointerEvent) {
 
       <!-- Header / Drag Handle -->
       <header
+        v-if="card.type !== 'github'"
         data-card-header
         style="touch-action: none"
         class="flex shrink-0 items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
@@ -384,7 +385,7 @@ function handleResizePointerDown(event: PointerEvent) {
           isEditing ? 'pointer-events-none' : ''
         ]"
       >
-        <div v-if="card.type !== 'github'" class="flex min-w-0 items-center gap-1.5">
+        <div class="flex min-w-0 items-center gap-1.5">
           <component
             :is="typeMeta.icon"
             class="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500"

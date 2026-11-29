@@ -79,6 +79,7 @@ describe('kubo-username', () => {
     expect(identity.spaceId).toMatch(/^spc_/)
     expect(identity.agentName).toBe(DEFAULT_AGENT_NAME)
     expect(identity.agentEmoji).toBe(DEFAULT_AGENT_EMOJI)
+    expect(identity.userAvatarUrl).toBeTruthy()
     expect(identity.identityMd).toBe(DEFAULT_IDENTITY_MD)
     expect(formatIdentityDate('2026-10-23T08:00:00.000Z')).toBe('10.23.26')
     saveKuboIdentity({ ...identity, agentName: 'KuboBuddy', agentEmoji: '✨' }, storage)

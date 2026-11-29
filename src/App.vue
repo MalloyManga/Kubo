@@ -33,6 +33,7 @@ import { createSessionTokenStorage } from './core/auth-client'
 import {
   addAgentSource as addAgentSourceToState,
   appendAgentMessage,
+  appendAgentNotification,
   AGENT_STATE_EVENT,
   deleteAgentMemory as deleteAgentMemoryFromState,
   getUnreadNotificationCount,
@@ -105,6 +106,7 @@ import type { FeedbackStatus, MobilePage, SettingsJumpSection } from './core/ui-
 const { t } = useI18n()
 
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
+const GITHUB_SITE_ORIGIN = 'https://kubo-i68p2x8jx2u.qoder.zone'
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
 
@@ -144,7 +146,6 @@ const hasLocalWorkspace = (() => {
   }
 })()
 const workspace = ref<KuboWorkspaceState>(loadKuboWorkspace())
-const savingDemoLayout = ref(false)
 const bookmarkPreviewRequests = new Set<string>()
 useTheme(computed(() => workspace.value.settings.themeMode ?? 'light'))
 const localSession = ref<KuboLocalSession | null>(loadKuboLocalSession())
@@ -274,6 +275,9 @@ const agentClient = new AgentClient({
   timeoutMs: import.meta.env.DEV ? 90_000 : undefined,
   maxRequestBytes: 8 * 1024 * 1024
 })
+const githubClient = import.meta.env.DEV
+  ? new AgentClient({ baseUrl: GITHUB_SITE_ORIGIN, credentials: 'omit' })
+  : agentClient
 const account = useAccountController(
   agentState,
   agentClient,
@@ -286,7 +290,7 @@ const account = useAccountController(
 const {
   accountBusy, accountCode, accountCodeSending, accountEmail, accountError, accountNotice,
   accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing,
-  cancelRemoteSave, handleWindowFocus, isAuthenticated, refreshRemoteState,
+  cancelRemoteSave, isAuthenticated, refreshRemoteState,
   restoreSession, sendAccountCode, signInWithCode, signOut, syncAgentState
 } = account
 const pushEnabled = ref(false)
@@ -454,7 +458,17 @@ async function refreshBookmarkPreview(cardId: string, url: string) {
   if (bookmarkPreviewRequests.has(cardId) || !url) return
   bookmarkPreviewRequests.add(cardId)
   try {
-    const preview = await agentClient.getBookmarkPreview(url)
+    const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`
+    const preview = import.meta.env.DEV && new URL(normalizedUrl).origin === GITHUB_SITE_ORIGIN
+      ? {
+          url: new URL(normalizedUrl).href,
+          title: 'Kubo',
+          description: '和 Kubo 与伙伴们一起，安放课表、目标与想法。',
+          siteName: 'Kubo',
+          imageUrl: `${GITHUB_SITE_ORIGIN}/icon-512.png`,
+          faviconUrl: `${GITHUB_SITE_ORIGIN}/favicon.png`
+        }
+      : await agentClient.getBookmarkPreview(url)
     workspace.value = {
       ...workspace.value,
       cards: workspace.value.cards.map((card) => card.id === cardId ? { ...card, bookmarkPreview: preview } : card)
@@ -471,34 +485,18 @@ async function ensureBookmarkPreviews() {
   await Promise.all(cards.map((card) => refreshBookmarkPreview(card.id, card.linkUrl ?? '')))
 }
 
-async function saveDemoLayout() {
-  if (savingDemoLayout.value) return
-  savingDemoLayout.value = true
-  try {
-    if (!agentTokenStorage.get()) {
-      const session = await agentClient.createLocalSession()
-      agentTokenStorage.set(session.token)
-    }
-    await agentClient.saveDemoWorkspace(workspace.value)
-    showSavedFeedback(t('settings.demoLayoutSaved'), false)
-  } catch {
-    showSavedFeedback(t('settings.demoLayoutSaveFailed'), false)
-  } finally {
-    savingDemoLayout.value = false
-  }
-}
-
 function handleMobileAddCard(payload: { type: CanvasCardType; overrides?: Record<string, unknown> }) {
   canvasRef.value?.addCard(payload.type, payload.overrides as Partial<CanvasCard> | undefined)
 }
 
 function connectGitHub() {
-  window.location.assign(`${AGENT_API_ORIGIN}/functions/v1/app/github/oauth/start`)
+  const origin = import.meta.env.DEV ? GITHUB_SITE_ORIGIN : AGENT_API_ORIGIN
+  window.location.assign(`${origin}/functions/v1/app/github/oauth/start`)
 }
 
 async function refreshGitHub() {
   try {
-    const data = await agentClient.refreshGitHub()
+    const data = await githubClient.refreshGitHub()
     workspace.value = {
       ...workspace.value,
       cards: workspace.value.cards.map((card) => card.type === 'github' ? { ...card, ...data } : card)
@@ -680,6 +678,10 @@ function closeAgent() {
   if (isStandaloneAgent.value) void electronBridge()?.hideAgent()
 }
 
+function handleWindowFocus() {
+  if (!agentSending.value) void refreshRemoteState()
+}
+
 function waitForReplyDelay(delayMs: number): Promise<void> {
   return new Promise((resolve) => {
     replyResolve = resolve
@@ -733,6 +735,7 @@ async function sendAgentMessage(message: string) {
     const scopedIds = await callWorkspaceCardIdsTool()
     const scopedIdSet = new Set(scopedIds)
     const scopedCards = workspace.value.cards.filter((card) => scopedIdSet.has(card.id))
+
     let localAction: LocalCanvasActionResult
     try {
       localAction = scopedCards.length > 0
@@ -750,6 +753,11 @@ async function sendAgentMessage(message: string) {
         settings: { ...workspace.value.settings, onboardingDismissed: true }
       }
       primaryReply = localAction.reply
+      commitAgentState(appendAgentNotification(
+        loadAgentState(),
+        t('canvas.updated'),
+        primaryReply.slice(0, 600)
+      ))
       showSavedFeedback(t('canvas.updated'))
     } else {
       agentToolCalling.value = true
@@ -770,18 +778,41 @@ async function sendAgentMessage(message: string) {
         },
         locale: languagePreference.value === 'en' ? 'en' : 'zh'
       })
+      if (runId !== sendRunId) return
       agentToolEvents.value = reply.toolEvents ?? []
       if (reply.workspaceCards && (reply.toolEvents?.length ?? 0) > 0) {
         workspace.value = { ...workspace.value, cards: reply.workspaceCards }
       }
-      commitAgentState(mergeAgentReply(loadAgentState(), reply))
+      const mutationEvents = (reply.toolEvents ?? []).filter((event) => (
+        event.name === 'create_card' || event.name === 'update_card' || event.name === 'monitor_link'
+      ))
+      for (const event of mutationEvents) {
+        if (event.name !== 'monitor_link') continue
+        const url = event.url ?? reply.workspaceCards?.find((card) => card.id === event.cardId)?.linkUrl
+        if (!url || !event.cardId) continue
+        addAgentSource({ url, keywords: [] })
+      }
+      const replyWithNotification = mutationEvents.length > 0 && !reply.notification
+        ? {
+            ...reply,
+            notification: {
+              title: t('canvas.updated'),
+              body: mutationEvents.map((event) => event.summary).join('；').slice(0, 600)
+            }
+          }
+        : reply
+      commitAgentState(mergeAgentReply(loadAgentState(), replyWithNotification, new Date(), { appendReply: false }))
       primaryReply = reply.reply
+      if (mutationEvents.length > 0 && mutationEvents.every((event) => event.name === 'monitor_link')) {
+        primaryReply = mutationEvents.map((event) => event.summary).join('；')
+        commitAgentState(appendAgentMessage(loadAgentState(), 'agent', primaryReply))
+        primaryReply = ''
+      }
     }
 
     const plan = createKuboReplyPlan({
       personality: getActiveKuboAgentPreset(agentPresets.value).personality,
-      primaryReply,
-      cardCount: workspace.value.cards.length
+      primaryReply
     })
     const completed = await playReplyPlan(plan, runId)
     if (completed && runId === sendRunId) flashAnswered()
@@ -866,7 +897,21 @@ async function scanAgentSources(automatic = false) {
         ? { ...source, title: scanned.title || source.title, lastCheckedAt: checkedAt, contentHash: scanned.hash }
         : source
     })
-    commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, response.result))
+    const changedSources = response.sources.filter((source) => source.changed)
+    if (changedSources.length === 0 && !response.result.notification) {
+      commitAgentState({ ...current, sources: updatedSources })
+      return
+    }
+    const resultWithFallbackNotification = !response.result.notification
+      ? {
+          ...response.result,
+          notification: {
+            title: changedSources[0]?.title ?? t('settings.sources'),
+            body: response.result.reply.slice(0, 600)
+          }
+        }
+      : response.result
+    commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, resultWithFallbackNotification))
   } catch (error) {
     if (!automatic) agentError.value = error instanceof Error ? error.message : t('errors.scanFailed')
   } finally {
@@ -1003,6 +1048,7 @@ function handleVisibilityChange() {
   }
 }
 
+let agentScanTimer: number | undefined
 let unsubscribeCapture: (() => void) | undefined
 let unsubscribeAgentContext: (() => void) | undefined
 
@@ -1029,6 +1075,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   void syncPushRegistration()
   void scanAgentSources(true)
+  agentScanTimer = window.setInterval(() => void scanAgentSources(true), AUTO_SCAN_INTERVAL_MS)
   void restoreSession()
   const githubStatus = new URLSearchParams(window.location.search).get('github')
   if (workspace.value.cards.some((card) => card.type === 'github') && githubStatus !== 'denied') {
@@ -1044,6 +1091,7 @@ watch(result, (value) => {
 
 onBeforeUnmount(() => {
   cancelRemoteSave()
+  if (agentScanTimer !== undefined) window.clearInterval(agentScanTimer)
   if (feedbackLoadingTimer !== undefined) window.clearTimeout(feedbackLoadingTimer)
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
   if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
@@ -1381,7 +1429,6 @@ onBeforeUnmount(() => {
         :base-url="baseUrl"
         :api-key="apiKey"
         :scanning="agentScanning"
-        :saving-demo-layout="savingDemoLayout"
         @close="isHubOpen = false"
         @update:identity="updateIdentity"
         @focus-agent-preset="focusAgentPreset"
@@ -1391,7 +1438,6 @@ onBeforeUnmount(() => {
         @update:language="languagePreference = $event"
         @reset-view="resetCanvasView"
         @clear-canvas="clearCanvas"
-        @save-demo-layout="saveDemoLayout"
         @update:level="level = $event"
         @toggle-push="togglePushNotifications"
         @update:account-email="accountEmail = $event"

@@ -29,7 +29,9 @@ onBeforeUnmount(() => observer?.disconnect())
     :style="{ height: `${previewHeight * scale}px` }"
   >
     <div
-      class="absolute top-0 left-0 origin-top-left"
+      aria-hidden="true"
+      inert
+      class="pointer-events-none absolute top-0 left-0 origin-top-left"
       :style="{ width: `${card.width}px`, transform: `scale(${scale})` }"
     >
       <KuboCard

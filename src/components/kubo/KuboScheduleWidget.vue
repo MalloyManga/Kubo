@@ -106,12 +106,12 @@ const scheduleView = computed(() => getScheduleWidgetView(props.card.scheduleEnt
           <div
             v-if="scheduleView.visibleEntries.length > 0"
             class="min-h-0 flex-1 overflow-hidden"
-            :class="presetId === 'lg' ? 'grid grid-cols-2 content-start gap-1.5' : 'space-y-1.5'"
+            :class="presetId === 'lg' ? 'grid grid-cols-2 content-start gap-1' : 'space-y-1'"
           >
             <div
-              v-for="entry in (layout === 'grid' && presetId === 'tall' ? scheduleView.visibleEntries.slice(0, 4) : scheduleView.visibleEntries)"
+              v-for="entry in scheduleView.visibleEntries"
               :key="entry.id"
-              class="group/row flex items-center justify-between gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"
+              class="group/row flex items-center justify-between gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1 dark:bg-[#27282e]"
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-400">
