@@ -433,6 +433,27 @@ async function issueTokenPair(repository, userId, timestamp, randomBytes, random
   return { accessToken, refreshToken }
 }
 
+export async function handleLocalAuth({
+  request,
+  appOrigin,
+  repository,
+  now = Date.now,
+  randomBytes = (size) => crypto.getRandomValues(new Uint8Array(size)),
+  randomUUID = () => crypto.randomUUID()
+}) {
+  const timestamp = currentDate(now)
+  const user = await repository.findOrCreateUser({
+    email: 'local@kubo.app',
+    userId: 'local-user',
+    now: timestamp
+  })
+  const { accessToken, refreshToken } = await issueTokenPair(repository, user.id, timestamp, randomBytes, randomUUID)
+  return {
+    body: { result: { token: accessToken } },
+    headers: { 'Set-Cookie': refreshCookie(refreshToken, request, appOrigin) }
+  }
+}
+
 export async function handleAuth(action, payload, {
   request,
   appOrigin,

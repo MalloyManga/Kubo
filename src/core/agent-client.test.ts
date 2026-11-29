@@ -95,6 +95,48 @@ describe('AgentClient', () => {
     expect(JSON.parse(options.body as string)).toEqual(chatInput)
   })
 
+  // 2026-11-29: Forward the workspace boundary used by the backend tool call.
+  it('posts workspace cards and region with agent chat requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: reply }))
+    const client = new AgentClient({ fetch: fetchMock })
+    const workspaceInput = {
+      cards: [{ id: 'card-1', type: 'note' as const, x: 24, y: 24, width: 240, height: 168 }],
+      region: { x: 0, y: 0, width: 400, height: 300 }
+    }
+
+    await client.sendMessage({ ...chatInput, workspace: workspaceInput })
+    const options = fetchMock.mock.calls[0]?.[1] as RequestInit
+    expect(JSON.parse(options.body as string).workspace).toEqual(workspaceInput)
+  })
+
+  // 2026-11-29: Reject malformed workspace geometry before contacting the backend.
+  it('rejects invalid workspace cards before sending a request', async () => {
+    const fetchMock = vi.fn()
+    const client = new AgentClient({ fetch: fetchMock })
+
+    await expect(client.sendMessage({
+      ...chatInput,
+      workspace: {
+        cards: [{ id: 'card-1', type: 'note', x: 0, y: 0, width: 0, height: 168 }],
+        region: null
+      }
+    })).rejects.toMatchObject({ code: 'invalid_input' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  // 2026-11-29: Local development exchanges a local session for a bearer token.
+  it('creates a local backend session without an authorization header', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ result: { token: 'local-token' } }))
+    const client = new AgentClient({ baseUrl: 'http://127.0.0.1:8000', fetch: fetchMock })
+
+    await expect(client.createLocalSession()).resolves.toEqual({ token: 'local-token' })
+    const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('http://127.0.0.1:8000/functions/v1/app/auth/local')
+    expect(options.method).toBe('POST')
+    expect(options.credentials).toBe('include')
+    expect(options.headers).not.toHaveProperty('Authorization')
+  })
+
   it('starts an authenticated manual scan without a request body', async () => {
     const response = {
       result: reply,

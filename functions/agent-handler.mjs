@@ -1,4 +1,6 @@
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions'
+const DEFAULT_MODEL = 'deepseek-flash'
+const WORKSPACE_EDGE_PADDING = 24
 const MAX_REPLY_CHARS = 4000
 const MAX_MEMORIES = 6
 const MAX_TASKS = 8
@@ -19,6 +21,20 @@ memories 最多 6 条，每条 content 最多 300 字；没有值得长期记住
 tasks 最多 8 条，每条 title 最多 200 字；dueAt 只能是 ISO 8601 日期时间或 null，不确定时填 null。
 reply 最多 4000 字。notification 必须是 null，或包含 title（最多 120 字）和 body（最多 600 字）的对象。
 confidence 必须是 0 到 1 之间的数字。`
+
+const WORKSPACE_CARD_TYPES = new Set(['schedule', 'clock-course', 'todo', 'note', 'link', 'image'])
+const WORKSPACE_TOOL = {
+  type: 'function',
+  function: {
+    name: 'get_workspace_card_ids',
+    description: 'Return the IDs of cards fully inside the current Kubor workspace. Cards outside or crossing the workspace boundary are excluded.',
+    parameters: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false
+    }
+  }
+}
 
 export class HttpError extends Error {
   constructor(code, status = 500, headers = {}) {
@@ -85,6 +101,31 @@ export function validateAgentPayload(payload) {
   const locale = payload.locale === undefined ? 'zh' : payload.locale
   if (locale !== 'en' && locale !== 'zh') throw new HttpError('invalid_payload', 400)
 
+  let workspace = null
+  if (payload.workspace !== undefined && payload.workspace !== null) {
+    if (!isRecord(payload.workspace) || !Array.isArray(payload.workspace.cards)
+      || payload.workspace.cards.length > 500) throw new HttpError('invalid_payload', 400)
+    const cards = payload.workspace.cards.map((card) => {
+      if (!isRecord(card) || !validText(card.id, 128) || !WORKSPACE_CARD_TYPES.has(card.type)
+        || ![card.x, card.y, card.width, card.height].every((value) => typeof value === 'number' && Number.isFinite(value))
+        || card.width <= 0 || card.height <= 0) throw new HttpError('invalid_payload', 400)
+      return { id: card.id.trim(), type: card.type, x: card.x, y: card.y, width: card.width, height: card.height }
+    })
+    if (new Set(cards.map((card) => card.id)).size !== cards.length) throw new HttpError('invalid_payload', 400)
+    const value = payload.workspace.region
+    if (value !== undefined && value !== null) {
+      if (!isRecord(value) || ![value.x, value.y, value.width, value.height]
+        .every((item) => typeof item === 'number' && Number.isFinite(item))
+        || value.width <= 0 || value.height <= 0) throw new HttpError('invalid_payload', 400)
+      workspace = {
+        cards,
+        region: { x: value.x, y: value.y, width: value.width, height: value.height }
+      }
+    } else {
+      workspace = { cards, region: null }
+    }
+  }
+
   return {
     message: payload.message.trim(),
     context: {
@@ -95,7 +136,8 @@ export function validateAgentPayload(payload) {
     goals,
     memories,
     tasks,
-    locale
+    locale,
+    workspace
   }
 }
 
@@ -132,23 +174,34 @@ export function validateAgentReply(value) {
   return { reply: value.reply.trim(), memories, tasks, notification }
 }
 
-export async function requestAgentCompletion({ systemPrompt, userContent, apiKey, fetchImpl }) {
-  if (!apiKey) throw new HttpError('service_not_configured', 503)
+export async function requestChatCompletion({
+  systemPrompt,
+  userContent,
+  apiKey,
+  fetchImpl,
+  model = DEFAULT_MODEL,
+  baseUrl = DEEPSEEK_URL,
+  messages,
+  tools,
+  toolChoice,
+  responseFormat = true
+}) {
+  if (baseUrl === DEEPSEEK_URL && !apiKey) throw new HttpError('service_not_configured', 503)
+  const headers = { 'Content-Type': 'application/json' }
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`
   let upstream
   try {
-    upstream = await fetchImpl(DEEPSEEK_URL, {
+    upstream = await fetchImpl(baseUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
-      signal: AbortSignal.timeout(45_000),
+      headers,
+      signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({
-        model: 'deepseek-flash',
+        model,
         max_tokens: 2048,
         temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
+        ...(responseFormat ? { response_format: { type: 'json_object' } } : {}),
+        ...(tools ? { tools, ...(toolChoice ? { tool_choice: toolChoice } : {}) } : {}),
+        messages: messages ?? [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent }
         ]
@@ -176,7 +229,14 @@ export async function requestAgentCompletion({ systemPrompt, userContent, apiKey
     if (error?.name === 'TimeoutError') throw new HttpError('upstream_timeout', 504)
     throw new HttpError('invalid_upstream_response', 502)
   }
-  const content = completion?.choices?.[0]?.message?.content
+  const message = completion?.choices?.[0]?.message
+  if (!isRecord(message)) throw new HttpError('invalid_upstream_response', 502)
+  return message
+}
+
+export async function requestAgentCompletion(options) {
+  const message = await requestChatCompletion(options)
+  const content = message.content
   if (typeof content !== 'string' || !content.trim()) throw new HttpError('empty_upstream_result', 502)
   try {
     return { value: JSON.parse(content) }
@@ -185,18 +245,82 @@ export async function requestAgentCompletion({ systemPrompt, userContent, apiKey
   }
 }
 
-export async function handleAgent(payload, { apiKey, fetchImpl }) {
+export function getWorkspaceCardIds(workspace) {
+  if (!workspace?.region) return workspace?.cards.map((card) => card.id) ?? []
+  const { region, cards } = workspace
+  const padding = WORKSPACE_EDGE_PADDING
+  return cards.filter((card) => card.x >= region.x + padding
+    && card.y >= region.y + padding
+    && card.x + card.width <= region.x + region.width - padding
+    && card.y + card.height <= region.y + region.height - padding).map((card) => card.id)
+}
+
+function toolResult(message, workspace) {
+  const calls = message.tool_calls
+  if (!Array.isArray(calls) || calls.length === 0) return null
+  if (calls.length > 1) throw new HttpError('invalid_upstream_result', 502)
+  const call = calls[0]
+  if (!isRecord(call) || call.type !== 'function' || call.function?.name !== 'get_workspace_card_ids'
+    || typeof call.id !== 'string' || !call.id) throw new HttpError('invalid_upstream_result', 502)
+  let args
+  try {
+    args = JSON.parse(call.function.arguments ?? '{}')
+  } catch {
+    throw new HttpError('invalid_upstream_result', 502)
+  }
+  if (!isRecord(args) || Object.keys(args).length !== 0) throw new HttpError('invalid_upstream_result', 502)
+  return {
+    assistant: { role: 'assistant', content: message.content ?? null, tool_calls: calls },
+    tool: { role: 'tool', tool_call_id: call.id, content: JSON.stringify({ cardIds: getWorkspaceCardIds(workspace) }) }
+  }
+}
+
+export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl }) {
   const input = validateAgentPayload(payload)
+  const { workspace, ...modelInput } = input
   const languageInstruction = input.locale === 'en'
     ? 'Reply in English. Keep any preserved source-language quotations unchanged.'
     : '请使用简体中文回复。'
-  const completion = await requestAgentCompletion({
-    systemPrompt: `${SYSTEM_PROMPT}\n${languageInstruction}`,
-    userContent: JSON.stringify(input),
-    apiKey,
-    fetchImpl
-  })
-  const result = validateAgentReply(completion.value)
+  const systemPrompt = `${SYSTEM_PROMPT}\n${languageInstruction}`
+  const userContent = JSON.stringify(modelInput)
+  const options = { apiKey, fetchImpl, model, baseUrl }
+  let message
+
+  if (workspace) {
+    message = await requestChatCompletion({
+      ...options,
+      systemPrompt,
+      userContent,
+      tools: [WORKSPACE_TOOL],
+      toolChoice: 'auto',
+      responseFormat: false
+    })
+    const result = toolResult(message, workspace)
+    if (result) {
+      message = await requestChatCompletion({
+        ...options,
+        systemPrompt,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent },
+          result.assistant,
+          result.tool
+        ]
+      })
+    }
+  } else {
+    message = await requestChatCompletion({ ...options, systemPrompt, userContent })
+  }
+
+  const content = message.content
+  if (typeof content !== 'string' || !content.trim()) throw new HttpError('empty_upstream_result', 502)
+  let value
+  try {
+    value = JSON.parse(content)
+  } catch {
+    throw new HttpError('invalid_upstream_json', 502)
+  }
+  const result = validateAgentReply(value)
   if (!result) throw new HttpError('invalid_upstream_result', 502)
   return { result }
 }

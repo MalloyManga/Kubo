@@ -9,6 +9,7 @@ import {
 import {
   createAuthRepository,
   handleAuth,
+  handleLocalAuth,
   hasBearerToken,
   normalizeAppOrigin,
   requireAuth,
@@ -41,6 +42,22 @@ const LOCAL_CORS_ORIGINS = new Set([
   'http://127.0.0.1:5173',
   'https://127.0.0.1:5173'
 ])
+
+function modelConfigFromEnv(env) {
+  const localBaseUrl = env.LM_STUDIO_BASE_URL?.trim()
+  if (env.MODEL_PROVIDER === 'lm-studio' || localBaseUrl) {
+    return {
+      baseUrl: `${(localBaseUrl || 'http://127.0.0.1:1234/v1').replace(/\/+$/, '')}/chat/completions`,
+      model: env.LM_STUDIO_MODEL?.trim() || 'qwen/qwen3-vl-8b',
+      apiKey: env.LM_STUDIO_API_KEY?.trim() || ''
+    }
+  }
+  return {
+    baseUrl: DEEPSEEK_URL,
+    model: 'deepseek-flash',
+    apiKey: env.DEEPSEEK_API_KEY
+  }
+}
 
 const SYSTEM_PROMPT = `你是通用内容学习分析器。分析图片中的任意文本，自动识别来源语言，只返回合法 JSON，不要 Markdown。
 严格要求：
@@ -214,6 +231,7 @@ function routeFor(pathname) {
   if (pathname.endsWith('/agent')) return 'agent'
   if (pathname.endsWith('/scan/now')) return 'scan-now'
   if (pathname.endsWith('/scan')) return 'scan'
+  if (pathname.endsWith('/auth/local')) return 'local-auth'
   if (pathname.endsWith('/auth/request-code')) return 'request-code'
   if (pathname.endsWith('/auth/verify')) return 'verify'
   if (pathname.endsWith('/auth/refresh')) return 'refresh'
@@ -232,6 +250,7 @@ export function createHandler(env = {}, options = {}) {
   const randomBytes = options.randomBytes ?? ((size) => crypto.getRandomValues(new Uint8Array(size)))
   const randomUUID = options.randomUUID ?? (() => crypto.randomUUID())
   const resolveRepository = createRepositoryResolver(options)
+  const model = options.model ?? modelConfigFromEnv(env)
   const appOrigin = normalizeAppOrigin(env.APP_ORIGIN)
   const sendCode = options.sendCode
 
@@ -272,8 +291,9 @@ export function createHandler(env = {}, options = {}) {
       return respond({ error: 'unauthorized' }, 401)
     }
 
-    const apiKey = env.DEEPSEEK_API_KEY
-    if (route === 'analyze' && !apiKey) return respond({ error: 'service_not_configured' }, 503)
+    if (route === 'analyze' && model.baseUrl === DEEPSEEK_URL && !model.apiKey) {
+      return respond({ error: 'service_not_configured' }, 503)
+    }
 
     try {
       if (route === 'scan') authorizeCron(request, env.SCAN_CRON_SECRET)
@@ -293,6 +313,7 @@ export function createHandler(env = {}, options = {}) {
       let payload
       if (!rawBody.trim()) {
         const allowEmpty = route === 'scan' || route === 'scan-now' || route === 'refresh' || route === 'logout'
+          || route === 'local-auth'
           || (route === 'state' && request.method === 'GET')
           || (route === 'workspace' && request.method === 'GET')
           || (notificationRoute && request.method === 'DELETE')
@@ -313,15 +334,15 @@ export function createHandler(env = {}, options = {}) {
           return respond({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
         }
 
-        const upstream = await fetchImpl(DEEPSEEK_URL, {
+        const upstream = await fetchImpl(model.baseUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${apiKey}`
+            ...(model.apiKey ? { Authorization: `Bearer ${model.apiKey}` } : {})
           },
-          signal: AbortSignal.timeout(45_000),
+          signal: AbortSignal.timeout(60_000),
           body: JSON.stringify({
-            model: 'deepseek-flash',
+            model: model.model,
             max_tokens: 2048,
             temperature: 0.2,
             response_format: { type: 'json_object' },
@@ -370,10 +391,24 @@ export function createHandler(env = {}, options = {}) {
         })
       }
 
+      if (route === 'local-auth') {
+        if (!options.localMode) return respond({ error: 'not_found' }, 404)
+        const repository = await resolveRepository('authRepository')
+        const result = await handleLocalAuth({
+          request,
+          appOrigin,
+          repository,
+          now,
+          randomBytes,
+          randomUUID
+        })
+        return respond(result.body, 200, result.headers)
+      }
+
       if (route === 'agent') {
         const repository = await resolveRepository('authRepository')
         const user = await requireAuth(request, { repository, now })
-        return respond(await handleAgent(payload, { apiKey, fetchImpl }))
+        return respond(await handleAgent(payload, { ...model, fetchImpl }))
       }
       if (route === 'scan-now') {
         validateManualScanPayload(payload)
@@ -383,7 +418,7 @@ export function createHandler(env = {}, options = {}) {
         return respond(await handleUserScan(payload, {
           user,
           repository,
-          apiKey,
+          ...model,
           fetchImpl,
           sourceFetch: options.fetch,
           lookup: options.lookup,
@@ -395,7 +430,7 @@ export function createHandler(env = {}, options = {}) {
         const repository = await resolveRepository('scanRepository')
         return respond(await handleCronScan(payload, {
           repository,
-          apiKey,
+          ...model,
           fetchImpl,
           sourceFetch: options.fetch,
           lookup: options.lookup,

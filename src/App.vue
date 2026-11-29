@@ -62,6 +62,8 @@ import {
   type KuboWorkspaceRegion,
   type KuboWorkspaceState
 } from './core/kubo-canvas'
+import { getCardSizePreset } from './core/kubo-card-presets'
+import { resolveCardSizePresetId } from './core/kubo-canvas-types'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
 import {
   focusKuboAgentPreset,
@@ -106,12 +108,13 @@ const MODEL_KEY = 'studylens.model'
 const BASE_URL_KEY = 'studylens.baseUrl'
 const API_KEY_KEY = 'studylens.apiKey'
 const PROVIDER_KEY = 'studylens.provider'
-const LOCAL_MODEL = 'local-model'
+const LOCAL_MODEL = 'qwen/qwen3-vl-8b'
 const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
 const DEEPSEEK_MODEL = 'deepseek-flash'
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
-const HOSTED_API_URL = '/functions/v1/app'
-const AGENT_API_ORIGIN = ''
+const LOCAL_FUNCTION_URL = 'http://127.0.0.1:8000/functions/v1/app'
+const HOSTED_API_URL = import.meta.env.DEV ? LOCAL_FUNCTION_URL : '/functions/v1/app'
+const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
 const PUSH_ENDPOINT_KEY = 'studylens.agent.pushEndpoint.v1'
 const ANDROID_PUSH_TOKEN_KEY = 'studylens.agent.androidPushToken.v1'
 const AUTO_SCAN_INTERVAL_MS = 15 * 60 * 1000
@@ -273,9 +276,10 @@ const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
   getToken: () => agentTokenStorage.get(),
-  credentials: 'same-origin'
+  credentials: import.meta.env.DEV ? 'include' : 'same-origin',
+  timeoutMs: import.meta.env.DEV ? 90_000 : undefined
 })
-const account = useAccountController(agentState, agentClient, agentTokenStorage, identity, t)
+const account = useAccountController(agentState, agentClient, agentTokenStorage, identity, t, import.meta.env.DEV)
 const {
   accountBusy, accountCode, accountCodeSending, accountEmail, accountError, accountNotice,
   accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing,
@@ -303,8 +307,12 @@ const storedProvider = readPreference(PROVIDER_KEY)
 const initialProvider: ProviderChoice = storedProvider === 'deepseek' || storedProvider === 'lm-studio'
   ? storedProvider
   : defaultProvider
-const provider = ref<ProviderChoice>(isElectron.value ? 'deepseek' : initialProvider)
-const modelId = ref(readPreference(MODEL_KEY) || (provider.value === 'deepseek' ? DEEPSEEK_MODEL : LOCAL_MODEL))
+const useLocalBackend = import.meta.env.DEV && typeof window !== 'undefined' && window.location.hostname === '127.0.0.1'
+const provider = ref<ProviderChoice>(useLocalBackend ? 'lm-studio' : initialProvider)
+const storedModel = readPreference(MODEL_KEY)
+const modelId = ref(storedModel && storedModel !== 'local-model'
+  ? storedModel
+  : provider.value === 'deepseek' ? DEEPSEEK_MODEL : LOCAL_MODEL)
 const baseUrl = ref(readPreference(BASE_URL_KEY) || (provider.value === 'deepseek' ? DEEPSEEK_BASE_URL : LOCAL_BASE_URL))
 let sessionApiKey = ''
 try {
@@ -328,7 +336,7 @@ const service = computed(() => new AnalysisService(
           model: modelId.value.trim() || DEEPSEEK_MODEL,
           apiKey: apiKey.value.trim()
         })
-      : new HostedAnalysisProvider({ baseUrl: HOSTED_API_URL })
+      : new HostedAnalysisProvider({ baseUrl: HOSTED_API_URL, timeoutMs: import.meta.env.DEV ? 90_000 : undefined })
     : new LMStudioProvider({
         baseUrl: baseUrl.value.trim() || LOCAL_BASE_URL,
         model: modelId.value.trim() || LOCAL_MODEL
@@ -728,8 +736,35 @@ async function sendAgentMessage(message: string) {
       primaryReply = localAction.reply
       showSavedFeedback(t('canvas.updated'))
     } else {
-      const preview = content.length > 60 ? `${content.slice(0, 60)}…` : content
-      primaryReply = `我收到「${preview}」。当前对话尚未连接 Agent API。`
+      const reply = await agentClient.sendMessage({
+        message: content,
+        context: {
+          summary: scopedCards.map((card) => `${card.title} (${card.type})`).join('\n') || undefined
+        },
+        goals: agentState.value.goals.filter((goal) => goal.status === 'active').map((goal) => goal.title),
+        memories: agentState.value.memories.map((memory) => memory.content),
+        tasks: agentState.value.tasks.filter((task) => task.status === 'open').map((task) => ({
+          title: task.title,
+          dueAt: task.dueAt
+        })),
+        workspace: {
+          cards: workspace.value.cards.map((card) => {
+            const preset = getCardSizePreset(resolveCardSizePresetId(card))
+            return {
+              id: card.id,
+              type: card.type,
+              x: card.x,
+              y: card.y,
+              width: preset.width,
+              height: preset.height
+            }
+          }),
+          region: workspace.value.kuborWorkspace
+        },
+        locale: languagePreference.value === 'en' ? 'en' : 'zh'
+      })
+      commitAgentState(mergeAgentReply(loadAgentState(), reply))
+      primaryReply = reply.reply
     }
 
     const plan = createKuboReplyPlan({
@@ -739,6 +774,8 @@ async function sendAgentMessage(message: string) {
     })
     const completed = await playReplyPlan(plan, runId)
     if (completed && runId === sendRunId) flashAnswered()
+  } catch (error) {
+    agentError.value = error instanceof Error ? error.message : t('errors.agentUnavailable')
   } finally {
     if (runId === sendRunId) agentSending.value = false
   }

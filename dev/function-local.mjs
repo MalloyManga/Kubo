@@ -1,7 +1,34 @@
 import { createServer } from 'node:http'
 import { createHandler } from '../functions/handler.mjs'
+import {
+  createLocalAuthRepository,
+  createLocalNotificationRepository,
+  createLocalScanRepository,
+  createLocalStateRepository,
+  createLocalWorkspaceRepository
+} from './local-repositories.mjs'
 
-const handler = createHandler(process.env)
+const env = {
+  ...process.env,
+  APP_ORIGIN: process.env.APP_ORIGIN ?? 'http://127.0.0.1:5173',
+  APP_AUTH_SECRET: process.env.APP_AUTH_SECRET ?? 'kubo-local-only-secret',
+  MODEL_PROVIDER: 'lm-studio',
+  LM_STUDIO_BASE_URL: process.env.LM_STUDIO_BASE_URL ?? 'http://127.0.0.1:1234/v1',
+  LM_STUDIO_MODEL: process.env.LM_STUDIO_MODEL ?? 'qwen/qwen3-vl-8b'
+}
+const authRepository = createLocalAuthRepository()
+const stateRepository = createLocalStateRepository()
+const handler = createHandler(env, {
+  localMode: true,
+  authRepository,
+  stateRepository,
+  workspaceRepository: createLocalWorkspaceRepository(),
+  scanRepository: createLocalScanRepository(stateRepository),
+  notificationRepository: createLocalNotificationRepository(),
+  sendCode: async ({ email, code }) => {
+    console.log(`[Kubo local auth] ${email} code: ${code}`)
+  }
+})
 const port = Number(process.env.PORT ?? 8000)
 
 createServer(async (request, response) => {
@@ -21,5 +48,6 @@ createServer(async (request, response) => {
     response.end(JSON.stringify({ error: 'internal_error' }))
   }
 }).listen(port, '127.0.0.1', () => {
-  console.log(`Kubo function local server: http://127.0.0.1:${port}`)
+  console.log(`Kubo local function server: http://127.0.0.1:${port}`)
+  console.log(`LM Studio: ${env.LM_STUDIO_BASE_URL} (${env.LM_STUDIO_MODEL})`)
 })

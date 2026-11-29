@@ -4,6 +4,7 @@ import type {
   AgentContext,
   AgentReply,
   AgentState,
+  AgentWorkspace,
   ScanResponse,
   WebPushSubscriptionInput
 } from './agent-types'
@@ -108,6 +109,7 @@ export interface AgentChatInput {
   goals: string[]
   memories: string[]
   tasks: Array<{ title: string; dueAt: string | null }>
+  workspace?: AgentWorkspace
   locale?: AppLocale
 }
 
@@ -148,6 +150,23 @@ const contextSchema = z.object({
   translation: z.string().max(MAX_CONTENT_LENGTH).optional()
 })
 
+const workspaceSchema = z.object({
+  cards: z.array(z.object({
+    id: z.string().trim().min(1).max(128),
+    type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image']),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number().positive(),
+    height: z.number().positive()
+  })).max(500),
+  region: z.object({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    width: z.number().positive(),
+    height: z.number().positive()
+  }).nullable()
+})
+
 const taskInputSchema = z.object({
   title: z.string().trim().min(1).max(500),
   dueAt: z.string().max(100).nullable()
@@ -159,6 +178,7 @@ const agentChatSchema = z.object({
   goals: z.array(z.string().trim().min(1).max(200)).max(50),
   memories: z.array(z.string().trim().min(1).max(1_000)).max(100),
   tasks: z.array(taskInputSchema).max(100),
+  workspace: workspaceSchema.optional(),
   locale: z.enum(['en', 'zh']).optional()
 })
 
@@ -513,6 +533,16 @@ export class AgentClient {
       optionalResultResponseSchema,
       this.config
     )
+  }
+
+  async createLocalSession(): Promise<AuthSession> {
+    const response = await postApiJson(
+      '/auth/local',
+      undefined,
+      verifyCodeResponseSchema,
+      { ...this.authConfig, credentials: 'include' }
+    )
+    return response.result
   }
 
   async requestCode(email: string): Promise<AuthCodeRequestResult> {

@@ -19,7 +19,8 @@ export function useAccountController(
   agentClient: AgentClient,
   agentTokenStorage: AuthTokenStorage,
   identity: Ref<KuboIdentity>,
-  t: Composer['t']
+  t: Composer['t'],
+  localBackend = false
 ) {
   const accountEmail = ref('')
   const accountCode = ref('')
@@ -152,12 +153,16 @@ export function useAccountController(
       void refreshRemoteState()
       return
     }
-    if (!readPreference(SESSION_HINT_KEY)) return
+    if (!localBackend && !readPreference(SESSION_HINT_KEY)) return
     accountRestoring.value = true
     try {
-      const session = await agentClient.refreshSession()
-      agentTokenStorage.set(session.token)
-      accountToken.value = session.token
+      const session = accountToken.value ? null : localBackend
+        ? await agentClient.createLocalSession()
+        : await agentClient.refreshSession()
+      if (session) {
+        agentTokenStorage.set(session.token)
+        accountToken.value = session.token
+      }
       await refreshRemoteState()
     } catch {
       try { localStorage.removeItem(SESSION_HINT_KEY) } catch { /* storage is optional */ }

@@ -66,6 +66,20 @@ export interface AgentContext {
   translation?: string
 }
 
+export interface AgentWorkspaceCard {
+  id: string
+  type: 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image'
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface AgentWorkspace {
+  cards: AgentWorkspaceCard[]
+  region: { x: number; y: number; width: number; height: number } | null
+}
+
 export interface AgentReply {
   reply: string
   memories: Array<{ content: string; confidence: number }>
