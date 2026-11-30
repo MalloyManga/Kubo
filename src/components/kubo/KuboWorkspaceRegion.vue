@@ -12,6 +12,8 @@ const props = defineProps<{
   region: KuboWorkspaceRegion
   cards: CanvasCard[]
   zoom: number
+  label?: string
+  handleAvatarUrl?: string
   readLockedCardIds?: ReadonlySet<string>
 }>()
 
@@ -139,6 +141,10 @@ onBeforeUnmount(() => {
     @pointerdown="startMove"
   >
     <div
+      v-if="label"
+      class="pointer-events-none absolute -top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full bg-[#02A3FE] px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm"
+    >{{ label }}</div>
+    <div
       data-testid="kubo-workspace-move-top"
       data-no-pan
       class="pointer-events-auto absolute -top-1.5 right-0 left-0 h-3 cursor-grab active:cursor-grabbing"
@@ -170,7 +176,13 @@ onBeforeUnmount(() => {
       :class="hasLockedInsideCard ? 'cursor-default' : 'cursor-nwse-resize'"
       @pointerdown="startResize"
     >
-      <span class="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
+      <img
+        v-if="handleAvatarUrl"
+        :src="handleAvatarUrl"
+        alt=""
+        class="h-full w-full rounded-full object-cover"
+      />
+      <span v-else class="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
     </div>
   </div>
 </template>

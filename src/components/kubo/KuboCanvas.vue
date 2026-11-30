@@ -48,6 +48,8 @@ const props = withDefaults(defineProps<{
   onResizeDockOpenChange?: (open: boolean) => void
   gridColumns?: 2 | 4 | 6 | 12
   kuborWorkspace?: KuboWorkspaceRegion | null
+  workspaceLabel?: string
+  workspaceAvatarUrl?: string
   isDesktop?: boolean
   showWorkspaceToggle?: boolean
   readLockedCardIds?: ReadonlySet<string>
@@ -60,6 +62,8 @@ const props = withDefaults(defineProps<{
   showFinishButton: true,
   gridColumns: 4,
   kuborWorkspace: null,
+  workspaceLabel: '',
+  workspaceAvatarUrl: '',
   isDesktop: false,
   showWorkspaceToggle: false,
   readLockedCardIds: undefined
@@ -646,6 +650,8 @@ onBeforeUnmount(() => {
         :region="kuborWorkspace"
         :cards="cards"
         :zoom="settings.zoom"
+        :label="workspaceLabel"
+        :handle-avatar-url="workspaceAvatarUrl"
         :read-locked-card-ids="readLockedCardIds"
         @update:region="emit('update:kuborWorkspace', $event)"
         @update:cards="emit('update:cards', $event)"
