@@ -116,7 +116,7 @@ export function createDefaultCanvasSettings(): CanvasSettings {
     swapMobileActions: false,
     showWindowsSearch: true,
     desktopChatMode: 'floating',
-    themeMode: 'light',
+    themeMode: 'system',
     language: 'auto',
     personality: { ...DEFAULT_KUBO_PERSONALITY }
   }

@@ -158,8 +158,10 @@ export function useAccountController(
   async function restoreSession() {
     if (accountToken.value) {
       try { localStorage.setItem(SESSION_HINT_KEY, '1') } catch { /* storage is optional */ }
-      void refreshRemoteState()
-      return
+      const restored = await refreshRemoteState()
+      if (restored) return
+      agentTokenStorage.clear()
+      accountToken.value = ''
     }
     if (!localBackend && !readPreference(SESSION_HINT_KEY)) return
     accountRestoring.value = true

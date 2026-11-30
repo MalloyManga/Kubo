@@ -288,7 +288,7 @@ const account = useAccountController(
   agentTokenStorage,
   identity,
   t,
-  import.meta.env.DEV || import.meta.env.VITE_DEMO_AUTH === 'true',
+  true,
   import.meta.env.VITE_DEMO_AUTH !== 'true'
 )
 const {
