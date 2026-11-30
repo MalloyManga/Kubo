@@ -235,20 +235,11 @@ onBeforeUnmount(() => {
   <!-- Mobile & Tablet Liquid Glass Bottom Bar (Inline Search Morphing State Machine) -->
   <div ref="bottomBarWrapRef"
     class="pointer-events-none fixed bottom-0 inset-x-0 z-30 flex flex-col gap-2.5 px-4 pb-4 pt-2">
-    <Transition
-      enter-active-class="transition duration-360 ease-[cubic-bezier(0.16,1,0.3,1)]"
-      enter-from-class="opacity-0 translate-y-10"
-      enter-to-class="opacity-100 translate-y-0"
-      leave-active-class="transition duration-180 ease-[cubic-bezier(0.4,0,1,1)]"
-      leave-from-class="opacity-100 translate-y-0"
-      leave-to-class="opacity-0 translate-y-8"
-    >
       <KuboWidgetPickerSheet
-        v-if="addSheetOpen"
+        :open="addSheetOpen"
         @close="addSheetOpen = false"
         @select="handlePickerSelect"
       />
-    </Transition>
 
     <!-- Main 3-Slot Liquid Glass Bar (Mirrors Home ↔ Inbox state machine: Search + Kubor squeeze left; right pill expands to Search Capsule) -->
     <Transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0 translate-y-2"
