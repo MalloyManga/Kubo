@@ -47,7 +47,7 @@ function workspace() {
       desktopChatMode: 'sidebar',
       themeMode: 'light',
       language: 'auto',
-      personality: 'kubor'
+      personality: { energy: 1 }
     },
     kuborWorkspace: null
   }
@@ -57,6 +57,7 @@ test('demo workspace validates cards and settings', () => {
   const validated = validateDemoWorkspace(workspace())
   assert.equal(validated.cards[0].id, 'note-1')
   assert.equal(validated.settings.layoutMode, 'freeform')
+  assert.deepEqual(validated.settings.personality, { energy: 1 })
   assert.throws(() => validateDemoWorkspace({ ...workspace(), cards: [{ ...workspace().cards[0], type: 'unknown' }] }))
 })
 

@@ -56,7 +56,9 @@ function validateSettings(value) {
     desktopChatMode: ['sidebar', 'floating', 'fullscreen'].includes(value.desktopChatMode) ? value.desktopChatMode : 'sidebar',
     themeMode: ['light', 'dark', 'system'].includes(value.themeMode) ? value.themeMode : 'light',
     language: ['auto', 'en', 'zh'].includes(value.language) ? value.language : 'auto',
-    personality: stringValue(value.personality, 100) ? value.personality : 'kubor'
+    personality: isRecord(value.personality)
+      ? { energy: Number.isFinite(value.personality.energy) ? Math.max(0, Math.min(3, Math.round(value.personality.energy))) : 1 }
+      : { energy: 1 }
   }
   return settings
 }
