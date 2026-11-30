@@ -229,12 +229,12 @@ test('POST /auth/verify creates a user and stores only a session token hash', as
   assert.equal(Date.parse(db.tables.auth_refresh_tokens[0].expires_at) - Date.parse('2026-11-25T08:00:00Z'), 30 * 24 * 60 * 60 * 1000)
   assert.match(db.tables.auth_refresh_tokens[0].token_hash, /^[0-9a-f]{64}$/)
   const setCookie = response.headers.get('set-cookie')
-  assert.match(setCookie, /^studylens_refresh=/)
+  assert.match(setCookie, /^kubo_refresh=/)
   assert.match(setCookie, /HttpOnly/)
   assert.match(setCookie, /Path=\//)
   assert.match(setCookie, /SameSite=Lax/)
   assert.equal(setCookie.includes('Secure'), false)
-  const refreshToken = setCookie.split(';')[0].slice('studylens_refresh='.length)
+  const refreshToken = setCookie.split(';')[0].slice('kubo_refresh='.length)
   assert.equal(db.tables.auth_refresh_tokens[0].token_hash.includes(refreshToken), false)
   assert.notEqual(db.tables.auth_codes[0].consumed_at, null)
 
@@ -404,7 +404,7 @@ function refreshRequest(cookie, { origin = 'http://localhost', url = 'http://loc
 test('POST /auth/refresh rotates the refresh token and issues a 24-hour access token', async () => {
   const { db, handler, repository } = setup()
   const loggedIn = await login(handler)
-  const oldRefreshToken = loggedIn.cookie.slice('studylens_refresh='.length)
+  const oldRefreshToken = loggedIn.cookie.slice('kubo_refresh='.length)
   const oldRefreshHash = db.tables.auth_refresh_tokens[0].token_hash
 
   const response = await handler(refreshRequest(loggedIn.cookie))
@@ -418,7 +418,7 @@ test('POST /auth/refresh rotates the refresh token and issues a 24-hour access t
   assert.notEqual(db.tables.auth_refresh_tokens[0].revoked_at, null)
   assert.equal(db.tables.auth_refresh_tokens[1].revoked_at, null)
   const newCookie = response.headers.get('set-cookie')
-  const newRefreshToken = newCookie.split(';')[0].slice('studylens_refresh='.length)
+  const newRefreshToken = newCookie.split(';')[0].slice('kubo_refresh='.length)
   assert.notEqual(newRefreshToken, oldRefreshToken)
   assert.equal(db.tables.auth_refresh_tokens[1].token_hash.includes(newRefreshToken), false)
 
@@ -548,13 +548,13 @@ test('refresh rejects duplicate or malformed refresh cookies', async () => {
   const duplicate = await handler(refreshRequest(`${loggedIn.cookie}; ${loggedIn.cookie}`))
   assert.equal(duplicate.status, 400)
   assert.deepEqual(await duplicate.json(), { error: 'invalid_credentials' })
-  const malformed = await handler(refreshRequest('studylens_refresh=invalid'))
+  const malformed = await handler(refreshRequest('kubo_refresh=invalid'))
   assert.equal(malformed.status, 400)
   assert.deepEqual(await malformed.json(), { error: 'invalid_credentials' })
 
   const logout = await handler(request('/auth/logout', undefined, {
     body: '',
-    headers: { Cookie: 'studylens_refresh=invalid', Origin: 'http://localhost' }
+    headers: { Cookie: 'kubo_refresh=invalid', Origin: 'http://localhost' }
   }))
   assert.equal(logout.status, 200)
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/)

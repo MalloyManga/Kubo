@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Kubo</string>
     <string name="title_activity_main">Kubo</string>
-    <string name="package_name">com.studylens.app</string>
-    <string name="custom_url_scheme">com.studylens.app</string>
-    <string name="notification_channel_name">Study updates</string>
+    <string name="package_name">com.kubo.app</string>
+    <string name="custom_url_scheme">com.kubo.app</string>
+    <string name="notification_channel_name">Kubo updates</string>
     <string name="notification_channel_description">Important updates from Kubo</string>
 </resources>

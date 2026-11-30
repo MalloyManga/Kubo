@@ -37,4 +37,3 @@ const bridge = {
 }
 
 contextBridge.exposeInMainWorld('kubo', bridge)
-contextBridge.exposeInMainWorld('studyLens', bridge)

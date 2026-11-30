@@ -2,7 +2,7 @@
 
 > 基线：`refactor/vue-component-architecture`，提交 `8058898`。
 >
-> 本文描述当前仓库中的实现，不把设计契约或部署计划写成已上线能力。文中的“已实现”指存在可运行代码及相应测试；“已部署”另以 Qoder Sites 状态为准。当前最重要的部署边界是：**旧公开 Site 仍是在线分析 demo，新 Agent Site 已有后端数据库，但产品前端和 Function 尚未发布。**
+> 本文描述当前仓库中的实现，不把设计契约或部署计划写成已上线能力。文中的“已实现”指存在可运行代码及相应测试；“已部署”另以 Qoder Sites 状态为准。当前生产站为公开的 Kubo Site；Android 加载本地 `dist`，旧 Agent Site 及其数据库已删除。
 
 ## 1. 总体拓扑
 
@@ -16,13 +16,13 @@ flowchart TB
 
     BROWSER["浏览器 Shell<br/>Web Notification / Service Worker"]
     ELECTRON["Electron 桌面端<br/>单窗口 · 当前前端"]
-    ANDROID["Capacitor Android Shell<br/>远程 server.url · Camera · 原生通知桥接"]
+    ANDROID["Capacitor Android Shell<br/>本地 dist · Camera · 原生通知桥接"]
 
     SPA -->|"同一套前端代码"| BROWSER
     SPA -->|"同一套前端代码"| ELECTRON
     SPA -->|"同一套前端代码"| ANDROID
 
-    FUNCTION["Qoder Sites Function<br/>Deno.serve → createHandler 统一路由<br/>新 Agent Site 尚未发布"]
+    FUNCTION["Qoder Sites Function<br/>Deno.serve → createHandler 统一路由<br/>Kubo Site 生产入口"]
     DATABASE[("托管 Postgres<br/>function_backend · app.* 七张表已迁移")]
     DEEPSEEK["DeepSeek<br/>deepseek-flash"]
     EMAIL["Resend<br/>验证码投递已接线"]
@@ -55,7 +55,7 @@ flowchart TB
 | ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 入口与页面装配     | `src/main.ts`、`src/App.vue` | 创建 Vue 应用；装配截图、结果、账号、Agent、偏好和复习界面；连接 composables 与组件事件。                                                                                                                           |
 | 展示组件           | `src/components/`            | `AgentPanel`、`AccountPanel`、`CaptureOverlay`、`ImageCropOverlay`、`ResultPanel` 等负责渲染和交互；Agent 面板通过 props/emits 暴露状态与操作，不直接持有 API 客户端。                                              |
-| 组合式逻辑         | `src/composables/`           | `use-capture-analysis.ts` 处理捕获链路，`use-analysis-preferences.ts` 选择模型提供方，`use-agent.ts` 组织 Agent 状态与生命周期，`use-agent-account.ts` 处理登录和同步，`use-push-notifications.ts` 处理通知。       |
+| 组合式逻辑         | `src/composables/`           | `use-capture-analysis.ts` 处理捕获链路，`use-provider-preferences.ts` 选择模型提供方，`use-agent.ts` 组织 Agent 状态与生命周期，`use-agent-account.ts` 处理登录和同步，`use-push-notifications.ts` 处理通知。       |
 | 核心领域与基础设施 | `src/core/`                  | `types.ts`/`agent-types.ts` 定义契约，`schema.ts` 与 `agent-store.ts` 做校验和本地状态操作，`agent-client.ts`/`auth-client.ts` 封装 HTTP 与令牌，provider/cache/notifications/image-crop 等模块处理可复用基础能力。 |
 
 `App.vue` 创建并串联各个 composables，见 `src/App.vue:16-28`；核心模块不依赖 Vue 组件，组件也不直接访问数据库。共享 SPA 在 Electron 单窗口中直接运行当前前端，不复制业务实现。
@@ -92,17 +92,9 @@ Electron 主进程位于 `electron/main.cjs`，只创建一个正常桌面窗口
 
 ## 5. Android：Capacitor WebView、相机裁剪与通知
 
-### 5.1 远程 WebView
+### 5.1 Capacitor WebView
 
-`capacitor.config.ts` 将 `webDir` 设为 `dist`，同时设置：
-
-```ts
-server: {
-  url: 'https://studylens-i68p2x8jx2u.qoder.zone'
-}
-```
-
-当 `server.url` 存在时，Capacitor WebView 从该远程地址加载页面，而不是把 `dist` 作为运行时页面源。因此，`npm run android:sync` 会复制构建产物并同步原生工程，但**不会把新前端发布到该 URL**；当前 APK 仍指向旧 Site。远程页面与 `/functions/v1/app/*` 同源，有利于刷新 Cookie 和 CORS。
+`capacitor.config.ts` 设置 `appId: 'com.kubo.app'` 和 `webDir: 'dist'`，不配置 `server.url`；Capacitor WebView 直接加载应用内的 `dist` 构建产物，不依赖远端页面。
 
 ### 5.2 Capacitor Camera 与 Vue/Canvas 裁剪
 
@@ -115,7 +107,7 @@ Android 捕获入口调用 `Camera.getPhoto({ source: CameraSource.Photos, resul
 TypeScript 侧通过 `registerPlugin('AgentNotifications')` 调用 Kotlin 插件，见 `src/core/native-notifications.ts:26-71`。Kotlin 插件实现：
 
 - Android 13+ `POST_NOTIFICATIONS` 运行时权限申请与状态查询；
-- 通知渠道 `studylens.updates`；
+- 通知渠道 `kubo.updates`；
 - 本地原生通知展示，点击后回到 `MainActivity`；
 - Google Play Services 存在性检查、Firebase 初始化和 FCM Token 获取。
 
@@ -172,7 +164,7 @@ Function 入口非常薄：`functions/index.ts:1-3` 调用 `createHandler(Deno.e
 - **邮箱验证码**：六位数字，有效期 10 分钟；数据库只保存使用 `APP_AUTH_SECRET` 计算的 `HMAC-SHA-256(email + "\n" + code)`，不保存明文验证码；最多尝试 5 次，发送冷却 60 秒，消费使用条件更新避免重复使用，见 `functions/auth-handler.mjs:3-9`、`functions/auth-handler.mjs:114-151`、`functions/auth-handler.mjs:436-490`。缺少或空白 `APP_AUTH_SECRET` 时，请求和验证验证码均返回 503 `service_not_configured`。
 - **访问令牌**：随机 32 字节字节序列编码为 base64url，有效期 24 小时；服务端只保存 SHA-256 哈希，见 `functions/auth-handler.mjs:334-339`、`functions/auth-handler.mjs:396-405`。客户端保存在 `sessionStorage`，不放进 localStorage。
 - **刷新令牌**：同样使用随机 32 字节令牌，有效期 30 天；数据库只保存哈希，见 `functions/auth-handler.mjs:407-415`。
-- **刷新 Cookie**：名称为 `studylens_refresh`，属性为 `Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`；请求 URL 或配置 Origin 为 HTTPS 时附加 `Secure`，见 `functions/auth-handler.mjs:366-393`。
+- **刷新 Cookie**：名称为 `kubo_refresh`，属性为 `Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`；请求 URL 或配置 Origin 为 HTTPS 时附加 `Secure`，见 `functions/auth-handler.mjs:366-393`。
 - **轮换与重放检测**：刷新时先将旧刷新记录标记为 revoked 并立即过期，再签发新令牌对。已撤销令牌再次使用会撤销该用户全部刷新令牌，见 `functions/auth-handler.mjs:238-271`、`functions/auth-handler.mjs:478-490`。
 - **恢复与注销**：应用挂载时若无访问令牌，会尝试用刷新 Cookie 静默恢复；注销会撤销当前刷新令牌和 Bearer 对应的访问会话，见 `src/composables/use-agent-account.ts:162-180`、`functions/auth-handler.mjs:493-513`。
 
@@ -180,7 +172,7 @@ Function 入口非常薄：`functions/index.ts:1-3` 调用 `createHandler(Deno.e
 
 ## 9. Postgres 模型与 owner 隔离
 
-新 Agent Site 使用 `function_backend`，已迁移 `functions/schema.sql` 中的七张 `app.*` 表：
+`functions/schema.sql` 定义后端 `function_backend` 的七张 `app.*` 表：
 
 | 表                               | 用途                                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------ |
@@ -200,7 +192,7 @@ Schema 定义见 `functions/schema.sql:1-74`。对已经执行过旧 schema 的�
 
 Kubo 采用**本地优先、整文档覆盖、乐观并发控制**的同步方式，不是实时协同编辑。
 
-1. **localStorage 优先**：启动时从 `studylens.agent.v1` 读取并校验状态；本地操作先更新内存和 localStorage，界面不等待网络，见 `src/core/agent-store.ts:13`、`src/core/agent-store.ts:94-120`。
+1. **localStorage 优先**：启动时从 `kubo.agent.v1` 读取并校验状态；本地操作先更新内存和 localStorage，界面不等待网络，见 `src/core/agent-store.ts:13`、`src/core/agent-store.ts:94-120`。
 2. **800 ms 防抖**：深度监听 AgentState，登录后延迟 800 ms 上传，连续修改会取消旧定时器，见 `src/composables/use-agent-account.ts:7-8`、`src/composables/use-agent-account.ts:83-91`。
 3. **串行上传队列**：同一页面的读取和保存进入一个 Promise 队列；每次保存读取最近观察到的 revision，避免多个同步请求并发乱序执行，见 `src/composables/use-agent-account.ts:72-76`、`src/composables/use-agent-account.ts:93-120`。
 4. **整文档 CAS**：`PUT /state` 上传完整 JSON 文档和 base revision。服务端执行带 `owner_id + revision` 条件的原子更新并递增 revision；首次写入使用 `insertIfAbsent`，并发首次写入只允许一个 revision-zero 写入者成功，见 `functions/state-handler.mjs:168-198`。
@@ -257,36 +249,23 @@ Function 把 Web Push 订阅或 FCM Token 保存到 `app.notification_subscripti
 
 | 提供方                   | 当前角色                                                                                                    | 实现位置                                                                              |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| LM Studio                | 开发调试通路，默认地址 `http://127.0.0.1:1234/v1`；不是安装包内的产品模型。                                 | `src/core/lm-studio-provider.ts`、`src/composables/use-analysis-preferences.ts:14-18` |
+| LM Studio                | 开发调试通路，默认地址 `http://127.0.0.1:1234/v1`；不是安装包内的产品模型。                                 | `src/core/lm-studio-provider.ts`、`src/composables/use-provider-preferences.ts` |
 | DeepSeek 客户端 provider | 生产默认选择；当前标签页显式配置 Key 时直连，否则使用 hosted `/analyze`。                                   | `src/core/deepseek-provider.ts`、`src/core/openai-compatible-provider.ts`             |
 | Hosted `/analyze`        | 无客户端 Key 时的分析兜底，把图片发送到同源 Function，由服务端调用 DeepSeek。                               | `src/core/hosted-analysis-provider.ts:17-65`                                          |
 | Function DeepSeek        | `/analyze`、`/agent` 和变化来源扫描统一调用 `deepseek-flash`；Agent/扫描没有 LM Studio 或 hosted 二级回退。 | `functions/handler.mjs:302-356`、`functions/agent-handler.mjs:132-183`                |
 
-开发模式默认选择 LM Studio，生产构建默认选择 DeepSeek；Electron 与网页端共用同一套 provider 选择逻辑，见 `src/composables/use-analysis-preferences.ts:29-77`。分析结果先经 Zod schema 校验，再由共享过滤逻辑按用户水平处理，见 `src/core/analysis-service.ts:16-28`。
+开发模式默认选择 LM Studio，生产构建默认选择 DeepSeek；Electron 与网页端共用同一套 provider 选择逻辑，见 `src/composables/use-provider-preferences.ts`。分析结果先经 Zod schema 校验，再由共享过滤逻辑按用户水平处理，见 `src/core/analysis-service.ts:16-28`。
 
 **当前产品没有端侧模型。** LM Studio 运行在开发者机器上，仅用于调试；Android 包内没有 llama.cpp 或其他本地推理运行时。
 
 ## 14. 当前部署现实
 
-以下状态来自旧 Site 记录和 `agent-site/deployment-state.json`，不能由本地构建或测试结果推断。
+- **正式 Kubo Site**：`https://kubo-i68p2x8jx2u.qoder.zone`，公开访问，已于 2026-11-30 发布。
+- **Web 与桌面/Android**：Web 和 Android 使用同一套 `dist` 前端；Electron 加载本地构建。
+- **旧 Agent Site**：`agent-site/` 及其云端私有站已删除，不再作为部署入口。
+- **未上线能力**：真实邮箱登录、Web Push/FCM 外发和后台推送保持关闭；来源盯梢通过 Qoder Storage 持久化，由 GitHub Actions 每 2 小时触发。
 
-| 项目          | 旧 Kubo Site                                 | 新 Kubo Agent Site                          |
-| ------------- | ------------------------------------------------- | ------------------------------------------------ |
-| 地址          | `https://studylens-i68p2x8jx2u.qoder.zone`        | `https://studylens-agent-i68p2x8jx2u.qoder.zone` |
-| 访问/发布     | 已发布、公开                                      | 私有、未发布                                     |
-| 后端模型      | `legacy`                                          | `function_backend`，backend ready                |
-| 数据库        | 保留旧 demo 数据模型                              | 七张 `app.*` 表已成功迁移                        |
-| 产品 Function | 旧公开分析链路                                    | `functions: []`，尚未准备或发布产品 Function     |
-| 产品前端      | 旧版公开分析 demo                                 | 只有静态 bootstrap，尚未发布共享 SPA             |
-| Secrets       | 旧分析链路已有模型配置                            | `configuredSecrets: []`                          |
-| 壳层指向      | 浏览器 demo 与 Android 当前指向此地址；Electron 桌面端加载本地 `dist` | 尚未切换                                         |
-
-关键证据见 `JOURNAL.md:102-158` 和 `agent-site/deployment-state.json:7-69`。需要特别区分：
-
-- **代码已实现**：统一 Function、认证、状态、扫描、通知订阅、桌面 IPC 和 Android 插件在仓库中并可通过 mock 测试。
-- **平台已配置**：新 Site 的 `function_backend` 和七张表已就绪；revision 列仍需对旧数据库执行增量迁移。
-- **尚未上线**：新 Site 产品前端、Function、Secrets、真实邮件发送、Web Push/FCM 外发和真实端到端验收。
-- **不会自动发布**：`git push` 只更新 Git 仓库，不是 Qoder Sites 发布；`npm run build`、`cap sync` 和 Electron 打包也不会发布远端页面或 Function。
+关键证据以 Qoder Sites 控制台和 `JOURNAL.md` 的发布记录为准；`git push`、`npm run build`、`cap sync` 和 Electron 打包都不会自动发布 Qoder Site。
 
 ## 15. 构建与测试命令
 

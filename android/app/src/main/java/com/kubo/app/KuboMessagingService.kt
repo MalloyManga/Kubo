@@ -1,4 +1,4 @@
-package com.studylens.app
+package com.kubo.app
 
 import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -10,7 +10,7 @@ class KuboMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
-        private const val PREFS_NAME = "studylens_notifications"
+        private const val PREFS_NAME = "kubo_notifications"
         private const val FCM_TOKEN_KEY = "fcm_token"
 
         fun persistToken(context: Context, token: String) {

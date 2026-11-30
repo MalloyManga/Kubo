@@ -1,7 +1,7 @@
 {
   "name": "kubo",
   "version": "0.1.0",
-  "description": "AI-powered screen lens for language learning",
+  "description": "Kubo personal learning agent",
   "author": "Kubo Team",
   "private": true,
   "type": "module",

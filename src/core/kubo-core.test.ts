@@ -184,7 +184,7 @@ describe('kubo-canvas', () => {
     expect(defaults.desktopChatMode).toBe('floating')
     expect(defaults.swapMobileActions).toBe(false)
     expect(defaults.showWindowsSearch).toBe(true)
-    expect(defaults.themeMode).toBe('light')
+    expect(defaults.themeMode).toBe('system')
     expect(createDefaultWorkspace().kuborWorkspace).toBeNull()
     expect(resolveIsDarkTheme('light', true)).toBe(false)
     expect(resolveIsDarkTheme('dark', false)).toBe(true)

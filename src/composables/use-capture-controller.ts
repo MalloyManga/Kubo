@@ -39,10 +39,10 @@ export function useCaptureController(
     result.value = null
     selectionRect.value = null
     mode.value = 'selecting'
-    if (window.studyLens) {
+    if (window.kubo) {
       try {
-        await window.studyLens.setInteractive(true)
-        await window.studyLens.showCapture()
+        await window.kubo.setInteractive(true)
+        await window.kubo.showCapture()
       } catch {
         mode.value = 'error'
         errorMessage.value = t('errors.captureStartFailed')
@@ -62,14 +62,14 @@ export function useCaptureController(
   }
 
   async function handleCapture(rect: CaptureRect) {
-    if (!window.studyLens) {
+    if (!window.kubo) {
       mode.value = 'idle'
       return
     }
     selectionRect.value = rect
     mode.value = 'loading'
     try {
-      await analyzeImage(await window.studyLens.captureScreen(rect))
+      await analyzeImage(await window.kubo.captureScreen(rect))
     } catch {
       mode.value = 'error'
       errorMessage.value = t('errors.captureFailed')
@@ -121,7 +121,7 @@ export function useCaptureController(
 
   function handleCancel() {
     mode.value = 'idle'
-    if (window.studyLens) void window.studyLens.hideCapture()
+    if (window.kubo) void window.kubo.hideCapture()
   }
 
   function markKnown(word: WordAnalysis) {
@@ -139,7 +139,7 @@ export function useCaptureController(
     result.value = null
     selectionRect.value = null
     mode.value = 'idle'
-    if (window.studyLens) void window.studyLens.hideCapture()
+    if (window.kubo) void window.kubo.hideCapture()
   }
 
   return {

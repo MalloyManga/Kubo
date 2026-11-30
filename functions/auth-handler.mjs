@@ -5,7 +5,7 @@ const RESEND_COOLDOWN_MS = 60 * 1000
 const MAX_CODE_ATTEMPTS = 5
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000
-const REFRESH_COOKIE = 'studylens_refresh'
+const REFRESH_COOKIE = 'kubo_refresh'
 const MAX_COOKIE_HEADER = 8192
 
 function databaseError(error) {

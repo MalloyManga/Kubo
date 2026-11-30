@@ -233,7 +233,7 @@ Agent 与形状/颜色/方向：
 - 已按 Malloy 明确要求完成 10 个本地原子提交；当前后续改动仍未提交。所有提交均未推送，`main` 未合并。
 - 默认先创建功能分支，只暂存明确文件，不使用 `git add -A` / `git add .`。
 - 不强制推送，不修改已发布提交，不跳过 hooks。
-- `.qoder/`、`.StudyLens.qoder.site`、`agent-site/.StudyLens Agent.qoder.site`、密钥、`google-services.json`、service-account JSON、用户数据不得误提交或泄露。
+- `.qoder/`、`.StudyLens.qoder.site`、密钥、`google-services.json`、service-account JSON、用户数据不得误提交或泄露。
 - Qoder Site 改名属于后续 Session 的展示层任务；运行标识、数据库、Secrets、部署和迁移必须单独批准。
 - 后台 Session 不能被主 Session 擅自停止，除非 Malloy 明确要求。
 

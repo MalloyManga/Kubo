@@ -6,10 +6,10 @@ export type DeviceKind = 'desktop' | 'tablet' | 'phone'
 export function usePlatform() {
   const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
   const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
-  const isElectron = computed(() => Boolean(window.kubo || window.studyLens))
+  const isElectron = computed(() => Boolean(window.kubo))
   const isAndroid = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
   const isWindowsElectron = computed(() => (
-    isElectron.value && (window.kubo?.os ?? window.studyLens?.os) === 'win32'
+    isElectron.value && window.kubo?.os === 'win32'
   ))
   const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const deviceKind = computed<DeviceKind>(() => {

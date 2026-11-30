@@ -1,4 +1,4 @@
-package com.studylens.app;
+package com.kubo.app;
 
 import com.getcapacitor.BridgeActivity;
 

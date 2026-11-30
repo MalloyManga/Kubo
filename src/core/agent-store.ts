@@ -10,8 +10,8 @@ import type {
   AgentTask
 } from './agent-types'
 
-export const AGENT_STORAGE_KEY = 'studylens.agent.v1'
-export const AGENT_STATE_EVENT = 'studylens:agent-state'
+export const AGENT_STORAGE_KEY = 'kubo.agent.v1'
+export const AGENT_STATE_EVENT = 'kubo:agent-state'
 
 type AgentStorage = Pick<Storage, 'getItem' | 'setItem'>
 

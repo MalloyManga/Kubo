@@ -60,18 +60,13 @@ Agent 对话 → 长期记忆 / 学习目标 / 待办任务
 | 邮箱验证码认证 | 本地代码与测试已完成，未部署 | `functions/auth-handler.mjs`、`dev/auth.test.mjs` |
 | Resend 验证码投递 | 本地 provider 已接入 Function 入口，未部署 | `functions/email-provider.mjs`、`functions/index.ts` |
 | 状态 `revision` 与 CAS | 本地代码与并发测试已完成，未部署 | `functions/state-handler.mjs`、`dev/state.test.mjs` |
-| 新 Agent Site 数据库 | `function_backend` 和八张业务表已迁移 | `agent-site/deployment-state.json`、`functions/schema.sql` |
-| 新 Agent Site 产品 Function | 未准备、未发布 | `functions: []` |
-| 新 Agent Site 产品前端 | 仅有静态 bootstrap，共享 SPA 未发布 | `agent-site/`、部署记录 |
-| 新 Agent Site Secrets | 尚未配置发布 | `configuredSecrets: []` |
 | Gemini 学习界面 / Widget 网格 | 已集成 | `src/components/kubo/*`、`src/core/kubo-canvas.ts`、`functions/workspace-handler.mjs` |
 
-### 2.2 两个 Site 的边界
+### 2.2 正式 Site
 
-- **旧公开 Kubo Site**：`https://studylens-i68p2x8jx2u.qoder.zone`，当前是在线分析 demo。Android 远程 WebView 仍指向这里；Electron 桌面端已改为加载本地 `dist/index.html`。
-- **新 Kubo Agent Site**（平台显示名已改为 Kubo）：`https://studylens-agent-i68p2x8jx2u.qoder.zone`，当前私有、未发布。数据库已就绪，但产品 Function、前端和 Secrets 尚未发布。
+- **Kubo Site**：`https://kubo-i68p2x8jx2u.qoder.zone`，公开访问；Web 与 Android 使用同一套前端，Electron 加载本地 `dist/index.html`。
 
-部署状态记录见 [`agent-site/deployment-state.json`](agent-site/deployment-state.json)。构建、测试、`cap sync`、Electron 打包和 Git 推送都不会自动发布 Qoder Site。
+构建、测试、`cap sync`、Electron 打包和 Git 推送都不会自动发布 Qoder Site。
 
 > 当前分支为 `fix/email-login-state-concurrency`，本文描述的邮件 provider、状态 revision/CAS 和新增迁移均以该分支的当前工作区为准。
 
@@ -231,9 +226,6 @@ flowchart TB
 ├── public/                      # sw.js 等静态资源
 ├── dev/                         # 本地 Function server 与后端测试
 ├── docs/                        # 架构、用户指南和产品计划
-├── agent-site/                  # 新 Agent Site bootstrap 与部署记录
-├── qa/                          # 手工验收脚本
-├── demo-fixtures/               # 演示素材
 ├── dist/                        # Vite 构建产物（忽略）
 ├── release/                     # 桌面打包产物（忽略）
 ├── package.json                 # 依赖与 npm scripts
@@ -242,7 +234,7 @@ flowchart TB
 └── electron-builder.yml         # Electron 打包配置
 ```
 
-`.StudyLens.qoder.site` 与 `agent-site/.StudyLens Agent.qoder.site` 是平台生成/维护的 Site 描述文件，不是应用源码，不应在普通功能提交中顺手修改。
+`.StudyLens.qoder.site` 是平台生成/维护的 Site 描述文件，不是应用源码，不应在普通功能提交中顺手修改。
 
 ## 7. 环境准备
 
@@ -397,7 +389,7 @@ Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `s
 
 [`capacitor.config.ts`](capacitor.config.ts) 设置：
 
-- `appId`：`com.studylens.app`；
+- `appId`：`com.kubo.app`；
 - `webDir`：`dist`；
 - `server.url`：旧公开 Kubo Site。
 
@@ -413,14 +405,14 @@ Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `s
 
 ### 12.3 Kotlin 通知与 FCM
 
-- `AgentNotificationsPlugin.kt` 实现 Android 13+ 通知权限、`studylens.updates` 渠道、原生通知展示和点击返回 `MainActivity`。
+- `AgentNotificationsPlugin.kt` 实现 Android 13+ 通知权限、`kubo.updates` 渠道、原生通知展示和点击返回 `MainActivity`。
 - 同一插件检查 Google Play Services、初始化 Firebase 并获取 FCM Token。
 - `KuboMessagingService.kt` 在 Token 更新时保存到私有 SharedPreferences。
 - Manifest 已声明 `INTERNET`、`POST_NOTIFICATIONS` 和 Firebase Messaging Service。
 
 真实 FCM 需要：
 
-- 匹配 `com.studylens.app` 的 Firebase 项目配置 `android/app/google-services.json`；
+- 匹配 `com.kubo.app` 的 Firebase 项目配置 `android/app/google-services.json`；
 - 安装了 Google Play Services 的设备；
 - 可用的服务端发送凭据；
 - 已部署的订阅 API 和外发实现。
@@ -459,7 +451,7 @@ Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `s
 
 - 请求头：`Authorization: Bearer <access-token>`。
 - 访问令牌：随机 32 字节，base64url 编码，有效期 24 小时；数据库仅存 SHA-256 哈希。
-- 刷新 Cookie：`studylens_refresh`，`HttpOnly`、`SameSite=Lax`、`Path=/`、有效期 30 天；HTTPS 环境附加 `Secure`。
+- 刷新 Cookie：`kubo_refresh`，`HttpOnly`、`SameSite=Lax`、`Path=/`、有效期 30 天；HTTPS 环境附加 `Secure`。
 - 验证码：六位数字，10 分钟有效；数据库保存以 `APP_AUTH_SECRET` 为密钥的 HMAC-SHA-256 摘要，而非明文。
 - 刷新和注销额外要求 Origin 存在，并匹配请求 Origin 或 `APP_ORIGIN`。
 - 已撤销刷新令牌被再次使用会触发该用户全部刷新令牌撤销。
@@ -531,7 +523,7 @@ Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `s
 
 ### 14.1 数据模型
 
-新 Agent Site 使用 `function_backend`，`functions/schema.sql` 定义 `app` schema 下七张表：
+`functions/schema.sql` 定义 `app` schema 下七张表，面向 `function_backend`：
 
 | 表 | 用途 |
 |---|---|
@@ -549,7 +541,7 @@ Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `s
 
 ### 14.2 上线前必须应用的增量迁移
 
-新 Agent Site 的原始七张表已于 2026-11-25 迁移，但当前 revision 契约新增了 `app.agent_state.revision`。
+原始七张表已于 2026-11-25 迁移到旧 Agent Site；该站已删除，当前 revision 契约新增了 `app.agent_state.revision`，重新部署数据库前必须先应用迁移。
 
 部署前必须对已经迁移的数据库**一次性执行**：
 
@@ -577,7 +569,7 @@ Electron 窗口保持 `contextIsolation: true`、`nodeIntegration: false` 和 `s
 
 ### 16.1 已知限制
 
-- 新 Agent Site 产品 Function、前端和 Secrets 尚未发布。
+- 真实邮箱登录、Web Push/FCM 后台推送保持关闭。
 - 原始数据库已迁移，但 revision 增量迁移仍需在部署前应用一次。
 - Resend 只在代码中接线，真实发信、送达和跨浏览器持久登录尚未验收。
 - Cron 端点已实现，但没有生产定时器；不能声称页面关闭后会自动巡检。

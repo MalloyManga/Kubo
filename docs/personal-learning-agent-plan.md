@@ -126,7 +126,7 @@ export interface AgentReply {
 }
 ```
 
-本地存储键：`studylens.agent.v1`。
+本地存储键：`kubo.agent.v1`。
 
 ## 6. API 契约
 

@@ -46,7 +46,6 @@ Kubo 使用一个权威源码树：
 
 - `.qoder/`
 - `.StudyLens.qoder.site`
-- `agent-site/.StudyLens Agent.qoder.site`
 - 密钥、`.env`、`google-services.json`
 - service-account JSON
 - 用户数据

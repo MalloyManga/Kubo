@@ -6,7 +6,7 @@ import {
 } from './agent-client'
 import type { ScanResponse, WebPushSubscriptionInput } from './agent-types'
 
-export const AUTH_SESSION_STORAGE_KEY = 'studylens.auth.session.v1'
+export const AUTH_SESSION_STORAGE_KEY = 'kubo.auth.session.v1'
 
 export interface AuthTokenStorage {
   get(): string | null

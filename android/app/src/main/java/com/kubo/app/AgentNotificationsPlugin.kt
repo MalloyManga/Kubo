@@ -1,4 +1,4 @@
-package com.studylens.app
+package com.kubo.app
 
 import android.Manifest
 import android.app.PendingIntent
@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 )
 class AgentNotificationsPlugin : Plugin() {
     companion object {
-        private const val CHANNEL_ID = "studylens.updates"
+        private const val CHANNEL_ID = "kubo.updates"
         private const val NOTIFICATIONS_ALIAS = "notifications"
     }
 

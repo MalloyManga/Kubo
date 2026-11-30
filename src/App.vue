@@ -596,7 +596,7 @@ watch(level, (value) => {
   profile.value = { ...profile.value, level: value }
 })
 
-type AgentBridge = NonNullable<Window['studyLens']> & {
+type AgentBridge = NonNullable<Window['kubo']> & {
   showAgent: () => Promise<void>
   hideAgent: () => Promise<void>
   getAgentContext: () => Promise<AnalysisResult | null>
@@ -605,7 +605,7 @@ type AgentBridge = NonNullable<Window['studyLens']> & {
 }
 
 function electronBridge(): AgentBridge | undefined {
-  return window.studyLens as AgentBridge | undefined
+  return window.kubo as AgentBridge | undefined
 }
 
 function commitAgentState(next: AgentState) {
@@ -1074,7 +1074,7 @@ onMounted(() => {
   void loadDemoWorkspace().then(ensureBookmarkPreviews)
   void ensureBookmarkPreviews()
   document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
-  unsubscribeCapture = window.studyLens?.onCaptureTriggered(() => void startCapture())
+  unsubscribeCapture = window.kubo?.onCaptureTriggered(() => void startCapture())
   if (isStandaloneAgent.value) {
     unsubscribeAgentContext = electronBridge()?.onAgentContext((context) => {
       standaloneAgentContext.value = context

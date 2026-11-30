@@ -173,6 +173,15 @@ Updated: 2026-11-30
 - Production preset login restores or recreates the Agent session automatically, and the default theme follows the system.
 - Picker blur transitions and safe Markdown chat rendering apply to production.
 
+### D-028 StudyLens remnant purge
+
+- Status: Locked on 2026-12-01.
+- All StudyLens-era artifacts are removed: `qa/`, `demo/`, `demo-fixtures/`, unused legacy components, and the old private Agent Site (`agent-site/` plus its cloud project).
+- Android and Electron identity is `com.kubo.app`; the new APK is a separate app identity from the old `com.studylens.app` build.
+- Internal storage keys, agent event name, auth session key, and refresh cookie use the `kubo` prefix without migration. Local sessions and preferences reset; the canvas template remains under `kubo.workspace.v1`.
+- The production Kubo Site URL `https://kubo-i68p2x8jx2u.qoder.zone` and its protected root descriptor are unchanged; cleanup alone does not republish the Site.
+- Historical JOURNAL entries and the protected descriptor filename keep the old name as factual records, not product branding.
+
 ## Superseded Decisions
 
 ### D-013 Public demo layout — Superseded

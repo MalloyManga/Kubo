@@ -3,7 +3,7 @@
 - 记录日期：2026-11-24
 - 项目：Kubo
 - 当前项目路径：`/Users/malloy/Projects/waterProj`
-- 分支：`feat/studylens-mvp`
+- 分支：`main`
 - 用途：比赛期间构建和真机验证 Android APK
 - 赛后要求：由 Malloy 确认后清除本次安装的环境和缓存
 
@@ -61,7 +61,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 
 - APK：`android/app/build/outputs/apk/debug/app-debug.apk`
 - 大小：约 7.9MB
-- 包名：`com.studylens.app`
+- 包名：`com.kubo.app`
 - versionName：`1.0`
 - minSdk：24
 - targetSdk / compileSdk：36
@@ -70,14 +70,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 
 ## Windows 打包产物
 
-- 目录：`release/StudyLens-0.1.0-win-x64/`
-- ZIP：`release/StudyLens-0.1.0-win-x64.zip`（约 156MB）
-- 可执行文件：`StudyLens.exe`
-- 架构：PE32+ x86-64
-- 构建方式：官方 Electron 45.4.1 win32-x64 ZIP + 已验证的 `app.asar`
-- 代理：`http://127.0.0.1:7897`
-- 原因：electron-builder 的 Node 下载器持续 TLS 断流，`curl` 走代理稳定
-- 状态：已在 Mac 上核验文件架构和 ZIP 内容，尚未在 Windows 真机运行
+旧桌面产物已删除。当前输出目录与产物命名以 `electron-builder.yml` 为准，构建命令为 `npm run desktop:build:win`。
 
 ## LM Studio 实测
 
