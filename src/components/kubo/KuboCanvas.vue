@@ -869,23 +869,15 @@ onBeforeUnmount(() => {
         </div>
       </Transition>
 
-      <Transition
-        enter-active-class="transition duration-360 ease-[cubic-bezier(0.16,1,0.3,1)]"
-        enter-from-class="opacity-0 translate-y-10"
-        enter-to-class="opacity-100 translate-y-0"
-        leave-active-class="transition duration-180 ease-[cubic-bezier(0.4,0,1,1)]"
-        leave-from-class="opacity-100 translate-y-0"
-        leave-to-class="opacity-0 translate-y-8"
-      >
-        <KuboWidgetPickerSheet
-          v-if="showBottomAddButton && showAddMenu"
-          :show-workspace="showWorkspaceToggle"
-          :workspace-active="Boolean(kuborWorkspace)"
-          @close="showAddMenu = false"
-          @select="addCard($event.type, $event.overrides)"
-          @toggle-workspace="toggleWorkspace"
-        />
-      </Transition>
+      <KuboWidgetPickerSheet
+        v-if="showBottomAddButton"
+        :open="showAddMenu"
+        :show-workspace="showWorkspaceToggle"
+        :workspace-active="Boolean(kuborWorkspace)"
+        @close="showAddMenu = false"
+        @select="addCard($event.type, $event.overrides)"
+        @toggle-workspace="toggleWorkspace"
+      />
 
       <button
         v-if="showBottomAddButton"

@@ -21,9 +21,11 @@ import KuboWidgetPreview from './KuboWidgetPreview.vue'
 
 const { t } = useI18n()
 const props = withDefaults(defineProps<{
+  open?: boolean
   showWorkspace?: boolean
   workspaceActive?: boolean
 }>(), {
+  open: false,
   showWorkspace: false,
   workspaceActive: false
 })
@@ -121,10 +123,20 @@ function choose(type: CanvasCardType, overrides?: Record<string, unknown>) {
   <Teleport to="body">
     <div
       data-testid="widget-picker-overlay"
-      class="pointer-events-auto fixed inset-0 z-[80] flex items-end justify-center"
+      :aria-hidden="!open"
+      :inert="!open"
+      class="fixed inset-0 z-[80] flex items-end justify-center transition-opacity duration-300 ease-out"
+      :class="open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'"
     >
-      <div class="absolute inset-0 bg-zinc-950/20 backdrop-blur-[10px]" @click="emit('close')"></div>
-      <section class="kubo-glass relative z-10 mx-auto flex h-[76dvh] min-h-[480px] max-h-[820px] w-[82vw] max-w-[1600px] flex-col overflow-hidden rounded-t-[32px] border-x border-t border-white/70 shadow-[0_-20px_70px_rgba(24,24,27,0.18)] dark:border-white/10 dark:shadow-[0_-24px_80px_rgba(0,0,0,0.5)]">
+      <div
+        class="widget-picker-backdrop absolute inset-0 bg-zinc-950/20 transition-[backdrop-filter,background-color] duration-300 ease-out"
+        :class="open ? 'backdrop-blur-[10px]' : 'backdrop-blur-0'"
+        @click="emit('close')"
+      ></div>
+      <section
+        class="kubo-glass relative z-10 mx-auto flex h-[76dvh] min-h-[480px] max-h-[820px] w-[82vw] max-w-[1600px] flex-col overflow-hidden rounded-t-[32px] border-x border-t border-white/70 shadow-[0_-20px_70px_rgba(24,24,27,0.18)] transition-transform duration-300 ease-out dark:border-white/10 dark:shadow-[0_-24px_80px_rgba(0,0,0,0.5)]"
+        :class="open ? 'translate-y-0' : 'translate-y-full'"
+      >
       <header class="flex shrink-0 items-center justify-center px-4 pt-3 pb-2">
         <div class="h-1 w-10 rounded-full bg-zinc-300 dark:bg-white/20"></div>
       </header>

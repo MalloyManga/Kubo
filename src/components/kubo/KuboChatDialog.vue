@@ -5,6 +5,7 @@ import { ArrowUp, Camera as CameraIcon, FileText, ImagePlus, Link2, Plus, Square
 import type { AgentState, AgentToolEvent } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { KuboOrbState } from '../../core/kubo-lottie'
+import { renderMarkdown } from '../../core/markdown'
 import { getAvatarInitials } from '../../core/kubo-username'
 import { useChatAttachments } from '../../composables/use-chat-attachments'
 import KuboToolActivity from './KuboToolActivity.vue'
@@ -280,10 +281,13 @@ function formatTime(iso: string): string {
               :class="msg.role === 'user' ? 'items-end' : 'items-start'"
             >
               <div
-                class="rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
-                :class="msg.role === 'user'
-                  ? 'bg-zinc-900 text-white dark:bg-[#02A3FE]'
-                  : 'bg-white text-zinc-800 shadow-[0_2px_10px_rgba(24,24,27,0.05)] dark:bg-[#1b1c20] dark:text-zinc-100'"
+                v-if="msg.role === 'agent'"
+                class="chat-markdown rounded-2xl bg-white px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 shadow-[0_2px_10px_rgba(24,24,27,0.05)] dark:bg-[#1b1c20] dark:text-zinc-100"
+                v-html="renderMarkdown(msg.content)"
+              ></div>
+              <div
+                v-else
+                class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-[#02A3FE]"
               >
                 {{ msg.content }}
               </div>
@@ -495,3 +499,57 @@ function formatTime(iso: string): string {
     </Transition>
   </Teleport>
 </template>
+
+<style scoped>
+.chat-markdown :deep(p) {
+  margin: 0 0 0.5em;
+}
+.chat-markdown :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.chat-markdown :deep(h1),
+.chat-markdown :deep(h2),
+.chat-markdown :deep(h3) {
+  margin: 0.4em 0 0.25em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.chat-markdown :deep(ul),
+.chat-markdown :deep(ol) {
+  margin: 0.25em 0 0.5em;
+  padding-left: 1.25em;
+}
+.chat-markdown :deep(ul) {
+  list-style: disc;
+}
+.chat-markdown :deep(ol) {
+  list-style: decimal;
+}
+.chat-markdown :deep(li) {
+  margin: 0.15em 0;
+}
+.chat-markdown :deep(a) {
+  color: #02a3fe;
+  text-decoration: underline;
+}
+.chat-markdown :deep(code) {
+  border-radius: 0.25rem;
+  background: rgb(0 0 0 / 6%);
+  padding: 0.1em 0.3em;
+  font-size: 0.92em;
+}
+.chat-markdown :deep(pre) {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 6%);
+  padding: 0.6rem;
+}
+.chat-markdown :deep(blockquote) {
+  margin: 0.4em 0;
+  border-left: 2px solid rgb(2 163 254 / 45%);
+  padding-left: 0.6rem;
+  color: rgb(113 113 122);
+}
+</style>
+
