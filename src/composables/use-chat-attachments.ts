@@ -45,10 +45,22 @@ export function useChatAttachments(t: Composer['t']) {
     pendingAttachments.value = pendingAttachments.value.filter((attachment) => attachment.id !== id)
   }
 
-  function addLink(raw: string): string | null {
+  function normalizeLinkUrl(raw: string): string | null {
     const value = raw.trim()
-    if (!value) return null
-    const url = /^https?:\/\//i.test(value) ? value : `https://${value}`
+    if (!value || /\s/.test(value)) return null
+    const candidate = /^https?:\/\//i.test(value) ? value : `https://${value}`
+    try {
+      const url = new URL(candidate)
+      if (!url.hostname.includes('.') || !['http:', 'https:'].includes(url.protocol)) return null
+    } catch {
+      return null
+    }
+    return candidate
+  }
+
+  function addLink(raw: string): string | null {
+    const url = normalizeLinkUrl(raw)
+    if (!url) return null
     pendingAttachments.value = [...pendingAttachments.value, {
       id: `link-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
       kind: 'link',

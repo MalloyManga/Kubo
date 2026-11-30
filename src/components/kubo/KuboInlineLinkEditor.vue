@@ -111,10 +111,10 @@ function createToken(link: InlineLinkAttachment): HTMLElement {
   return token
 }
 
-function insertLink(raw: string, emitAdd = true, existing?: InlineLinkAttachment) {
+function insertLink(raw: string, emitAdd = true, existing?: InlineLinkAttachment): boolean {
   const url = normalizeUrl(raw)
   const editor = editorRef.value
-  if (!url || !editor) return
+  if (!url || !editor) return false
   const link: InlineLinkAttachment = existing ?? {
     id: `link-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     url,
@@ -136,6 +136,7 @@ function insertLink(raw: string, emitAdd = true, existing?: InlineLinkAttachment
   if (emitAdd) emit('add-link', link)
   syncText()
   editor.focus()
+  return true
 }
 
 function removeLink(id: string) {
@@ -267,7 +268,7 @@ onMounted(() => {
   for (const link of props.links) insertLink(link.url, false, link)
 })
 
-defineExpose({ clear, focus, insertLink })
+defineExpose({ clear, focus, insertLink, insertText })
 </script>
 
 <template>

@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowUp,
-  Camera as CameraIcon,
   Check,
   FileText,
   ImagePlus,
@@ -72,11 +71,12 @@ const listRef = ref<HTMLElement | null>(null)
 const editorRef = ref<InstanceType<typeof KuboInlineLinkEditor> | null>(null)
 const imageInputRef = ref<HTMLInputElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const composerWrapRef = ref<HTMLElement | null>(null)
 const menuRef = ref<HTMLElement | null>(null)
+const panelRef = ref<HTMLElement | null>(null)
 const showAttachMenu = ref(false)
 const showLinkComposer = ref(false)
 const linkDraft = ref('')
+let modeAnimation: Animation | null = null
 const attachments = useChatAttachments(t)
 const { pendingAttachments, attachmentError } = attachments
 const activityText = ref('')
@@ -141,25 +141,82 @@ function submitMessage(text?: string) {
 }
 
 function addLinkAttachment() {
-  const url = attachments.addLink(linkDraft.value)
-  if (!url) return
+  if (!editorRef.value?.insertLink(linkDraft.value)) return
   linkDraft.value = ''
   showLinkComposer.value = false
   showAttachMenu.value = false
-  editorRef.value?.insertLink(url)
 }
 
 function addInlineLink(attachment: { id: string; url: string; name: string }) {
   pendingAttachments.value = [...pendingAttachments.value, { id: attachment.id, kind: 'link', name: attachment.name, url: attachment.url }]
 }
 
+function applyQuickAction(label: string) {
+  const editor = editorRef.value
+  if (!editor) {
+    draft.value = label
+    return
+  }
+  editor.insertText(draft.value.trim() ? ` ${label}` : label)
+  void nextTick(() => editor.focus())
+}
+
 function removeAttachment(id: string) {
   attachments.removeAttachment(id)
 }
 
-function setMode(next: DesktopChatMode) {
+async function setMode(next: DesktopChatMode) {
+  if (next === props.mode) {
+    showModeMenu.value = false
+    return
+  }
+  const panel = panelRef.value
+  const before = panel?.getBoundingClientRect() ?? null
+  modeAnimation?.cancel()
+  modeAnimation = null
   emit('update:mode', next)
   showModeMenu.value = false
+  await nextTick()
+  if (!panel || !before || !panel.isConnected) return
+  const after = panel.getBoundingClientRect()
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || after.width === 0 || after.height === 0) return
+  modeAnimation = panel.animate([
+    {
+      transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})`,
+      transformOrigin: 'top left'
+    },
+    { transform: 'translate(0, 0) scale(1, 1)', transformOrigin: 'top left' }
+  ], {
+    duration: 240,
+    easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+  })
+  modeAnimation.onfinish = () => {
+    modeAnimation = null
+  }
+}
+
+function collapseToOrb() {
+  const panel = panelRef.value
+  modeAnimation?.cancel()
+  modeAnimation = null
+  if (!panel || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    emit('close')
+    return
+  }
+  const rect = panel.getBoundingClientRect()
+  if (!rect.width || !rect.height) {
+    emit('close')
+    return
+  }
+  const size = 64
+  const gap = 24
+  const targetLeft = window.innerWidth - gap - size
+  const targetTop = window.innerHeight - gap - size
+  panel.style.setProperty('--chat-close-x', `${targetLeft - rect.left}px`)
+  panel.style.setProperty('--chat-close-y', `${targetTop - rect.top}px`)
+  panel.style.setProperty('--chat-close-scale-x', String(size / rect.width))
+  panel.style.setProperty('--chat-close-scale-y', String(size / rect.height))
+  emit('close')
 }
 
 function handleDocumentClick(event: MouseEvent) {
@@ -173,8 +230,11 @@ function handleDocumentClick(event: MouseEvent) {
 function handleDocumentPointerDown(event: PointerEvent) {
   if (!showAttachMenu.value && !showLinkComposer.value) return
   const target = event.target as Node | null
-  if (composerWrapRef.value && target && !composerWrapRef.value.contains(target)) {
+  if (!target) return
+  if (showAttachMenu.value && !document.querySelector('[data-testid="chat-attachment-menu"]')?.contains(target)) {
     showAttachMenu.value = false
+  }
+  if (showLinkComposer.value && !document.querySelector('[data-testid="chat-link-attachment-box"]')?.contains(target)) {
     showLinkComposer.value = false
   }
 }
@@ -187,7 +247,7 @@ function handleEscape(event: KeyboardEvent) {
     } else if (showModeMenu.value) {
       showModeMenu.value = false
     } else {
-      emit('close')
+      collapseToOrb()
     }
   }
 }
@@ -220,17 +280,18 @@ function formatTime(iso: string): string {
     enter-active-class="transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
     enter-from-class="opacity-0 translate-y-3 scale-95"
     enter-to-class="opacity-100 translate-y-0 scale-100"
-    leave-active-class="transition duration-150 ease-in"
-    leave-from-class="opacity-100 translate-y-0 scale-100"
-    leave-to-class="opacity-0 translate-y-2 scale-95"
+    leave-active-class="chat-panel-leave-active"
+    leave-from-class="chat-panel-leave-from"
+    leave-to-class="chat-panel-leave-to"
   >
     <aside
+      ref="panelRef"
       v-if="open"
       role="region"
       :aria-label="t('chat.desktopRegion')"
       data-testid="kubo-desktop-chat"
       :data-chat-mode="mode"
-      class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-all duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
+      class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-shadow duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
       :class="[
         mode === 'sidebar'
           ? 'relative z-30 h-dvh w-[390px] shrink-0 shadow-[-10px_0_30px_rgba(24,24,27,0.06)] dark:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
@@ -323,7 +384,7 @@ function formatTime(iso: string): string {
             :title="t('chat.minimize')"
             :aria-label="t('chat.minimize')"
             class="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
-            @click="emit('close')"
+            @click="collapseToOrb"
           >
             <Minus class="h-4 w-4" />
           </button>
@@ -385,7 +446,7 @@ function formatTime(iso: string): string {
               :key="item.label"
               type="button"
               class="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-zinc-700 transition hover:bg-[#f5f5f2] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-[#27282e] dark:hover:text-white"
-              @click="submitMessage(item.label)"
+              @click="applyQuickAction(item.label)"
             >
               <component :is="item.icon" class="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
               <span class="truncate">{{ item.label }}</span>
@@ -462,7 +523,7 @@ function formatTime(iso: string): string {
     </div>
 
     <!-- Bottom Notion-Style Composer -->
-    <div ref="composerWrapRef" class="shrink-0 p-3 pt-1" :class="mode === 'fullscreen' ? 'pb-8' : ''">
+    <div class="shrink-0 p-3 pt-1" :class="mode === 'fullscreen' ? 'pb-8' : ''">
       <div class="mx-auto w-full" :class="mode === 'fullscreen' ? 'max-w-2xl' : ''">
         <div
           v-if="stackedAttachments.length > 0"
@@ -542,15 +603,6 @@ function formatTime(iso: string): string {
               data-testid="chat-attachment-menu"
               class="kubo-glass absolute bottom-full left-0 z-40 mb-2 flex w-44 flex-col rounded-3xl p-1.5"
             >
-              <button
-                type="button"
-                data-testid="attach-camera-btn"
-                class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
-                @click="attachments.takePhoto()"
-              >
-                <CameraIcon class="h-4 w-4 text-[#02A3FE]" />
-                <span>{{ t('chat.photo') }}</span>
-              </button>
               <button
                 type="button"
                 data-testid="attach-image-btn"
@@ -707,6 +759,18 @@ function formatTime(iso: string): string {
   border-left: 2px solid rgb(2 163 254 / 45%);
   padding-left: 0.6rem;
   color: rgb(113 113 122);
+}
+.chat-panel-leave-active {
+  transform-origin: top left;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-in;
+}
+.chat-panel-leave-from {
+  transform: translate(0, 0) scale(1, 1);
+  opacity: 1;
+}
+.chat-panel-leave-to {
+  transform: translate(var(--chat-close-x, 0px), var(--chat-close-y, 0px)) scale(var(--chat-close-scale-x, 1), var(--chat-close-scale-y, 1));
+  opacity: 0;
 }
 </style>
 
