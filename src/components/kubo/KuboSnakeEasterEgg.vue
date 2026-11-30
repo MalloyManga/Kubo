@@ -5,6 +5,7 @@ import {
   createSnakeGame,
   findSnakeAvatarCell,
   isDesktopPointerPlatform,
+  snakeCellKey,
   type SnakeDirection,
   type SnakeGame,
   type SnakePoint,
@@ -116,7 +117,36 @@ function readVisibleCardRects(viewportRect: DOMRect): SnakeRect[] {
   return rectangles
 }
 
-function readBoard(): BoardSnapshot | null {
+function readInteractiveBlockedCells(
+  viewport: HTMLElement,
+  viewportRect: DOMRect,
+  columns: number,
+  rows: number
+): Set<string> {
+  const blocked = new Set<string>()
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      const left = viewportRect.left + x * CELL_SIZE + CELL_SIZE / 2
+      const top = viewportRect.top + y * CELL_SIZE + CELL_SIZE / 2
+      if (left < 0 || top < 0 || left >= window.innerWidth || top >= window.innerHeight) {
+        blocked.add(`${x},${y}`)
+        continue
+      }
+      const element = document.elementFromPoint(left, top)
+      if (!element) {
+        blocked.add(`${x},${y}`)
+        continue
+      }
+      if (element === viewport) continue
+      if (!viewport.contains(element) || element.closest('[data-card-id], [data-no-pan], button, input, textarea, select, a')) {
+        blocked.add(`${x},${y}`)
+      }
+    }
+  }
+  return blocked
+}
+
+function readBoard(includeUi = false): BoardSnapshot | null {
   const viewport = document.querySelector<HTMLElement>(kuboTestIdSelector(KUBO_TEST_IDS.canvasViewport))
   if (!viewport) return null
   const rect = viewport.getBoundingClientRect()
@@ -124,6 +154,10 @@ function readBoard(): BoardSnapshot | null {
   const columns = Math.floor(rect.width / CELL_SIZE)
   const rows = Math.floor(rect.height / CELL_SIZE)
   const cardRects = readVisibleCardRects(rect)
+  const blockedCells = buildSnakeBlockedCells(columns, rows, CELL_SIZE, cardRects)
+  if (includeUi) {
+    for (const key of readInteractiveBlockedCells(viewport, rect, columns, rows)) blockedCells.add(key)
+  }
   return {
     left: rect.left,
     top: rect.top,
@@ -131,16 +165,16 @@ function readBoard(): BoardSnapshot | null {
     height: rect.height,
     columns,
     rows,
-    blockedCells: buildSnakeBlockedCells(columns, rows, CELL_SIZE, cardRects)
+    blockedCells
   }
 }
 
 function placeAvatar() {
   if (phase.value !== 'idle') return
-  const nextBoard = readBoard()
+  const nextBoard = readBoard(true)
   board.value = nextBoard
   avatarCell.value = nextBoard
-    ? findSnakeAvatarCell(nextBoard.columns, nextBoard.rows, nextBoard.blockedCells)
+    ? findSnakeAvatarCell(nextBoard.columns, nextBoard.rows, nextBoard.blockedCells, Math.random, 4)
     : null
 }
 
@@ -236,6 +270,9 @@ function tick() {
     return
   }
 
+  if (board.value) {
+    for (const key of board.value.blockedCells) nextBoard.blockedCells.add(key)
+  }
   board.value = nextBoard
   currentGame.setBlockedCells(nextBoard.blockedCells)
   const result = currentGame.step()
@@ -251,8 +288,9 @@ function tick() {
 
 function startGame() {
   if (phase.value !== 'idle' || !avatarCell.value) return
-  const currentBoard = readBoard()
+  const currentBoard = readBoard(true)
   if (!currentBoard) return
+  currentBoard.blockedCells.delete(snakeCellKey(avatarCell.value))
   const nextGame = createSnakeGame({
     columns: currentBoard.columns,
     rows: currentBoard.rows,
@@ -344,11 +382,11 @@ function handleKeyDown(event: KeyboardEvent) {
 
 function handleDocumentPointerDown(event: PointerEvent) {
   const target = event.target
+  if (target instanceof Element && target.closest(kuboTestIdSelector(KUBO_TEST_IDS.snakeAvatar))) return
   if (phase.value === 'idle') {
-    if (target instanceof Element && target.closest('[data-card-id]')) hideAvatarAndRestartIdle()
+    hideAvatarAndRestartIdle()
     return
   }
-  if (target instanceof Element && target.closest(kuboTestIdSelector(KUBO_TEST_IDS.snakeAvatar))) return
   exitGame()
 }
 
@@ -394,7 +432,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="eligible" data-testid="kubo-snake-overlay" :data-phase="phase"
-    class="pointer-events-none fixed inset-0 z-40 overflow-hidden" aria-hidden="false">
+    class="pointer-events-none fixed inset-0 z-20 overflow-hidden" aria-hidden="false">
     <template v-if="phase === 'idle'">
       <Transition name="snake-avatar">
         <button v-if="avatarCell" type="button" :data-testid="KUBO_TEST_IDS.snakeAvatar" aria-label="Kubor"
