@@ -460,3 +460,66 @@ Malloy 明确确认：`goal` 是错误旧称，当前六类型最终为：
 - 已替换 Web favicon、PWA 图标、Electron 图标和 Android 各密度 launcher/foreground 图标。
 - 高清母版保留为 `src/assets/kubo-logo-source.png`，标准化主图标为 `src/assets/kubo-logo.png`。
 - 角色头像素材不变。
+
+## 18. 2026-11-30 正式 Site 收尾与 Workspace 呈现
+
+### 18.1 发布状态
+
+- 正式 Site 地址保持 `https://kubo-i68p2x8jx2u.qoder.zone`，没有改网址。
+- `main` 与 `release/kubo-agent` 指向 `f76d73c`，线上已发布。
+- 本地调试分支 `feat/local-multi-agent-showcase` 已本地提交 `6d21d08`，没有推送。
+- 本地 Debug 分支保留多 Kubor Workspace、调试胶囊和展示状态逻辑；这些不进入正式 Site。
+
+### 18.2 预设模板
+
+- 线上预设从错误快照恢复为 Malloy 最新保存的 8 卡片模板：
+  `GitHub / NOW! / 高数小计 / 第三周 / TODO🚀 / 日漫阅读笔记 / 回顾 Swift 代码 / 帮我盯着阿里云的比赛👀`
+- Workspace 区域为 `768×720`，位置随模板保存。
+- 模板备份：
+  `demo/presets/preset-2026-11-30T17-35-20-945Z.json`
+- 链接卡片上传前补全了 Bookmark 预览。
+- 模板保存会包含 cards、settings 和 `kuborWorkspace`。
+
+### 18.3 不缩放居中
+
+- 预设卡片和 Workspace **永远保持 100% 原始尺寸**。
+- 正式 Site 不再自动 fit-to-screen，不再压缩卡片。
+- 加载预设时只按卡片整体包围盒做平移居中。
+- 线上验证：`zoom = 1`，画布 transform 为 `translate(468px, 522px) scale(1)`。
+- 允许卡片超出视口，不要求所有卡片完整可见。
+
+### 18.4 Workspace 呈现
+
+- Workspace 左上角显示当前 Kubor 名字。
+- Workspace 右下角缩放手柄显示当前 Kubor 静态头像。
+- 本地 Debug 多 Workspace 同样显示各自名字和头像。
+- 正常 Picker 新建 Workspace 从视口中心约 `480×456` 的小区域开始，可拖动缩放手柄调整大小。
+- 修复了本地 Debug 分支 `interactive` 布尔 prop 默认 `false` 导致正常 Workspace 手柄隐藏的问题。
+
+### 18.5 登录、主题与聊天
+
+- 正式 Site 的预设登录会自动重建 Agent 会话 Token；旧 Token 失效时自动清除并重建。
+- 默认主题改为跟随系统，线上预设快照也使用 `system`。
+- Picker 遮罩打开时渐变到 `blur(10px)`，关闭时渐隐回 `blur(0)`。
+- 桌面端和移动端 Agent 回复均使用安全 Markdown 渲染。
+- 链接卡片按 Bookmark 渲染；线上阿里云卡片已验证图片、标题、域名和描述均存在。
+
+### 18.6 验证
+
+- `npm run typecheck`：通过。
+- 前端测试：199 项通过。
+- Function 测试：132 项通过。
+- 生产构建：通过。
+- ego-lite 线上验证：
+  - 预设 8 卡
+  - Workspace `768×720`
+  - 标签 `Kubor`
+  - 头像手柄 `kubor-avatar.png`
+  - `zoom = 1`、无缩放
+  - 链接 Bookmark 正常
+
+### 18.7 仍待处理
+
+- 软件创新大赛最终交付仍是 Electron + Android APK，不是 Qoder Site。
+- 多 Agent 可以作为后续主线，但尚未进入正式版本。
+- 真实邮箱登录、Web Push/FCM 后台推送保持关闭。

@@ -162,6 +162,17 @@ Updated: 2026-11-30
 - The bundled manga avatar is the default user avatar for new and existing identities without a custom avatar.
 - Users can still upload a custom avatar or reset to the bundled default.
 
+### D-027 Preset presentation and Workspace controls
+
+- Preset cards and Workspaces always render at 100% original size.
+- Preset loading centers by translation only; it never scales or compresses cards.
+- Cards may extend beyond the viewport; full visibility is not required.
+- The production preset is stored in Qoder Storage and includes cards, settings, and the `kuborWorkspace` region.
+- A Workspace shows the active Kubor name and uses the Kubor avatar as its resize handle.
+- Picker-created Workspaces start as a small viewport-centered region and are resizable.
+- Production preset login restores or recreates the Agent session automatically, and the default theme follows the system.
+- Picker blur transitions and safe Markdown chat rendering apply to production.
+
 ## Superseded Decisions
 
 ### D-013 Public demo layout — Superseded
