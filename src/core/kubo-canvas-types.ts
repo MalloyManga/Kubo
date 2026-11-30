@@ -57,9 +57,17 @@ export interface CardSizePreset {
 }
 export type ThemeMode = 'light' | 'dark' | 'system'
 
+export interface SchedulePeriod {
+  period: number
+  startTime: string
+  endTime: string
+}
+
 export interface ScheduleEntry {
   id: string
   dayOfWeek: number
+  startPeriod?: number
+  endPeriod?: number
   startTime: string
   endTime: string
   title: string
@@ -87,6 +95,7 @@ export interface CanvasCard {
   createdAt: string
   updatedAt: string
   scheduleEntries?: ScheduleEntry[]
+  schedulePeriods?: SchedulePeriod[]
   todoNote?: string
   todoItems?: TodoItem[]
   noteText?: string

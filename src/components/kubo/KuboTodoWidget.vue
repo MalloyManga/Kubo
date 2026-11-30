@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { Check } from 'lucide-vue-next'
 import type { CanvasCard, CardSizePresetId } from '../../core/kubo-canvas'
 const props = defineProps<{ card: CanvasCard; presetId: CardSizePresetId; isEditing: boolean }>()
+const emit = defineEmits<{ 'toggle-item': [itemId: string] }>()
 const { locale } = useI18n()
 const isCompactRow = computed(() => props.presetId === 'xs' || props.presetId === 'strip')
 const goalProgress = computed(() => {
@@ -46,8 +47,18 @@ function formatDueAt(value?: string | null) {
     </div>
 
     <template v-if="presetId === 'xs'">
-      <p class="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-        {{ nextTodoItem?.text ?? '' }}
+      <p v-if="nextTodoItem" class="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+        <button
+          type="button"
+          data-todo-toggle
+          :aria-pressed="nextTodoItem.done"
+          class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border"
+          :class="nextTodoItem.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+          @click.stop="emit('toggle-item', nextTodoItem.id)"
+        >
+          <Check v-if="nextTodoItem.done" class="h-2.5 w-2.5" />
+        </button>
+        <span class="truncate" :class="nextTodoItem.done ? 'line-through' : ''">{{ nextTodoItem.text }}</span>
       </p>
     </template>
 
@@ -56,12 +67,16 @@ function formatDueAt(value?: string | null) {
         v-if="nextTodoItem"
         class="flex w-full items-center gap-2 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-left dark:bg-[#27282e]"
       >
-        <span
+        <button
+          type="button"
+          data-todo-toggle
+          :aria-pressed="nextTodoItem.done"
           class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors"
           :class="nextTodoItem.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+          @click.stop="emit('toggle-item', nextTodoItem.id)"
         >
           <Check v-if="nextTodoItem.done" class="h-2.5 w-2.5" />
-        </span>
+        </button>
         <span class="truncate text-xs" :class="nextTodoItem.done ? 'text-zinc-400 line-through' : 'text-zinc-800 dark:text-zinc-200'">
           {{ nextTodoItem.text }}
         </span>
@@ -80,12 +95,16 @@ function formatDueAt(value?: string | null) {
           :class="presetId === 'md' ? 'bg-[#f7f7f5] dark:bg-[#27282e]' : 'flex-1 border-b border-zinc-900/6 last:border-b-0 dark:border-white/8'"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
-            <span
+            <button
+              type="button"
+              data-todo-toggle
+              :aria-pressed="item.done"
               class="flex h-4 w-4 shrink-0 items-center justify-center rounded border"
               :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+              @click.stop="emit('toggle-item', item.id)"
             >
               <Check v-if="item.done" class="h-3 w-3" />
-            </span>
+            </button>
             <span class="min-w-0 flex-1">
               <span
                 class="block truncate text-xs"

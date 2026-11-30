@@ -429,11 +429,6 @@ onBeforeUnmount(() => {
                 ></textarea>
               </label>
             </div>
-
-            <!-- Clock-Course Editor Hint -->
-            <div v-else class="rounded-2xl bg-white p-4 text-xs leading-relaxed text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
-              当前课程时钟会自动读取画布上所有「课表卡片」的数据并实时显示进行中/下一节课；如需调整课程安排，请点击编辑你的课表卡片。
-            </div>
           </div>
 
           <footer class="flex items-center justify-end gap-2 border-t border-zinc-900/8 px-5 py-3.5 dark:border-white/10">

@@ -25,6 +25,11 @@ import {
   type ThemeMode
 } from './kubo-canvas-types'
 import {
+  createDefaultSchedulePeriods,
+  normalizeScheduleCard,
+  scheduleEntryTimes
+} from './kubo-schedule'
+import {
   clampCanvasPanToBounds,
   findCardPositionInViewport,
   findFreeCardPosition,
@@ -213,12 +218,22 @@ export function moveCardToIndex(cards: CanvasCard[], cardId: string, targetIndex
 }
 
 export function createSampleScheduleEntries(): ScheduleEntry[] {
+  const periods = createDefaultSchedulePeriods()
+  const entry = (dayOfWeek: number, startPeriod: number, endPeriod: number, title: string, location: string): ScheduleEntry => ({
+    id: createCardId('cls'),
+    dayOfWeek,
+    startPeriod,
+    endPeriod,
+    ...scheduleEntryTimes(periods, startPeriod, endPeriod),
+    title,
+    location
+  })
   return [
-    { id: createCardId('cls'), dayOfWeek: 1, startTime: '09:00', endTime: '10:30', title: '日语精读与语法', location: '人文楼 302' },
-    { id: createCardId('cls'), dayOfWeek: 2, startTime: '14:00', endTime: '15:30', title: '认知心理学导论', location: '明德楼 108' },
-    { id: createCardId('cls'), dayOfWeek: 3, startTime: '10:00', endTime: '11:40', title: '人机交互与界面设计', location: '设计实验室 B' },
-    { id: createCardId('cls'), dayOfWeek: 4, startTime: '15:00', endTime: '16:30', title: '学术英语写作', location: '图书馆研讨室' },
-    { id: createCardId('cls'), dayOfWeek: 5, startTime: '09:30', endTime: '11:00', title: '专题研讨与复盘', location: '线上空间' }
+    entry(1, 1, 2, '日语精读与语法', '人文楼 302'),
+    entry(2, 5, 6, '认知心理学导论', '明德楼 108'),
+    entry(3, 3, 4, '人机交互与界面设计', '设计实验室 B'),
+    entry(4, 7, 8, '学术英语写作', '图书馆研讨室'),
+    entry(5, 1, 2, '专题研讨与复盘', '线上空间')
   ]
 }
 
@@ -426,6 +441,7 @@ export function createCanvasCard(
   }
 
   if (type === 'schedule' && !base.scheduleEntries) {
+    base.schedulePeriods = createDefaultSchedulePeriods()
     base.scheduleEntries = createSampleScheduleEntries()
   }
   if (type === 'todo' && !base.todoItems) {
@@ -721,9 +737,11 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
     }
     const cards = Array.isArray(parsed.cards)
       ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard)).map((card) => (
-          card.type === 'image' && card.title === '卡片标题'
-            ? { ...card, title: '图片' }
-            : card
+          normalizeScheduleCard(
+            card.type === 'image' && card.title === '卡片标题'
+              ? { ...card, title: '图片' }
+              : card
+          )
         ))
       : []
     return {

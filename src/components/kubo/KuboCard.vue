@@ -68,6 +68,7 @@ const emit = defineEmits<{
   'resize-menu': [cardId: string]
   'select-card': [cardId: string]
   'edit-details': [cardId: string]
+  'toggle-todo': [payload: { cardId: string; itemId: string }]
   'delete-card': [cardId: string]
   'github-connect': [cardId: string]
   'github-refresh': [cardId: string]
@@ -287,9 +288,8 @@ function handleCardPointerDown(event: PointerEvent) {
 }
 
 function handleCardClick(event: MouseEvent) {
-  if (!props.isEditing) return
   const target = event.target as HTMLElement | null
-  if (target?.closest(`${kuboTestIdSelector(KUBO_TEST_IDS.cardDelete)}, [data-resize-handle]`)) return
+  if (target?.closest(`${kuboTestIdSelector(KUBO_TEST_IDS.cardDelete)}, [data-resize-handle], button, input, textarea, select, a`)) return
   const dist = Math.hypot(event.clientX - pointerDownAt.x, event.clientY - pointerDownAt.y)
   if (dist < 6) {
     emit('select-card', props.card.id)
@@ -429,17 +429,24 @@ function handleResizePointerDown(event: PointerEvent) {
       <template v-else-if="card.type === 'clock-course'">
         <template v-if="isCompactRow">
           <div class="flex items-center justify-between gap-2.5">
-            <div>
+            <div class="shrink-0">
               <span class="font-mono-tabular text-xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span>
-              <p v-if="presetId === 'strip'" class="text-[10px] text-zinc-400">{{ dateText }}</p>
+              <p class="mt-0.5 text-[10px] text-zinc-400">{{ dateText }}</p>
             </div>
-            <div v-if="courseState.current || courseState.next" class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-right dark:bg-[#27282e]">
-              <p class="truncate text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
-                {{ courseState.current?.title || courseState.next?.title }}
-              </p>
-              <p class="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                {{ courseState.current?.endTime || courseState.next?.startTime }}
-              </p>
+            <div class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
+              <template v-if="courseState.current || courseState.next">
+                <p class="truncate text-[10px] font-medium" :class="courseState.status === 'in-class' ? 'text-[#02A3FE]' : 'text-zinc-500 dark:text-zinc-400'">
+                  {{ courseState.status === 'in-class' ? t('card.inProgress') : t('card.nextClass') }}
+                  · {{ courseState.current?.endTime || courseState.next?.startTime }}
+                </p>
+                <p class="mt-0.5 truncate text-[11px] font-semibold text-zinc-900 dark:text-zinc-100">
+                  {{ courseState.current?.title || courseState.next?.title }}
+                </p>
+                <p v-if="courseState.current?.location || courseState.next?.location" class="truncate text-[10px] text-zinc-400">
+                  {{ courseState.current?.location || courseState.next?.location }}
+                </p>
+              </template>
+              <p v-else class="truncate text-[11px] text-zinc-400">{{ t('card.noCourses') }}</p>
             </div>
           </div>
         </template>
@@ -488,6 +495,7 @@ function handleResizePointerDown(event: PointerEvent) {
       <KuboTodoWidget
         v-else-if="card.type === 'todo'"
         :card="card" :preset-id="presetId" :is-editing="isEditing"
+        @toggle-item="emit('toggle-todo', { cardId: card.id, itemId: $event })"
       />
 
       <KuboContentWidget

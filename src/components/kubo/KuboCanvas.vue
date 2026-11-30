@@ -27,6 +27,7 @@ import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
+import KuboCardModal from './KuboCardModal.vue'
 import KuboWorkspaceRegionOverlay from './KuboWorkspaceRegion.vue'
 import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 import KuboCanvasResizeDock from './KuboCanvasResizeDock.vue'
@@ -95,6 +96,7 @@ const showLinkInput = ref(false)
 const linkUrlDraft = ref('')
 const selectedEditCardId = ref<string | null>(null)
 const editingDetailCardId = ref<string | null>(null)
+const detailModalCardId = ref<string | null>(null)
 const gridContainerWidth = ref(358)
 const showResizeDock = ref(false)
 const enteringCardId = ref<string | null>(null)
@@ -149,6 +151,9 @@ const selectedEditCard = computed(() => (
 
 const editingDetailCard = computed(() => (
   editingDetailCardId.value ? props.cards.find((c) => c.id === editingDetailCardId.value) ?? null : null
+))
+const detailModalCard = computed(() => (
+  detailModalCardId.value ? props.cards.find((c) => c.id === detailModalCardId.value) ?? null : null
 ))
 
 const activePresetId = computed<CardSizePresetId | null>(() => {
@@ -209,6 +214,9 @@ watch(() => props.cards.length, () => {
   }
   if (editingDetailCardId.value && !props.cards.some((c) => c.id === editingDetailCardId.value)) {
     editingDetailCardId.value = null
+  }
+  if (detailModalCardId.value && !props.cards.some((c) => c.id === detailModalCardId.value)) {
+    detailModalCardId.value = null
   }
 })
 
@@ -367,6 +375,38 @@ function saveDetailEditorCard(updated: CanvasCard) {
   if (updated.type === 'link' && updated.linkUrl) emit('bookmark-preview', { cardId: updated.id, url: updated.linkUrl })
   editingDetailCardId.value = null
   emit('saved-feedback', t('canvas.cardSaved'))
+}
+
+const detailModalTypes = new Set<CanvasCard['type']>(['image', 'note', 'todo', 'schedule'])
+
+function openCardDetails(cardId: string) {
+  const card = props.cards.find((item) => item.id === cardId)
+  if (!card) return
+  if (props.isDesktop && detailModalTypes.has(card.type)) {
+    editingDetailCardId.value = null
+    detailModalCardId.value = cardId
+    return
+  }
+  if (props.isDesktop || props.isEditing) {
+    detailModalCardId.value = null
+    editingDetailCardId.value = cardId
+  }
+}
+
+function applyCardModalUpdate(updated: CanvasCard) {
+  emit('update:cards', props.cards.map((card) => (card.id === updated.id ? updated : card)))
+}
+
+function toggleTodoItem(payload: { cardId: string; itemId: string }) {
+  const card = props.cards.find((item) => item.id === payload.cardId)
+  if (!card || !card.todoItems) return
+  updateCard({
+    ...card,
+    todoItems: card.todoItems.map((item) => (
+      item.id === payload.itemId ? { ...item, done: !item.done } : item
+    )),
+    updatedAt: new Date().toISOString()
+  })
 }
 
 function deleteCard(cardId: string) {
@@ -674,7 +714,8 @@ onBeforeUnmount(() => {
         :is-search-match="matchedCardIdSet.has(card.id)"
         :is-active-search-match="activeMatchId === card.id"
         @select-card="selectCard"
-        @edit-details="editingDetailCardId = $event"
+        @toggle-todo="toggleTodoItem"
+        @edit-details="openCardDetails($event)"
         @drag-start="startCardDrag"
         @resize-start="startCardResize"
         @resize-menu="openResizeMenu"
@@ -763,7 +804,8 @@ onBeforeUnmount(() => {
         :is-search-match="matchedCardIdSet.has(card.id)"
         :is-active-search-match="activeMatchId === card.id"
         @select-card="selectCard"
-        @edit-details="editingDetailCardId = $event"
+        @toggle-todo="toggleTodoItem"
+        @edit-details="openCardDetails($event)"
         @grid-drag-start="startGridCardDrag"
         @resize-start="startCardResize"
         @resize-menu="openResizeMenu"
@@ -898,6 +940,12 @@ onBeforeUnmount(() => {
       :card="editingDetailCard"
       @close="editingDetailCardId = null"
       @save="saveDetailEditorCard"
+    />
+
+    <KuboCardModal
+      :card="detailModalCard"
+      @close="detailModalCardId = null"
+      @update="applyCardModalUpdate"
     />
 
     <input
