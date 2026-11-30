@@ -294,7 +294,7 @@ function formatTime(iso: string): string {
       class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-shadow duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
       :class="[
         mode === 'sidebar'
-          ? 'relative z-30 h-dvh w-[390px] shrink-0 shadow-[-10px_0_30px_rgba(24,24,27,0.06)] dark:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
+          ? 'fixed top-0 right-0 z-30 h-dvh w-[390px] shadow-[-10px_0_30px_rgba(24,24,27,0.06)] dark:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
           : mode === 'floating'
             ? 'fixed right-6 bottom-6 z-40 h-[560px] max-h-[82dvh] w-[400px] rounded-2xl shadow-[0_24px_64px_rgba(24,24,27,0.16)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]'
             : 'fixed inset-0 z-40 h-dvh w-full bg-[#f9f9f7] dark:bg-[#111214]'
