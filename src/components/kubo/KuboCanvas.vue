@@ -317,10 +317,10 @@ defineExpose({
 function createWorkspace() {
   const rect = viewportRef.value?.getBoundingClientRect()
   const zoom = props.settings.zoom || 1
-  const minimum = getKuboWorkspaceMinimumSize(props.cards)
+  const minimum = getKuboWorkspaceMinimumSize([])
   const centerX = rect ? (rect.width / 2 - props.settings.panX) / zoom : 480
   const centerY = rect ? (rect.height / 2 - props.settings.panY) / zoom : 320
-  const region = createKuboWorkspaceRegion(props.cards, {
+  const region = createKuboWorkspaceRegion([], {
     x: centerX - minimum.width / 2,
     y: centerY - minimum.height / 2
   })

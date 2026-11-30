@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
     <div
       data-testid="kubo-workspace-resize-handle"
       data-no-pan
-      class="pointer-events-auto absolute -right-2 -bottom-2 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#02A3FE] shadow-[0_3px_10px_rgba(2,163,254,0.35)] transition-transform hover:scale-110 active:scale-95"
+      class="pointer-events-auto absolute -right-2 -bottom-2 z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#02A3FE] shadow-[0_3px_10px_rgba(2,163,254,0.35)] transition-transform hover:scale-110 active:scale-95"
       :class="hasLockedInsideCard ? 'cursor-default' : 'cursor-nwse-resize'"
       @pointerdown="startResize"
     >
