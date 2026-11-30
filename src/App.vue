@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppLanguage } from './composables/use-app-language'
 import { usePlatform } from './composables/use-platform'
@@ -134,6 +134,7 @@ function handleAuthenticated(session: KuboLocalSession) {
   authLeaveTimer = window.setTimeout(() => {
     authLeaveTimer = undefined
     localSession.value = session
+    fitPresetIfReady()
   }, 320)
 }
 
@@ -226,6 +227,14 @@ const canvasSearchQuery = ref('')
 const activeMatchIndex = ref(0)
 const readingCardIds = ref<ReadonlySet<string>>(new Set())
 const canvasRef = ref<InstanceType<typeof KuboCanvas> | null>(null)
+let presetNeedsFit = false
+
+function fitPresetIfReady() {
+  if (!presetNeedsFit) return
+  void nextTick(() => {
+    if (canvasRef.value?.fitToCards()) presetNeedsFit = false
+  })
+}
 const isCanvasPanning = ref(false)
 const feedbackStatus = ref<FeedbackStatus>('idle')
 const feedbackLabel = ref('')
@@ -452,7 +461,12 @@ async function loadDemoWorkspace() {
   if (hasLocalWorkspace) return
   try {
     const demo = await agentClient.getDemoWorkspace()
-    if (demo) workspace.value = demo
+    if (demo) {
+      workspace.value = demo
+      presetNeedsFit = true
+      await nextTick()
+      fitPresetIfReady()
+    }
   } catch {
     return
   }

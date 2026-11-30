@@ -10,6 +10,7 @@ import {
   extractHostname,
   findCardPositionInViewport,
   findFreeCardPosition,
+  clampZoom,
   getMatchingCardIds,
   packMobileGridCards,
   resolveCardSizePresetId,
@@ -21,7 +22,7 @@ import {
   type KuboWorkspaceRegion
 } from '../../core/kubo-canvas'
 import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsideWorkspace } from '../../core/kubo-workspace'
-import { GITHUB_WIDGET_VARIANTS, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import { GITHUB_WIDGET_VARIANTS, getCardSizePreset, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
 import { optimizeImageFile } from '../../core/image-upload'
 import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
@@ -282,8 +283,30 @@ function triggerImagePicker() {
   showAddMenu.value = false
 }
 
+function fitToCards(options: { padding?: number } = {}): boolean {
+  const rect = viewportRef.value?.getBoundingClientRect()
+  if (!rect || props.cards.length === 0) return false
+  const padding = options.padding ?? 72
+  const minX = Math.min(...props.cards.map((card) => card.x))
+  const minY = Math.min(...props.cards.map((card) => card.y))
+  const maxX = Math.max(...props.cards.map((card) => card.x + card.width))
+  const maxY = Math.max(...props.cards.map((card) => (
+    card.y + (card.height ?? getCardSizePreset(resolveCardSizePresetId(card)).height)
+  )))
+  const contentWidth = Math.max(1, maxX - minX)
+  const contentHeight = Math.max(1, maxY - minY)
+  const availableWidth = Math.max(1, rect.width - padding * 2)
+  const availableHeight = Math.max(1, rect.height - padding * 2)
+  const zoom = clampZoom(Math.min(1, availableWidth / contentWidth, availableHeight / contentHeight))
+  const panX = (rect.width - contentWidth * zoom) / 2 - minX * zoom
+  const panY = (rect.height - contentHeight * zoom) / 2 - minY * zoom
+  emit('update:settings', { ...props.settings, zoom, panX, panY })
+  return true
+}
+
 defineExpose({
   addCard,
+  fitToCards,
   triggerLinkInput,
   triggerImagePicker,
   createWorkspace,
