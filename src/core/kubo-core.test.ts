@@ -251,7 +251,7 @@ describe('kubo-canvas', () => {
     expect(snapCardPosition(103, 138, true)).toEqual({ x: 96, y: 144 })
     expect(snapCardPosition(103, 138, false)).toEqual({ x: 103, y: 138 })
     expect(clampZoom(2.5)).toBe(1.6)
-    expect(clampZoom(0.2)).toBe(0.6)
+    expect(clampZoom(0.2)).toBe(0.4)
     expect(clampCardDimensions(120, 90)).toEqual({ width: 240, height: 156 })
     expect(clampCardDimensions(900, 800)).toEqual({ width: 640, height: 620 })
 

@@ -35,7 +35,7 @@ export interface BookmarkPreview {
 }
 export const KUBO_WORKSPACE_STORAGE_KEY = 'kubo.workspace.v1'
 export const KUBO_GRID_SIZE = 24
-export const KUBO_MIN_ZOOM = 0.6
+export const KUBO_MIN_ZOOM = 0.4
 export const KUBO_MAX_ZOOM = 1.6
 export const KUBO_MIN_CARD_WIDTH = 240
 export const KUBO_MAX_CARD_WIDTH = 640
