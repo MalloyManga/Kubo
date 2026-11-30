@@ -140,7 +140,10 @@ function handleAuthenticated(session: KuboLocalSession) {
 // Workspace & Identity state
 const hasLocalWorkspace = (() => {
   try {
-    return Boolean(localStorage.getItem(KUBO_WORKSPACE_STORAGE_KEY))
+    const raw = localStorage.getItem(KUBO_WORKSPACE_STORAGE_KEY)
+    if (!raw) return false
+    const parsed = JSON.parse(raw) as { cards?: unknown }
+    return Array.isArray(parsed.cards) && parsed.cards.length > 0
   } catch {
     return false
   }
