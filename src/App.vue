@@ -272,6 +272,7 @@ const agentToolEvents = ref<AgentToolEvent[]>([])
 let sendRunId = 0
 let replyTimer: number | undefined
 let replyResolve: (() => void) | undefined
+let restoreAgentCardActivity: (() => void) | undefined
 const agentScanning = ref(false)
 const agentError = ref('')
 const isOffline = ref(typeof navigator !== 'undefined' && !navigator.onLine)
@@ -301,7 +302,7 @@ const account = useAccountController(
 const {
   accountBusy, accountCode, accountCodeSending, accountEmail, accountError, accountNotice,
   accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing,
-  cancelRemoteSave, handleWindowFocus, isAuthenticated, refreshRemoteState,
+  cancelRemoteSave, isAuthenticated, refreshRemoteState,
   restoreSession, sendAccountCode, signInWithCode, signOut, syncAgentState
 } = account
 const pushEnabled = ref(false)
@@ -533,13 +534,18 @@ async function ensureBookmarkPreviews() {
 
 async function syncShowcaseToSite() {
   if (savingDemoLayout.value) return
+  const template = loadShowcaseTemplate()
+  if (!template) {
+    showSavedFeedback('还没有本地模板，请先保存模板', false)
+    return
+  }
   savingDemoLayout.value = true
   try {
     if (!agentTokenStorage.get()) {
       const session = await agentClient.createLocalSession()
       agentTokenStorage.set(session.token)
     }
-    await agentClient.saveDemoWorkspace(workspace.value)
+    await agentClient.saveDemoWorkspace(template, import.meta.env.DEV ? GITHUB_SITE_ORIGIN : undefined)
     showSavedFeedback('站点模板已同步', false)
   } catch {
     showSavedFeedback('站点同步失败，请检查 GitHub 所有者连接', false)
@@ -741,6 +747,10 @@ function closeAgent() {
   if (isStandaloneAgent.value) void electronBridge()?.hideAgent()
 }
 
+function handleWindowFocus() {
+  if (!agentSending.value) void refreshRemoteState()
+}
+
 function waitForReplyDelay(delayMs: number): Promise<void> {
   return new Promise((resolve) => {
     replyResolve = resolve
@@ -755,6 +765,8 @@ function waitForReplyDelay(delayMs: number): Promise<void> {
 function stopAgentMessage() {
   if (!agentSending.value) return
   sendRunId += 1
+  restoreAgentCardActivity?.()
+  restoreAgentCardActivity = undefined
   if (replyTimer !== undefined) window.clearTimeout(replyTimer)
   replyTimer = undefined
   replyResolve?.()
@@ -810,6 +822,7 @@ async function sendAgentMessage(message: string) {
       })
     }
   }
+  restoreAgentCardActivity = restoreCardActivity
 
   try {
     commitAgentState(appendAgentMessage(loadAgentState(), 'user', content))
@@ -871,13 +884,21 @@ async function sendAgentMessage(message: string) {
         },
         locale: languagePreference.value === 'en' ? 'en' : 'zh'
       })
+      if (runId !== sendRunId) return
       agentToolEvents.value = reply.toolEvents ?? []
       if (reply.workspaceCards && (reply.toolEvents?.length ?? 0) > 0) {
         workspace.value = { ...workspace.value, cards: reply.workspaceCards }
       }
       const mutationEvents = (reply.toolEvents ?? []).filter((event) => (
-        event.name === 'create_card' || event.name === 'update_card'
+        event.name === 'create_card' || event.name === 'update_card' || event.name === 'monitor_link'
       ))
+      for (const event of mutationEvents) {
+        if (event.name !== 'monitor_link') continue
+        const url = event.url ?? reply.workspaceCards?.find((card) => card.id === event.cardId)?.linkUrl
+        if (!url || !event.cardId) continue
+        addAgentSource({ url, keywords: [] })
+        setCardActivity('attention', new Set([event.cardId]))
+      }
       if (mutationEvents.length > 0) {
         mutatedCards = true
         const mutatedIds = new Set(mutationEvents.flatMap((event) => event.cardId ? [event.cardId] : []))
@@ -893,15 +914,19 @@ async function sendAgentMessage(message: string) {
             }
           }
         : reply
-      commitAgentState(mergeAgentReply(loadAgentState(), replyWithNotification))
+      commitAgentState(mergeAgentReply(loadAgentState(), replyWithNotification, new Date(), { appendReply: false }))
       primaryReply = reply.reply
+      if (mutationEvents.length > 0 && mutationEvents.every((event) => event.name === 'monitor_link')) {
+        primaryReply = mutationEvents.map((event) => event.summary).join('；')
+        commitAgentState(appendAgentMessage(loadAgentState(), 'agent', primaryReply))
+        primaryReply = ''
+      }
     }
 
     if (!mutatedCards) restoreCardActivity()
     const plan = createKuboReplyPlan({
       personality: getActiveKuboAgentPreset(agentPresets.value).personality,
-      primaryReply,
-      cardCount: workspace.value.cards.length
+      primaryReply
     })
     const completed = await playReplyPlan(plan, runId)
     if (completed && runId === sendRunId) flashAnswered()
@@ -910,6 +935,7 @@ async function sendAgentMessage(message: string) {
     agentError.value = error instanceof Error ? error.message : t('errors.agentUnavailable')
   } finally {
     agentToolCalling.value = false
+    if (restoreAgentCardActivity === restoreCardActivity) restoreAgentCardActivity = undefined
     if (runId === sendRunId) agentSending.value = false
   }
 }
@@ -987,7 +1013,21 @@ async function scanAgentSources(automatic = false) {
         ? { ...source, title: scanned.title || source.title, lastCheckedAt: checkedAt, contentHash: scanned.hash }
         : source
     })
-    commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, response.result))
+    const changedSources = response.sources.filter((source) => source.changed)
+    if (changedSources.length === 0 && !response.result.notification) {
+      commitAgentState({ ...current, sources: updatedSources })
+      return
+    }
+    const resultWithFallbackNotification = !response.result.notification
+      ? {
+          ...response.result,
+          notification: {
+            title: changedSources[0]?.title ?? t('settings.sources'),
+            body: response.result.reply.slice(0, 600)
+          }
+        }
+      : response.result
+    commitAgentState(mergeAgentReply({ ...current, sources: updatedSources }, resultWithFallbackNotification))
   } catch (error) {
     if (!automatic) agentError.value = error instanceof Error ? error.message : t('errors.scanFailed')
   } finally {
@@ -1124,6 +1164,7 @@ function handleVisibilityChange() {
   }
 }
 
+let agentScanTimer: number | undefined
 let unsubscribeCapture: (() => void) | undefined
 let unsubscribeAgentContext: (() => void) | undefined
 
@@ -1150,6 +1191,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange)
   void syncPushRegistration()
   void scanAgentSources(true)
+  agentScanTimer = window.setInterval(() => void scanAgentSources(true), AUTO_SCAN_INTERVAL_MS)
   void restoreSession()
   const githubStatus = new URLSearchParams(window.location.search).get('github')
   if (workspace.value.cards.some((card) => card.type === 'github') && githubStatus !== 'denied') {
@@ -1165,6 +1207,7 @@ watch(result, (value) => {
 
 onBeforeUnmount(() => {
   cancelRemoteSave()
+  if (agentScanTimer !== undefined) window.clearInterval(agentScanTimer)
   if (feedbackLoadingTimer !== undefined) window.clearTimeout(feedbackLoadingTimer)
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
   if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
@@ -1306,6 +1349,8 @@ onBeforeUnmount(() => {
           :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
           :kubor-workspace="workspace.kuborWorkspace"
+          :workspace-label="identity.agentName"
+          :workspace-avatar-url="chatAgentAvatarUrl"
           :showcase-workspaces="workspace.showcaseWorkspaces ?? []"
           :showcase-interactive="Boolean(KuboShowcaseControl)"
           :is-desktop="isDesktop"
@@ -1359,6 +1404,8 @@ onBeforeUnmount(() => {
               :can-screen-capture="isAndroid"
               :is-editing="isEditingCards"
               :kubor-workspace="workspace.kuborWorkspace"
+              :workspace-label="identity.agentName"
+              :workspace-avatar-url="chatAgentAvatarUrl"
               :showcase-workspaces="workspace.showcaseWorkspaces ?? []"
               :showcase-interactive="Boolean(KuboShowcaseControl)"
               :show-workspace-toggle="showWorkspaceToggle"

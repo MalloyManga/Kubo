@@ -76,10 +76,11 @@ export interface AgentWorkspace {
 
 export interface AgentToolEvent {
   id: string
-  name: 'get_workspace_card_ids' | 'create_card' | 'update_card'
+  name: 'get_workspace_card_ids' | 'read_card_content' | 'read_card_image' | 'monitor_link' | 'create_card' | 'update_card'
   status: 'running' | 'done'
   summary: string
   cardId?: string
+  url?: string
 }
 
 export interface GitHubIntegrationData {

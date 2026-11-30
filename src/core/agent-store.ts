@@ -164,7 +164,12 @@ export function appendAgentNotification(
   }
 }
 
-export function mergeAgentReply(state: AgentState, reply: AgentReply, now = new Date()): AgentState {
+export function mergeAgentReply(
+  state: AgentState,
+  reply: AgentReply,
+  now = new Date(),
+  options: { appendReply?: boolean } = {}
+): AgentState {
   const createdAt = now.toISOString()
   const memories = [...state.memories]
   const tasks = [...state.tasks]
@@ -217,7 +222,7 @@ export function mergeAgentReply(state: AgentState, reply: AgentReply, now = new 
     }
   }
 
-  const withReply = appendAgentMessage(state, 'agent', reply.reply, now)
+  const withReply = options.appendReply === false ? state : appendAgentMessage(state, 'agent', reply.reply, now)
   return { ...withReply, memories, tasks, notifications }
 }
 

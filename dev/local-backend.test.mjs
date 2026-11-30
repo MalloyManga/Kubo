@@ -176,7 +176,7 @@ test('agent uses LM Studio and executes get_workspace_card_ids before the final 
   assert.equal(calls[0].url, 'http://127.0.0.1:1234/v1/chat/completions')
   assert.equal(calls[0].headers.Authorization, undefined)
   assert.equal(calls[0].body.model, 'qwen/qwen3-vl-8b')
-  assert.deepEqual(calls[0].body.tools.map((tool) => tool.function.name), ['get_workspace_card_ids', 'create_card', 'update_card'])
+  assert.deepEqual(calls[0].body.tools.map((tool) => tool.function.name), ['get_workspace_card_ids', 'read_card_content', 'read_card_image', 'monitor_link', 'create_card', 'update_card'])
   assert.equal(calls[0].body.response_format, undefined)
   assert.equal(calls[1].body.messages.at(-1).role, 'tool')
   assert.deepEqual(JSON.parse(calls[1].body.messages.at(-1).content), { cardIds: ['inside'] })

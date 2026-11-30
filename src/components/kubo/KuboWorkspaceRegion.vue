@@ -8,16 +8,20 @@ import {
 import type { CanvasCard, KuboWorkspaceRegion } from '../../core/kubo-canvas-types'
 import { KUBO_TEST_IDS } from '../../core/kubo-test-ids'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   region: KuboWorkspaceRegion
   cards: CanvasCard[]
   zoom: number
   color?: string
   label?: string
+  handleAvatarUrl?: string
   moveCards?: boolean
   interactive?: boolean
   readLockedCardIds?: ReadonlySet<string>
-}>()
+}>(), {
+  moveCards: true,
+  interactive: true
+})
 
 const emit = defineEmits<{
   'update:region': [region: KuboWorkspaceRegion]
@@ -188,12 +192,18 @@ onBeforeUnmount(() => {
       v-if="interactive !== false"
       data-testid="kubo-workspace-resize-handle"
       data-no-pan
-      class="pointer-events-auto absolute -right-2 -bottom-2 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow-[0_3px_10px_rgba(2,163,254,0.35)] transition-transform hover:scale-110 active:scale-95"
+      class="pointer-events-auto absolute -right-2 -bottom-2 z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow-[0_3px_10px_rgba(2,163,254,0.35)] transition-transform hover:scale-110 active:scale-95"
       :style="{ backgroundColor: workspaceColor }"
       :class="hasLockedInsideCard ? 'cursor-default' : 'cursor-nwse-resize'"
       @pointerdown="startResize"
     >
-      <span class="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
+      <img
+        v-if="handleAvatarUrl"
+        :src="handleAvatarUrl"
+        alt=""
+        class="h-full w-full rounded-full object-cover"
+      />
+      <span v-else class="h-1.5 w-1.5 rounded-full bg-white/90" aria-hidden="true" />
     </div>
   </div>
 </template>

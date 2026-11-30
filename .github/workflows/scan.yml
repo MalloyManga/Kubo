@@ -1,0 +1,20 @@
+name: Scan watched links
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Kubo scan
+        env:
+          SCAN_CRON_SECRET: ${{ secrets.SCAN_CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST 'https://kubo-i68p2x8jx2u.qoder.zone/functions/v1/app/scan' \
+            --header "Authorization: Bearer ${SCAN_CRON_SECRET}" \
+            --header 'Content-Type: application/json' \
+            --data '{"limit":100}'

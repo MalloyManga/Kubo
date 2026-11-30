@@ -158,6 +158,19 @@ describe('agent state operations', () => {
     expect(duplicateNotification.notifications).toHaveLength(2)
   })
 
+  it('can merge reply metadata without appending the primary reply twice', () => {
+    const state = createDefaultAgentState()
+    const next = mergeAgentReply(state, {
+      reply: '你好',
+      memories: [],
+      tasks: [],
+      notification: { title: '测试', body: '内容' }
+    }, now, { appendReply: false })
+
+    expect(next.messages).toHaveLength(0)
+    expect(next.notifications).toHaveLength(1)
+  })
+
   it('adds, deduplicates, removes, and updates watched sources', () => {
     const initial = createDefaultAgentState()
     const added = addAgentSource(initial, {

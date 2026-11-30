@@ -4,6 +4,7 @@ release/
 .StudyLens.qoder.site
 .capacitor/
 *.log
+.env.local
 .DS_Store
 android/.gradle/
 android/app/build/

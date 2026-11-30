@@ -23,6 +23,7 @@ import {
 } from '../../core/kubo-canvas'
 import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsideWorkspace } from '../../core/kubo-workspace'
 import { GITHUB_WIDGET_VARIANTS, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
+import { KUBO_AGENT_PRESET_DEFINITIONS } from '../../core/kubo-agent-presets'
 import { optimizeImageFile } from '../../core/image-upload'
 import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
@@ -33,6 +34,10 @@ import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 import KuboCanvasResizeDock from './KuboCanvasResizeDock.vue'
 
 const { t } = useI18n()
+
+function showcaseAvatarUrl(color: string): string {
+  return KUBO_AGENT_PRESET_DEFINITIONS.find((agent) => agent.color.toLowerCase() === color.toLowerCase())?.avatarUrl ?? ''
+}
 
 const props = withDefaults(defineProps<{
   cards: CanvasCard[]
@@ -48,6 +53,8 @@ const props = withDefaults(defineProps<{
   onResizeDockOpenChange?: (open: boolean) => void
   gridColumns?: 2 | 4 | 6 | 12
   kuborWorkspace?: KuboWorkspaceRegion | null
+  workspaceLabel?: string
+  workspaceAvatarUrl?: string
   showcaseWorkspaces?: KuboShowcaseWorkspace[]
   showcaseInteractive?: boolean
   isDesktop?: boolean
@@ -62,6 +69,8 @@ const props = withDefaults(defineProps<{
   showFinishButton: true,
   gridColumns: 4,
   kuborWorkspace: null,
+  workspaceLabel: '',
+  workspaceAvatarUrl: '',
   showcaseWorkspaces: () => [],
   showcaseInteractive: false,
   isDesktop: false,
@@ -330,10 +339,10 @@ function updateShowcaseRegion(id: string, region: KuboWorkspaceRegion) {
 function createWorkspace() {
   const rect = viewportRef.value?.getBoundingClientRect()
   const zoom = props.settings.zoom || 1
-  const minimum = getKuboWorkspaceMinimumSize(props.cards)
+  const minimum = getKuboWorkspaceMinimumSize([])
   const centerX = rect ? (rect.width / 2 - props.settings.panX) / zoom : 480
   const centerY = rect ? (rect.height / 2 - props.settings.panY) / zoom : 320
-  const region = createKuboWorkspaceRegion(props.cards, {
+  const region = createKuboWorkspaceRegion([], {
     x: centerX - minimum.width / 2,
     y: centerY - minimum.height / 2
   })
@@ -659,6 +668,8 @@ onBeforeUnmount(() => {
         :region="kuborWorkspace"
         :cards="cards"
         :zoom="settings.zoom"
+        :label="workspaceLabel"
+        :handle-avatar-url="workspaceAvatarUrl"
         :read-locked-card-ids="readLockedCardIds"
         @update:region="emit('update:kuborWorkspace', $event)"
         @update:cards="emit('update:cards', $event)"
@@ -672,6 +683,7 @@ onBeforeUnmount(() => {
         :zoom="settings.zoom"
         :color="workspace.color"
         :label="workspace.name"
+        :handle-avatar-url="showcaseAvatarUrl(workspace.color)"
         :move-cards="false"
         :interactive="showcaseInteractive"
         @update:region="updateShowcaseRegion(workspace.id, $event)"

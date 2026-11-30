@@ -638,6 +638,17 @@ describe('AgentClient', () => {
     await expect(client.sendMessage(chatInput)).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
+  it('syncs a saved snapshot to production with owner cookies and a demo bearer token', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ workspace: null, updatedAt: null }))
+    const client = new AgentClient({ getToken: () => 'local-secret-token', fetch: fetchMock })
+    await client.saveDemoWorkspace(workspace as never, 'https://kubo-i68p2x8jx2u.qoder.zone')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://kubo-i68p2x8jx2u.qoder.zone/functions/v1/app/demo/workspace')
+    expect(init.credentials).toBe('include')
+    expect(init.headers.Authorization).toBe('Bearer local-secret-token')
+    expect(JSON.parse(init.body).workspace).toEqual(workspace)
+  })
+
   it('maps network failures and aborted requests to stable errors', async () => {
     const networkClient = new AgentClient({
       fetch: vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
