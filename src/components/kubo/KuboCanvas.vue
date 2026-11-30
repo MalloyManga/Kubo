@@ -10,7 +10,6 @@ import {
   extractHostname,
   findCardPositionInViewport,
   findFreeCardPosition,
-  clampZoom,
   getMatchingCardIds,
   packMobileGridCards,
   resolveCardSizePresetId,
@@ -287,10 +286,9 @@ function triggerImagePicker() {
   showAddMenu.value = false
 }
 
-function fitToCards(options: { padding?: number } = {}): boolean {
+function fitToCards(): boolean {
   const rect = viewportRef.value?.getBoundingClientRect()
   if (!rect || props.cards.length === 0) return false
-  const padding = options.padding ?? 72
   const minX = Math.min(...props.cards.map((card) => card.x))
   const minY = Math.min(...props.cards.map((card) => card.y))
   const maxX = Math.max(...props.cards.map((card) => card.x + card.width))
@@ -299,11 +297,9 @@ function fitToCards(options: { padding?: number } = {}): boolean {
   )))
   const contentWidth = Math.max(1, maxX - minX)
   const contentHeight = Math.max(1, maxY - minY)
-  const availableWidth = Math.max(1, rect.width - padding * 2)
-  const availableHeight = Math.max(1, rect.height - padding * 2)
-  const zoom = clampZoom(Math.min(1, availableWidth / contentWidth, availableHeight / contentHeight))
-  const panX = (rect.width - contentWidth * zoom) / 2 - minX * zoom
-  const panY = (rect.height - contentHeight * zoom) / 2 - minY * zoom
+  const zoom = 1
+  const panX = (rect.width - contentWidth) / 2 - minX
+  const panY = (rect.height - contentHeight) / 2 - minY
   emit('update:settings', { ...props.settings, zoom, panX, panY })
   return true
 }
