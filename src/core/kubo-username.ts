@@ -32,6 +32,8 @@ const AVATAR_TONES = [
 
 export const DEFAULT_AGENT_NAME = 'Kubor'
 export const DEFAULT_AGENT_EMOJI = '🫧'
+export const DEFAULT_USER_NAME = 'Malloy'
+export const DEFAULT_WORKSPACE_NAME = 'Malloy 的 Workspace'
 
 export const DEFAULT_IDENTITY_MD = `# IDENTITY.md
 
@@ -125,17 +127,18 @@ export function formatIdentityDate(iso?: string): string {
   return `${mm}.${dd}.${yy}`
 }
 
-export function createDefaultIdentity(sequenceNumber = 123): KuboIdentity {
-  const displayName = generateDefaultUsername(sequenceNumber)
+export function createDefaultIdentity(): KuboIdentity {
+  const displayName = DEFAULT_WORKSPACE_NAME
+  const userName = DEFAULT_USER_NAME
   const nowIso = new Date().toISOString()
   return {
     displayName,
-    userName: displayName,
+    userName,
     agentName: DEFAULT_AGENT_NAME,
     agentEmoji: DEFAULT_AGENT_EMOJI,
     agentAvatarUrl: defaultKuborAvatar,
     userAvatarUrl: defaultUserAvatar,
-    avatarTone: pickAvatarTone(displayName),
+    avatarTone: pickAvatarTone(userName),
     identityMd: DEFAULT_IDENTITY_MD,
     soulMd: DEFAULT_SOUL_MD,
     identityUpdatedAt: nowIso,
@@ -152,12 +155,17 @@ export function loadKuboIdentity(storage?: StorageLike): KuboIdentity {
     const raw = target?.getItem(KUBO_IDENTITY_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<KuboIdentity>
-      const displayName = typeof parsed.displayName === 'string' && parsed.displayName.trim()
+      let displayName = typeof parsed.displayName === 'string' && parsed.displayName.trim()
         ? parsed.displayName.trim()
-        : generateDefaultUsername(123)
-      const userName = typeof parsed.userName === 'string' && parsed.userName.trim()
+        : DEFAULT_WORKSPACE_NAME
+      let userName = typeof parsed.userName === 'string' && parsed.userName.trim()
         ? parsed.userName.trim()
-        : displayName
+        : displayName === DEFAULT_WORKSPACE_NAME ? DEFAULT_USER_NAME : displayName
+      const legacyDefaultName = /^kuber\d+$/i
+      if (legacyDefaultName.test(displayName) && legacyDefaultName.test(userName)) {
+        displayName = DEFAULT_WORKSPACE_NAME
+        userName = DEFAULT_USER_NAME
+      }
       const agentName = typeof parsed.agentName === 'string' && parsed.agentName.trim()
         ? parsed.agentName.trim()
         : DEFAULT_AGENT_NAME
@@ -214,21 +222,22 @@ export function loadKuboIdentity(storage?: StorageLike): KuboIdentity {
       }
     }
   } catch {
-    return createDefaultIdentity(123)
+    return createDefaultIdentity()
   }
 
-  const initial = createDefaultIdentity(123)
+  const initial = createDefaultIdentity()
   saveKuboIdentity(initial, target)
   return initial
 }
 
 export function saveKuboIdentity(identity: KuboIdentity, storage?: StorageLike): boolean {
   const target = storage ?? globalThis.localStorage
+  const fallbackDisplayName = identity.displayName.trim() || DEFAULT_WORKSPACE_NAME
   try {
     if (!target) return false
     target.setItem(KUBO_IDENTITY_STORAGE_KEY, JSON.stringify({
-      displayName: identity.displayName.trim() || generateDefaultUsername(123),
-      userName: identity.userName?.trim() || identity.displayName,
+      displayName: fallbackDisplayName,
+      userName: identity.userName?.trim() || (fallbackDisplayName === DEFAULT_WORKSPACE_NAME ? DEFAULT_USER_NAME : fallbackDisplayName),
       agentName: identity.agentName.trim() || DEFAULT_AGENT_NAME,
       agentEmoji: identity.agentEmoji?.trim() || DEFAULT_AGENT_EMOJI,
       agentAvatarUrl: identity.agentAvatarUrl,

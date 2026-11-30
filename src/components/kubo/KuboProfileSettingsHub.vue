@@ -255,7 +255,7 @@ watch(() => props.agentState.memories, () => {
   }
 }, { deep: true })
 
-const initials = computed(() => getAvatarInitials(props.identity.displayName))
+const initials = computed(() => getAvatarInitials(props.identity.userName || props.identity.displayName))
 
 const statusSummary = computed(() => {
   if (isLockedPreview.value) return t(focusedDefinition.value.statusKey)
@@ -1185,7 +1185,7 @@ onBeforeUnmount(() => {
                   <input
                     v-model="nameDraft"
                     type="text"
-                    placeholder="Kuber123"
+                    placeholder="Malloy 的 Workspace"
                     class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
                   />
                   <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">
