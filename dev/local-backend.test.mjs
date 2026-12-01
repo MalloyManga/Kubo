@@ -267,8 +267,8 @@ test('accepts same-origin requests without APP_ORIGIN', async () => {
   assert.equal(response.status, 200)
 })
 
-// 2026-11-29: Public demo auth is stateless so Edge instances can share requests.
-test('demo mode accepts a bearer session without instance-local authentication', async () => {
+// 2026-12-01: Demo mode validates bearer sessions against storage-backed auth instead of accepting any token.
+test('demo mode rejects a bearer session without an authenticated record', async () => {
   const handler = createHandler({}, {
     demoMode: true,
     authRepository: { authenticate: async () => null },
@@ -279,8 +279,7 @@ test('demo mode accepts a bearer session without instance-local authentication',
     token: 'B'.repeat(43),
     body: { message: 'Hello', goals: [], memories: [], tasks: [] }
   }))
-  assert.equal(response.status, 200)
-  assert.deepEqual((await response.json()).result, agentReply)
+  assert.equal(response.status, 401)
 })
 
 // 2026-11-29: Image analysis also uses the configured OpenAI-compatible local model.
@@ -300,7 +299,10 @@ test('analyze uses LM Studio without requiring an API key', async () => {
       }))
     }
   })
+  const session = await handler(request('/auth/local'))
+  const token = (await session.json()).result.token
   const response = await handler(request('/analyze', {
+    token,
     body: { image: 'data:image/png;base64,aGVsbG8=', level: 'N5' }
   }))
   assert.equal(response.status, 200)

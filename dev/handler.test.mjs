@@ -16,34 +16,45 @@ const validResult = {
 function analyzeRequest(body = { image, level: 'N5' }) {
   return new Request('http://localhost/functions/v1/app/analyze', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${'A'.repeat(43)}`
+    },
     body: JSON.stringify(body)
   })
 }
 
+const testAuthRepository = {
+  authenticate: async () => ({ id: 'test-user', email: 'test@example.com' })
+}
+
+function createTestHandler(env = {}, options = {}) {
+  return createHandler(env, { authRepository: testAuthRepository, ...options })
+}
+
 test('handles CORS preflight without credentials', async () => {
-  const handler = createHandler({})
+  const handler = createTestHandler({})
   const response = await handler(new Request('http://localhost/functions/v1/app/analyze', { method: 'OPTIONS' }))
   assert.equal(response.status, 204)
   assert.equal(response.headers.get('access-control-allow-origin'), '*')
 })
 
 test('returns service_not_configured when the server secret is missing', async () => {
-  const handler = createHandler({})
+  const handler = createTestHandler({})
   const response = await handler(analyzeRequest())
   assert.equal(response.status, 503)
   assert.deepEqual(await response.json(), { error: 'service_not_configured' })
 })
 
 test('rejects invalid image payloads', async () => {
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' })
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' })
   const response = await handler(analyzeRequest({ image: 'https://example.com/image.png', level: 'N5' }))
   assert.equal(response.status, 400)
 })
 
 test('forwards a fixed DeepSeek request and returns validated JSON', async () => {
   let captured
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async (url, options) => {
       captured = { url, options, body: JSON.parse(options.body) }
       return new Response(JSON.stringify({
@@ -64,7 +75,7 @@ test('forwards a fixed DeepSeek request and returns validated JSON', async () =>
 
 test('rejects invalid base64 data before contacting the upstream service', async () => {
   let called = false
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => {
       called = true
       throw new Error('must not be called')
@@ -77,10 +88,14 @@ test('rejects invalid base64 data before contacting the upstream service', async
 })
 
 test('rejects declared oversized request bodies', async () => {
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' })
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' })
   const request = new Request('http://localhost/functions/v1/app/analyze', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Content-Length': String(9 * 1024 * 1024) },
+    headers: {
+      'Content-Type': 'application/json',
+      'Content-Length': String(9 * 1024 * 1024),
+      Authorization: `Bearer ${'A'.repeat(43)}`
+    },
     body: JSON.stringify({ image, level: 'N5' })
   })
 
@@ -89,7 +104,7 @@ test('rejects declared oversized request bodies', async () => {
 })
 
 test('limits analysis requests per client and returns retry guidance', async () => {
-  const handler = createHandler({})
+  const handler = createTestHandler({})
   for (let index = 0; index < 20; index += 1) {
     assert.equal((await handler(analyzeRequest())).status, 503)
   }
@@ -100,7 +115,7 @@ test('limits analysis requests per client and returns retry guidance', async () 
 })
 
 test('maps upstream rate limiting without exposing provider details', async () => {
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => new Response('rate limited', { status: 429, headers: { 'Retry-After': '30' } })
   })
 
@@ -111,7 +126,7 @@ test('maps upstream rate limiting without exposing provider details', async () =
 })
 
 test('rejects non-JSON upstream responses', async () => {
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => new Response('<html>gateway</html>', { status: 200 })
   })
 
@@ -131,7 +146,7 @@ test('caps model-generated concept and grammar arrays', async () => {
       isKnown: false
     }))
   }
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => new Response(JSON.stringify({
       choices: [{ message: { content: JSON.stringify(largeResult) } }]
     }), { status: 200 })
@@ -145,7 +160,7 @@ test('caps model-generated concept and grammar arrays', async () => {
 })
 
 test('maps upstream timeouts to a gateway timeout response', async () => {
-  const handler = createHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+  const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => { throw new DOMException('Timed out', 'TimeoutError') }
   })
 

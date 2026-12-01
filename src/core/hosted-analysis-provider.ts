@@ -1,10 +1,19 @@
 import { normalizeAnalysisResult } from './openai-compatible-provider'
 import { parseAnalysisResult } from './schema'
+import { AUTH_SESSION_STORAGE_KEY } from './auth-client'
 import type { AnalysisResult, InferenceProvider, ProviderInput } from './types'
 
 export interface HostedAnalysisProviderConfig {
   baseUrl: string
   timeoutMs?: number
+}
+
+function readSessionToken(): string | null {
+  try {
+    return globalThis.sessionStorage?.getItem(AUTH_SESSION_STORAGE_KEY) ?? null
+  } catch {
+    return null
+  }
 }
 
 export class HostedAnalysisProvider implements InferenceProvider {
@@ -19,9 +28,13 @@ export class HostedAnalysisProvider implements InferenceProvider {
     const timeout = setTimeout(() => controller.abort(), this.config.timeoutMs ?? 60_000)
 
     try {
+      const token = readSessionToken()
       const response = await fetch(`${this.config.baseUrl.replace(/\/$/, '')}/analyze`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         signal: controller.signal,
         body: JSON.stringify({
           image: input.image.dataUrl,
@@ -38,9 +51,11 @@ export class HostedAnalysisProvider implements InferenceProvider {
 
       if (!response.ok) {
         const messages: Record<string, string> = {
+          unauthorized: '登录状态已失效，请重新登录。',
           rate_limited: '请求过于频繁，请稍后再试。',
           payload_too_large: '图片过大，请缩小截图后重试。',
-          upstream_timeout: '分析服务响应超时，请稍后重试。'
+          upstream_timeout: '分析服务响应超时，请稍后重试。',
+          storage_unavailable: '分析服务暂时不可用，请稍后重试。'
         }
         throw new Error(messages[payload.error ?? ''] ?? '分析服务暂时不可用，请稍后重试。')
       }

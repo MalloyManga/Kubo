@@ -1,4 +1,5 @@
 import { handleAgent, HttpError, isRecord } from './agent-handler.mjs'
+import { createAiQuota } from './ai-quota.mjs'
 import {
   handleGitHubData,
   handleGitHubOAuthCallback,
@@ -148,9 +149,14 @@ function corsHeaders(request, appOrigin) {
 }
 
 function clientKey(request) {
-  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || request.headers.get('x-real-ip')
-    || 'anonymous'
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')
+    .map((value) => value.trim())
+    .filter((value) => /^[0-9a-f:.]+$/i.test(value))
+  const lastForwarded = forwarded?.at(-1)
+  if (lastForwarded) return lastForwarded
+  const realIp = request.headers.get('x-real-ip')?.trim()
+  if (realIp && /^[0-9a-f:.]+$/i.test(realIp)) return realIp
+  return 'anonymous'
 }
 
 function isRateLimited(buckets, key, now, limit = RATE_LIMIT) {
@@ -212,11 +218,7 @@ function createRepositoryResolver(options) {
   }
 }
 
-async function requireRouteUser(request, repository, options, now) {
-  if (options.demoMode) {
-    if (!hasBearerToken(request)) throw new HttpError('unauthorized', 401)
-    return { id: 'public-demo-user', email: 'demo@kubo.app' }
-  }
+async function requireRouteUser(request, repository, _options, now) {
   return requireAuth(request, { repository, now })
 }
 
@@ -269,6 +271,7 @@ export function createHandler(env = {}, options = {}) {
     : RATE_LIMIT
   const appOrigin = normalizeAppOrigin(env.APP_ORIGIN)
   const sendCode = options.sendCode
+  const consumeAiQuota = createAiQuota({ storage: options.storage, env })
 
   return async function handleRequest(request) {
     const url = new URL(request.url)
@@ -304,7 +307,7 @@ export function createHandler(env = {}, options = {}) {
     if (isRateLimited(buckets, clientKey(request), now(), rateLimit)) {
       return respond({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.ceil(RATE_WINDOW_MS / 1000)) })
     }
-    if ((route === 'agent' || route === 'scan-now' || route === 'state' || route === 'workspace' || notificationRoute || (route === 'demo-workspace' && request.method === 'PUT')) && !hasBearerToken(request)) {
+    if ((route === 'agent' || route === 'analyze' || route === 'scan-now' || route === 'state' || route === 'workspace' || notificationRoute || (route === 'demo-workspace' && request.method === 'PUT')) && !hasBearerToken(request)) {
       return respond({ error: 'unauthorized' }, 401)
     }
 
@@ -360,11 +363,15 @@ export function createHandler(env = {}, options = {}) {
       }
 
       if (route === 'analyze') {
+        const authRepository = await resolveRepository('authRepository')
+        await requireRouteUser(request, authRepository, options, now)
         try {
           validatePayload(payload)
         } catch (error) {
           return respond({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
         }
+
+        await consumeAiQuota({ request, clientIp: clientKey(request), now: now() })
 
         const upstream = await fetchImpl(model.baseUrl, {
           method: 'POST',
@@ -440,13 +447,20 @@ export function createHandler(env = {}, options = {}) {
       if (route === 'agent') {
         const repository = await resolveRepository('authRepository')
         const user = await requireRouteUser(request, repository, options, now)
-        return respond(await handleAgent(payload, { ...model, fetchImpl }))
+        let quotaConsumed = false
+        const beforeModel = async () => {
+          if (quotaConsumed) return
+          quotaConsumed = true
+          await consumeAiQuota({ request, clientIp: clientKey(request), now: now() })
+        }
+        return respond(await handleAgent(payload, { ...model, fetchImpl, beforeModel }))
       }
       if (route === 'scan-now') {
         validateManualScanPayload(payload)
         const repository = await resolveRepository('scanRepository')
         const authRepository = await resolveRepository('authRepository')
         const user = await requireRouteUser(request, authRepository, options, now)
+        await consumeAiQuota({ request, clientIp: clientKey(request), now: now() })
         return respond(await handleUserScan(payload, {
           user,
           repository,

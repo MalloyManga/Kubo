@@ -1,9 +1,9 @@
 import { HttpError } from './agent-handler.mjs'
 import {
-  createLocalAuthRepository,
   createLocalNotificationRepository,
   createLocalWorkspaceRepository
 } from './demo-repositories.mjs'
+import { createStorageAuthRepository } from './storage-auth-repository.mjs'
 
 const DEMO_OWNER_ID = 'public-demo-user'
 const SCAN_INTERVAL_MS = 2 * 60 * 60 * 1000
@@ -185,7 +185,7 @@ export function createStorageScanRepository(storage, stateRepository) {
 export function createStorageDemoRepositories(storage) {
   const stateRepository = createStorageStateRepository(storage)
   return {
-    authRepository: createLocalAuthRepository(),
+    authRepository: createStorageAuthRepository(storage),
     stateRepository,
     workspaceRepository: createLocalWorkspaceRepository(),
     scanRepository: createStorageScanRepository(storage, stateRepository),

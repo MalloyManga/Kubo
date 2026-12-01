@@ -92,6 +92,11 @@ test('demo mode enables cron and manual scan routes when storage is configured',
     APP_ORIGIN: 'https://kubo.example',
     SCAN_CRON_SECRET: 'cron-secret'
   }, { storage })
+  const auth = await handler(new Request('https://kubo.example/functions/v1/app/auth/local', {
+    method: 'POST',
+    headers: { Origin: 'https://kubo.example' }
+  }))
+  const token = (await auth.json()).result.token
   const cron = await handler(new Request('https://kubo.example/functions/v1/app/scan', {
     method: 'POST',
     headers: { Authorization: 'Bearer cron-secret', 'Content-Type': 'application/json' },
@@ -101,7 +106,7 @@ test('demo mode enables cron and manual scan routes when storage is configured',
 
   const manual = await handler(new Request('https://kubo.example/functions/v1/app/scan/now', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${'a'.repeat(43)}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: '{}'
   }))
   assert.equal(manual.status, 200)

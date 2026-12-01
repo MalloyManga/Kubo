@@ -651,8 +651,9 @@ export async function readCardImage(card, options) {
   }
 }
 
-export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl, visionModel }) {
+export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl, visionModel, beforeModel }) {
   const input = validateAgentPayload(payload)
+  await beforeModel?.()
   const { workspace, ...baseInput } = input
   const modelInput = workspace
     ? { ...baseInput, workspace: workspaceModelInput(workspace) }
