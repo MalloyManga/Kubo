@@ -170,6 +170,7 @@ function reconcileMissingTokens() {
 }
 
 function handlePaste(event: ClipboardEvent) {
+  event.stopPropagation()
   const text = event.clipboardData?.getData('text/plain') ?? ''
   if (normalizeUrl(text)) {
     event.preventDefault()

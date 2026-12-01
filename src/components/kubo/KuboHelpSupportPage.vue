@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Check, Copy, Layers, Sparkles } from 'lucide-vue-next'
 import helpSupportFamily from '../../assets/kubo-help-support-family.png'
 import { KUBO_APP_VERSION } from '../../core/kubo-username'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   open: boolean
@@ -49,15 +52,15 @@ onBeforeUnmount(() => {
       enter-from-class="opacity-0 translate-y-4 scale-[0.98]" enter-to-class="opacity-100 translate-y-0 scale-100"
       leave-active-class="transition duration-160 ease-in" leave-from-class="opacity-100 translate-y-0 scale-100"
       leave-to-class="opacity-0 translate-y-3 scale-[0.98]">
-      <section v-if="open" data-testid="kubo-help-support-page" aria-label="Help & Support"
+      <section v-if="open" data-testid="kubo-help-support-page" :aria-label="t('help.title')"
         class="fixed inset-0 z-50 overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100">
         <!-- Top-Left Return Button -->
         <header class="sticky top-0 z-10 flex items-center justify-between px-5 py-4">
-          <button type="button" data-testid="support-back-button" aria-label="返回画布"
+          <button type="button" data-testid="support-back-button" :aria-label="t('help.back')"
             class="kubo-glass inline-flex h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-medium text-zinc-800 transition hover:scale-[1.02] active:scale-95 dark:text-zinc-100"
             @click="emit('close')">
             <ArrowLeft class="h-4.5 w-4.5" />
-            <span>返回</span>
+            <span>{{ t('help.back') }}</span>
           </button>
           <span class="font-mono-tabular text-xs font-medium text-zinc-400">v{{ KUBO_APP_VERSION }}</span>
         </header>
@@ -67,10 +70,10 @@ onBeforeUnmount(() => {
           <div class="pb-8 border-b border-zinc-900/8 dark:border-white/10">
             <p class="text-xs font-medium tracking-wide text-[#02A3FE]">Kubo</p>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
-              帮助与支持
+              {{ t('help.title') }}
             </h1>
             <p class="mt-3 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Kubo 是一块由你自己布置的学习画布，Kubor 会陪你整理思路、守望时间。
+              {{ t('help.intro') }}
             </p>
           </div>
 
@@ -82,9 +85,9 @@ onBeforeUnmount(() => {
                 <Layers class="h-5 w-5" />
               </div>
               <div>
-                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">以画布为中心，而非聊天窗口</h2>
+                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ t('help.canvasTitle') }}</h2>
                 <p class="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  桌面端默认自由摆布与 24px 网格吸附；移动端使用直观的四格子模块化卡片，支持长按拖放换位与预设尺寸切换。
+                  {{ t('help.canvasBody') }}
                 </p>
               </div>
             </div>
@@ -95,9 +98,9 @@ onBeforeUnmount(() => {
                 <Sparkles class="h-5 w-5" />
               </div>
               <div>
-                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">可塑造的伙伴人格（IDENTITY &amp; SOUL）</h2>
+                <h2 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ t('help.personaTitle') }}</h2>
                 <p class="mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-                  在 Settings 页面中，你可以上传专属头像、修改名字，并随时编辑 IDENTITY.md 与 SOUL.md，决定助手的形象、气质和说话方式。
+                  {{ t('help.personaBody') }}
                 </p>
               </div>
             </div>
@@ -106,7 +109,7 @@ onBeforeUnmount(() => {
 
           <!-- Support Identifiers -->
           <div class="mt-4 pt-6 border-t border-zinc-900/8 dark:border-white/10 space-y-3">
-            <h3 class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">支持诊断信息</h3>
+            <h3 class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{{ t('help.diagnostics') }}</h3>
             <div class="flex items-center justify-between py-2 text-xs">
               <span class="text-zinc-500 dark:text-zinc-400">User ID</span>
               <button type="button"
@@ -129,7 +132,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <img :src="helpSupportFamily" alt="Kubo 与 Kubor 伙伴插画" class="mx-auto -mt-35 block h-auto w-full max-w-2xl" />
+          <img :src="helpSupportFamily" :alt="t('help.familyAlt')" class="mx-auto -mt-35 block h-auto w-full max-w-2xl" />
         </div>
       </section>
     </Transition>

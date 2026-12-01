@@ -117,7 +117,7 @@
         }
       },
       "world": {
-        "tagline": "A boundless world, with your Kubo.",
+        "tagline": "A boundless world, with your Kubor.",
         "features": {
           "capabilities": "Ultimate capabilities",
           "automation": "Full automation",
@@ -150,31 +150,56 @@
         "role": "Daily companion",
         "vibe": "Warm, grounded, and quietly playful—like a friend who keeps your day on track.",
         "status": "Here with you",
-        "energy": ["Low-key", "Easygoing", "Lively", "All in"]
+        "energy": [
+          "Low-key",
+          "Easygoing",
+          "Lively",
+          "All in"
+        ]
       },
       "kubi": {
         "role": "Writing partner",
         "vibe": "Attentive, articulate, and rhythm-loving—turns loose thoughts into words that sound like you.",
         "status": "Lost on GitHub",
-        "energy": ["Reflective", "Gentle", "Expressive", "Inspired"]
+        "energy": [
+          "Reflective",
+          "Gentle",
+          "Expressive",
+          "Inspired"
+        ]
       },
       "kuboCircle": {
         "role": "Idea playmate",
         "vibe": "Curious, unexpected, and delightfully distracted—finds the strange angle worth exploring.",
         "status": "Daydreaming in the cloud",
-        "energy": ["Dreamy", "Curious", "Playful", "Electric"]
+        "energy": [
+          "Dreamy",
+          "Curious",
+          "Playful",
+          "Electric"
+        ]
       },
       "kube": {
         "role": "Debugging partner",
         "vibe": "Calm, direct, and allergic to vague answers—small fixes, clear evidence, no hand-waving.",
         "status": "Wandering GitHub",
-        "energy": ["Focused", "Steady", "Brisk", "Relentless"]
+        "energy": [
+          "Focused",
+          "Steady",
+          "Brisk",
+          "Relentless"
+        ]
       },
       "kumo": {
         "role": "Research curator",
         "vibe": "Patient, source-minded, and unhurried—connects scattered clues into a careful conclusion.",
         "status": "Asleep in a sea of sources",
-        "energy": ["Drowsy", "Quiet", "Alert", "Restless"]
+        "energy": [
+          "Drowsy",
+          "Quiet",
+          "Alert",
+          "Restless"
+        ]
       }
     },
     "close": "Close settings",
@@ -416,6 +441,17 @@
     "organizing": "Kubor is organizing…",
     "understanding": "Kubor is understanding the image…",
     "parsed": "Parsed and added to the canvas"
+  },
+  "help": {
+    "back": "Back",
+    "title": "Help & Support",
+    "intro": "Kubo is a learning canvas you arrange yourself. Kubor helps you organize thoughts and keep an eye on your time.",
+    "canvasTitle": "Canvas first, not chat first",
+    "canvasBody": "Desktop uses free placement with 24px grid snapping. Mobile uses four-column modular cards with long-press reordering and preset sizes.",
+    "personaTitle": "Shaped companions (IDENTITY & SOUL)",
+    "personaBody": "In Settings you can upload an avatar, change the name, and edit IDENTITY.md and SOUL.md at any time to shape your companion's appearance, temperament, and voice.",
+    "diagnostics": "Support diagnostics",
+    "familyAlt": "Kubo and Kubor companions illustration"
   },
   "errors": {
     "syncFailed": "Could not sync data. Try again later.",

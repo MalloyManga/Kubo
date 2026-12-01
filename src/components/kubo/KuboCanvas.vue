@@ -490,8 +490,14 @@ async function handleImageFiles(files: FileList | null) {
 }
 
 function handlePaste(event: ClipboardEvent) {
-  const activeTag = document.activeElement?.tagName
-  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return
+  const target = event.target instanceof Element ? event.target : null
+  if (target?.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""]')) return
+  const activeElement = document.activeElement
+  if (activeElement instanceof HTMLElement && (
+    activeElement.tagName === 'INPUT'
+    || activeElement.tagName === 'TEXTAREA'
+    || activeElement.isContentEditable
+  )) return
   const items = event.clipboardData?.items
   if (items) {
     for (const item of items) {

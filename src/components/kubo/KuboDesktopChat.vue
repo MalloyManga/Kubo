@@ -62,7 +62,6 @@ const emit = defineEmits<{
   'update:mode': [mode: DesktopChatMode]
   send: [message: string]
   stop: []
-  'mark-notification-read': [id: string]
 }>()
 
 const draft = ref('')
@@ -96,18 +95,15 @@ const quickActions = [
   { label: '总结画布里的学习材料', icon: FileText }
 ] as const
 
-const unreadNotifications = computed(() => (
-  props.state.notifications.filter((n) => !n.read).slice(-2)
-))
-
-async function scrollBottom() {
+async function scrollBottom(smooth = false) {
   await nextTick()
-  if (listRef.value) {
-    listRef.value.scrollTop = listRef.value.scrollHeight
-  }
+  const list = listRef.value
+  if (!list) return
+  const behavior = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'
+  list.scrollTo({ top: list.scrollHeight, behavior })
 }
 
-watch(() => [props.open, props.mode, props.state.messages.length, props.sending, props.toolEvents.length] as const, async ([isOpen]) => {
+watch(() => [props.open, props.mode] as const, async ([isOpen]) => {
   if (isOpen) {
     showAttachMenu.value = false
     showLinkComposer.value = false
@@ -115,6 +111,10 @@ watch(() => [props.open, props.mode, props.state.messages.length, props.sending,
     await nextTick()
     editorRef.value?.focus()
   }
+})
+
+watch(() => [props.state.messages.length, props.sending, props.toolEvents.length] as const, () => {
+  if (props.open) void scrollBottom(true)
 })
 
 watch(() => [props.sending, props.orbMood] as const, ([sending, mood]) => {
@@ -138,6 +138,7 @@ function submitMessage(text?: string) {
   showLinkComposer.value = false
   attachments.clearAttachments()
   if (!text) draft.value = ''
+  void nextTick(() => editorRef.value?.focus())
 }
 
 function addLinkAttachment() {
@@ -408,17 +409,6 @@ function formatTime(iso: string): string {
         class="mx-auto flex h-full w-full flex-col"
         :class="mode === 'fullscreen' ? 'max-w-2xl' : ''"
       >
-        <!-- Unread gentle reminders -->
-        <div
-          v-for="note in unreadNotifications"
-          :key="note.id"
-          class="mb-3 cursor-pointer rounded-2xl bg-[#02A3FE]/[0.07] px-3.5 py-2.5 text-xs text-zinc-700 dark:bg-[#02A3FE]/15 dark:text-zinc-300"
-          @click="emit('mark-notification-read', note.id)"
-        >
-          <p class="font-semibold text-zinc-900 dark:text-white">{{ note.title }}</p>
-          <p class="mt-0.5 leading-relaxed">{{ note.body }}</p>
-        </div>
-
         <!-- Notion AI Empty State -->
         <div
           v-if="state.messages.length === 0"
@@ -455,69 +445,78 @@ function formatTime(iso: string): string {
         </div>
 
         <!-- Message Stream -->
-        <div v-else class="space-y-3 py-2">
-          <article
-            v-for="msg in state.messages"
-            :key="msg.id"
-            class="flex items-start gap-2.5"
-            :class="msg.role === 'user' ? 'flex-row-reverse' : ''"
-          >
-            <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
-              <img
-                v-if="msg.role === 'user' && userAvatarUrl"
-                :src="userAvatarUrl"
-                :alt="t('chat.userAvatar')"
-                class="h-full w-full object-cover"
-              />
-              <div
-                v-else-if="msg.role === 'user'"
-                class="flex h-full w-full items-center justify-center text-xs font-bold text-white"
-                :style="{ backgroundColor: avatarTone }"
-              >
-                {{ userInitials }}
-              </div>
-              <img
-                v-else
-                :src="resolvedAgentAvatarUrl"
-                :alt="agentName"
-                class="h-full w-full object-cover"
-              />
-            </div>
-            <div
-              class="flex max-w-[78%] flex-col"
-              :class="msg.role === 'user' ? 'items-end' : 'items-start'"
+        <div class="space-y-3 py-2">
+          <TransitionGroup name="chat-message" tag="div" class="space-y-3">
+            <article
+              v-for="msg in state.messages"
+              :key="msg.id"
+              class="flex items-start gap-2.5"
+              :class="[
+                msg.role === 'user' ? 'flex-row-reverse chat-message-user' : 'chat-message-agent',
+                msg.content.length > 60 ? 'chat-message-long' : ''
+              ]"
             >
-              <div
-                v-if="msg.role === 'agent'"
-                class="chat-markdown rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100"
-                v-html="renderMarkdown(msg.content)"
-              ></div>
-              <div
-                v-else
-                class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-[#02A3FE]"
-              >
-                {{ msg.content }}
+              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+                <img
+                  v-if="msg.role === 'user' && userAvatarUrl"
+                  :src="userAvatarUrl"
+                  :alt="t('chat.userAvatar')"
+                  class="h-full w-full object-cover"
+                />
+                <div
+                  v-else-if="msg.role === 'user'"
+                  class="flex h-full w-full items-center justify-center text-xs font-bold text-white"
+                  :style="{ backgroundColor: avatarTone }"
+                >
+                  {{ userInitials }}
+                </div>
+                <img
+                  v-else
+                  :src="resolvedAgentAvatarUrl"
+                  :alt="agentName"
+                  class="h-full w-full object-cover"
+                />
               </div>
-              <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
-                {{ formatTime(msg.createdAt) }}
-              </time>
-            </div>
-          </article>
+              <div
+                class="flex max-w-[78%] flex-col"
+                :class="msg.role === 'user' ? 'items-end' : 'items-start'"
+              >
+                <div
+                  v-if="msg.role === 'agent'"
+                  class="chat-markdown rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100"
+                  v-html="renderMarkdown(msg.content)"
+                ></div>
+                <div
+                  v-else
+                  class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-[#02A3FE]"
+                >
+                  {{ msg.content }}
+                </div>
+                <time class="mt-1 px-1 text-[11px] text-zinc-400 font-mono-tabular">
+                  {{ formatTime(msg.createdAt) }}
+                </time>
+              </div>
+            </article>
+          </TransitionGroup>
 
           <KuboToolActivity :events="toolEvents" />
 
-          <div v-if="sending" class="flex items-start gap-2.5">
-            <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
-              <img
-                :src="resolvedAgentAvatarUrl"
-                :alt="agentName"
-                class="h-full w-full object-cover"
-              />
+          <Transition name="chat-status">
+            <div v-if="sending" class="flex items-start gap-2.5">
+              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+                <img
+                  :src="resolvedAgentAvatarUrl"
+                  :alt="agentName"
+                  class="h-full w-full object-cover"
+                />
+              </div>
+              <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
+                <span :key="activityText || 'thinking'" class="chat-status-text inline-block">
+                  {{ activityText || t('chat.thinking', { name: agentName }) }}
+                </span>
+              </div>
             </div>
-            <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
-              {{ activityText || t('chat.thinking', { name: agentName }) }}
-            </div>
-          </div>
+          </Transition>
         </div>
       </div>
     </div>
@@ -641,7 +640,6 @@ function formatTime(iso: string): string {
               ref="editorRef"
               v-model="draft"
               :placeholder="t('chat.ask', { name: agentName })"
-              :disabled="sending"
               :links="linkAttachments"
               @add-link="addInlineLink"
               @remove-link="removeAttachment"
@@ -760,6 +758,66 @@ function formatTime(iso: string): string {
   padding-left: 0.6rem;
   color: rgb(113 113 122);
 }
+.chat-message-user {
+  --chat-message-x: 36px;
+  --chat-message-y: 28px;
+  --chat-message-scale: 0.96;
+  transform-origin: 100% 100%;
+}
+.chat-message-agent {
+  --chat-message-x: -40px;
+  --chat-message-y: 44px;
+  --chat-message-scale: 0.94;
+  transform-origin: 0 100%;
+}
+.chat-message-long.chat-message-user {
+  --chat-message-y: 44px;
+  --chat-message-scale: 0.94;
+}
+.chat-message-long.chat-message-agent {
+  --chat-message-y: 72px;
+  --chat-message-scale: 0.9;
+}
+.chat-message-enter-active {
+  animation: chat-message-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.chat-message-long.chat-message-enter-active {
+  animation-duration: 460ms;
+}
+.chat-message-enter-from {
+  opacity: 0;
+  transform: translate3d(var(--chat-message-x, 36px), var(--chat-message-y, 24px), 0) scale(var(--chat-message-scale, 0.96));
+}
+@keyframes chat-message-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--chat-message-x, 36px), var(--chat-message-y, 24px), 0) scale(var(--chat-message-scale, 0.96));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.chat-status-enter-active {
+  transition: opacity 200ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chat-status-enter-from {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+}
+.chat-status-text {
+  animation: chat-status-text-in 220ms ease-out both;
+}
+@keyframes chat-status-text-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
 .chat-panel-leave-active {
   transform-origin: top left;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-in;
@@ -771,6 +829,21 @@ function formatTime(iso: string): string {
 .chat-panel-leave-to {
   transform: translate(var(--chat-close-x, 0px), var(--chat-close-y, 0px)) scale(var(--chat-close-scale-x, 1), var(--chat-close-scale-y, 1));
   opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-message-enter-active {
+    animation: none;
+  }
+  .chat-message-enter-from {
+    transform: none;
+    opacity: 1;
+  }
+  .chat-status-enter-active {
+    transition: none;
+  }
+  .chat-status-text {
+    animation: none;
+  }
 }
 </style>
 

@@ -64,10 +64,17 @@ import {
 } from './core/kubo-canvas'
 import { resolveKuboOrbState, type KuboOrbState } from './core/kubo-lottie'
 import {
+  getUnreadAgentMessages,
+  markAgentMessagesRead as markAgentMessagesReadAt,
+  resolveAgentReadAt
+} from './core/agent-unread'
+import { normalizeFreeformCards } from './core/kubo-freeform'
+import {
   focusKuboAgentPreset,
   getActiveKuboAgentPreset,
   getKuboAgentPresetDefinition,
   loadKuboAgentPresets,
+  localizeKuboAgentPresetDocs,
   mapKuboAgentPresetToIdentity,
   saveKuboAgentPresets,
   updateKuboAgentPreset,
@@ -103,7 +110,7 @@ import type {
 } from './core/types'
 import type { FeedbackStatus, MobilePage, SettingsJumpSection } from './core/ui-types'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
 const GITHUB_SITE_ORIGIN = 'https://kubo-i68p2x8jx2u.qoder.zone'
@@ -205,6 +212,15 @@ const { languagePreference } = useAppLanguage(computed({
   get: () => workspace.value.settings,
   set: (settings) => { workspace.value = { ...workspace.value, settings } }
 }))
+
+function syncAgentPresetDocsToLocale() {
+  const result = localizeKuboAgentPresetDocs(agentPresets.value, locale.value === 'zh-CN' ? 'zh-CN' : 'en')
+  if (!result.changed) return
+  agentPresets.value = result.state
+  saveKuboAgentPresets(result.state)
+}
+syncAgentPresetDocsToLocale()
+watch(locale, syncAgentPresetDocsToLocale)
 const isHubOpen = ref(false)
 const isSupportOpen = ref(false)
 const isPricingOpen = ref(false)
@@ -279,7 +295,8 @@ const isOffline = ref(typeof navigator !== 'undefined' && !navigator.onLine)
 const answeredFlash = ref(false)
 let answeredTimer: number | undefined
 const agentUnreadCount = computed(() => getUnreadNotificationCount(agentState.value))
-const latestUnreadNotification = computed(() => agentState.value.notifications.find((item) => !item.read)?.body ?? '')
+const agentReadAt = ref(resolveAgentReadAt(agentState.value))
+const agentUnreadMessageCount = computed(() => getUnreadAgentMessages(agentState.value, agentReadAt.value).length)
 const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
@@ -327,6 +344,10 @@ const isAgentOpen = ref(false)
 const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
 const standaloneAgentContext = ref<AnalysisResult | null>(null)
 
+watch(() => [isAgentOpen.value, isStandaloneAgent.value, agentState.value.messages.length] as const, () => {
+  if (isAgentOpen.value || isStandaloneAgent.value) markAgentChatRead()
+})
+
 const capture = useCaptureController(
   service,
   profile,
@@ -352,7 +373,7 @@ const orbMood = computed<KuboOrbState>(() => resolveKuboOrbState({
   toolCalling: agentScanning.value || agentToolCalling.value,
   thinking: agentSending.value || mode.value === 'loading',
   answered: answeredFlash.value,
-  alert: agentUnreadCount.value > 0,
+  alert: agentUnreadMessageCount.value > 0,
   hover: false
 }))
 
@@ -683,6 +704,7 @@ function onMobileTouchEnd() {
 
 async function openAgent() {
   agentError.value = ''
+  markAgentChatRead()
   if (isElectron.value) {
     await electronBridge()?.showAgent()
     return
@@ -799,7 +821,7 @@ async function sendAgentMessage(message: string) {
       if (runId !== sendRunId) return
       agentToolEvents.value = reply.toolEvents ?? []
       if (reply.workspaceCards && (reply.toolEvents?.length ?? 0) > 0) {
-        workspace.value = { ...workspace.value, cards: reply.workspaceCards }
+        workspace.value = { ...workspace.value, cards: normalizeFreeformCards(reply.workspaceCards) }
       }
       const mutationEvents = (reply.toolEvents ?? []).filter((event) => (
         event.name === 'create_card' || event.name === 'update_card' || event.name === 'monitor_link'
@@ -951,6 +973,10 @@ function saveMemoryMarkdown(markdown: string) {
 
 function markAgentNotificationRead(id: string) {
   commitAgentState(markAgentNotificationReadInState(loadAgentState(), id))
+}
+
+function markAgentChatRead() {
+  agentReadAt.value = markAgentMessagesReadAt(agentState.value, agentReadAt.value)
 }
 
 function markAllAgentNotificationsRead() {
@@ -1155,7 +1181,6 @@ onBeforeUnmount(() => {
       @close="closeAgent"
       @send="sendAgentMessage"
       @stop="stopAgentMessage"
-      @mark-notification-read="markAgentNotificationRead"
       @update:agent-profile="updateAgentProfile"
     />
   </main>
@@ -1357,7 +1382,6 @@ onBeforeUnmount(() => {
         @update:mode="updateDesktopChatMode"
         @send="sendAgentMessage"
         @stop="stopAgentMessage"
-        @mark-notification-read="markAgentNotificationRead"
       />
 
       <!-- Desktop Bottom-Right Circular Kubor Mascot Orb (hidden when desktop chat panel is open) -->
@@ -1375,23 +1399,16 @@ onBeforeUnmount(() => {
         >
           <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
           <span
-            v-if="agentUnreadCount > 0"
+            v-if="agentUnreadMessageCount > 0"
             class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
           >
-            {{ agentUnreadCount > 9 ? '9+' : agentUnreadCount }}
+            {{ agentUnreadMessageCount > 9 ? '9+' : agentUnreadMessageCount }}
           </span>
         </button>
-        <div
-          v-if="customAgentAvatarUrl && latestUnreadNotification"
-          class="pointer-events-none absolute bottom-full right-0 mb-3 w-60 max-w-[70vw] rounded-2xl bg-white px-3.5 py-3 text-xs leading-relaxed text-zinc-700 shadow-[0_12px_36px_rgba(24,24,27,0.16)] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:text-zinc-200 dark:ring-white/10"
-        >
-          <p class="line-clamp-3">{{ latestUnreadNotification }}</p>
-        </div>
         <KuboOrb
           v-else
           :mood="orbMood"
-          :unread-count="agentUnreadCount"
-          :message="latestUnreadNotification"
+          :unread-count="agentUnreadMessageCount"
           :open="isAgentOpen"
           @click="openAgent"
         />
@@ -1420,7 +1437,6 @@ onBeforeUnmount(() => {
         @close="closeAgent"
         @send="sendAgentMessage"
         @stop="stopAgentMessage"
-        @mark-notification-read="markAgentNotificationRead"
         @update:agent-profile="updateAgentProfile"
       />
 
@@ -1529,23 +1545,16 @@ onBeforeUnmount(() => {
       >
         <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
         <span
-          v-if="agentUnreadCount > 0"
+          v-if="agentUnreadMessageCount > 0"
           class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
         >
-          {{ agentUnreadCount > 9 ? '9+' : agentUnreadCount }}
+          {{ agentUnreadMessageCount > 9 ? '9+' : agentUnreadMessageCount }}
         </span>
       </button>
-      <div
-        v-if="customAgentAvatarUrl && latestUnreadNotification"
-        class="pointer-events-none absolute bottom-full right-0 mb-3 w-60 max-w-[70vw] rounded-2xl bg-white px-3.5 py-3 text-xs leading-relaxed text-zinc-700 shadow-[0_12px_36px_rgba(24,24,27,0.16)] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:text-zinc-200 dark:ring-white/10"
-      >
-        <p class="line-clamp-3">{{ latestUnreadNotification }}</p>
-      </div>
       <KuboOrb
         v-else
         :mood="orbMood"
-        :unread-count="agentUnreadCount"
-        :message="latestUnreadNotification"
+        :unread-count="agentUnreadMessageCount"
         @click="openAgent"
       />
     </div>

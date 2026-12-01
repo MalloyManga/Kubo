@@ -1,6 +1,6 @@
 # Kubo Decision Log
 
-Updated: 2026-11-30
+Updated: 2026-12-01
 
 ## Decision Rules
 
@@ -135,7 +135,7 @@ Updated: 2026-11-30
 - Link monitoring is performed by an Agent tool call and adds the link to the user's scan sources.
 - The single preset account persists sources, hashes, check times, and notifications in Qoder Storage.
 - Checks run every two hours. DeepSeek is called only when a source hash changes.
-- Detected changes create an in-app notification; the Inbox and Kubor orb display the unread message.
+- Detected changes create an in-app notification; the Inbox and Kubor orb display the unread message. (Orb display superseded by D-029.)
 - Production scheduling uses GitHub Actions to call `POST /scan` every two hours with `SCAN_CRON_SECRET`.
 - Real email login and background Web Push/FCM remain disabled for the competition release.
 
@@ -181,6 +181,15 @@ Updated: 2026-11-30
 - Internal storage keys, agent event name, auth session key, and refresh cookie use the `kubo` prefix without migration. Local sessions and preferences reset; the canvas template remains under `kubo.workspace.v1`.
 - The production Kubo Site URL `https://kubo-i68p2x8jx2u.qoder.zone` and its protected root descriptor are unchanged; cleanup alone does not republish the Site.
 - Historical JOURNAL entries and the protected descriptor filename keep the old name as factual records, not product branding.
+
+### D-029 Unread model and QQ-style chat
+
+- Status: Locked on 2026-12-01.
+- Inbox holds action notifications such as card creation, card updates, and link monitoring; its unread count is separate.
+- The Kubor orb unread badge counts unread Agent chat messages only.
+- No bottom-right message preview bubble is shown; the orb shows only its unread badge.
+- Opening the chat or the standalone Agent window marks Agent chat messages read, so the red dot clears after reading.
+- Chat streams contain conversation messages only; Inbox notifications are not rendered as cards inside the chat.
 
 ## Superseded Decisions
 

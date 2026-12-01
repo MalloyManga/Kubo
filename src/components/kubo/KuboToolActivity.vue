@@ -19,9 +19,10 @@ const labels: Record<AgentToolEvent['name'], string> = {
 <template>
   <div v-if="events.length" class="space-y-1.5" data-testid="agent-tool-events">
     <div
-      v-for="event in events"
+      v-for="(event, index) in events"
       :key="event.id"
-      class="flex items-start gap-2 rounded-xl bg-[#02A3FE]/[0.06] px-3 py-2 text-xs dark:bg-[#02A3FE]/10"
+      class="tool-activity-item flex items-start gap-2 rounded-xl bg-[#02A3FE]/[0.06] px-3 py-2 text-xs dark:bg-[#02A3FE]/10"
+      :style="{ animationDelay: `${index * 45}ms` }"
     >
       <Loader2 v-if="event.status === 'running'" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[#02A3FE]" />
       <Check v-else class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
@@ -33,3 +34,27 @@ const labels: Record<AgentToolEvent['name'], string> = {
     </div>
   </div>
 </template>
+
+<style scoped>
+.tool-activity-item {
+  animation: tool-activity-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tool-activity-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tool-activity-item {
+    animation: none;
+  }
+}
+</style>

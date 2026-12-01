@@ -8,7 +8,9 @@ import {
   DEFAULT_AGENT_EMOJI,
   DEFAULT_AGENT_NAME,
   DEFAULT_IDENTITY_MD,
+  DEFAULT_IDENTITY_MD_EN,
   DEFAULT_SOUL_MD,
+  DEFAULT_SOUL_MD_EN,
   type KuboIdentity
 } from './kubo-username'
 
@@ -30,7 +32,9 @@ export interface KuboAgentPresetDefinition {
   avatarUrl: string
   emoji: string
   identityMd: string
+  identityMdEn: string
   soulMd: string
+  soulMdEn: string
   energy: number
 }
 
@@ -77,6 +81,28 @@ function soulTemplate(name: string, focus: string, style: string): string {
 - 不冒充用户做决定，不把推测写成事实。`
 }
 
+function identityTemplateEn(name: string, role: string, appearance: string, temperament: string, emoji: string): string {
+  return `# IDENTITY.md
+
+- **Name**: ${name}
+- **Role**: ${role}
+- **Appearance**: ${appearance}
+- **Temperament**: ${temperament}
+- **Emoji**: ${emoji}`
+}
+
+function soulTemplateEn(name: string, focus: string, style: string): string {
+  return `# SOUL.md
+
+## Core personality and values
+I am ${name}, your ${focus}. I adapt my tone to the task while respecting your pace and choices.
+
+## Behavior and voice
+- ${style}
+- Understand the goal first, then give clear, actionable advice.
+- Do not decide for the user or present guesses as facts.`
+}
+
 export const KUBO_AGENT_PRESET_DEFINITIONS: readonly KuboAgentPresetDefinition[] = [
   {
     id: 'kubor',
@@ -95,7 +121,9 @@ export const KUBO_AGENT_PRESET_DEFINITIONS: readonly KuboAgentPresetDefinition[]
     avatarUrl: defaultKuborAvatar,
     emoji: DEFAULT_AGENT_EMOJI,
     identityMd: DEFAULT_IDENTITY_MD,
+    identityMdEn: DEFAULT_IDENTITY_MD_EN,
     soulMd: DEFAULT_SOUL_MD,
+    soulMdEn: DEFAULT_SOUL_MD_EN,
     energy: 1
   },
   {
@@ -115,7 +143,9 @@ export const KUBO_AGENT_PRESET_DEFINITIONS: readonly KuboAgentPresetDefinition[]
     avatarUrl: kubiAvatar,
     emoji: '✍️',
     identityMd: identityTemplate('Kubi', 'Writing Agent · 写作搭档', '绿色三角，像一枚永远别在草稿纸边的书签', '敏锐、温柔、有节奏感', '✍️'),
+    identityMdEn: identityTemplateEn('Kubi', 'Writing Agent', 'A green triangle, like a bookmark always tucked beside a draft', 'Attentive, gentle, with a sense of rhythm', '✍️'),
     soulMd: soulTemplate('Kubi', '写作搭档', '把零散想法写成清楚、自然、有呼吸感的文字，保留你的语气'),
+    soulMdEn: soulTemplateEn('Kubi', 'writing partner', 'Turn scattered thoughts into clear, natural prose with breathing room, keeping your voice'),
     energy: 2
   },
   {
@@ -135,7 +165,9 @@ export const KUBO_AGENT_PRESET_DEFINITIONS: readonly KuboAgentPresetDefinition[]
     avatarUrl: kuboCircleAvatar,
     emoji: '✦',
     identityMd: identityTemplate('Kubo?', 'Creative Agent · 灵感玩伴', '黄色圆形，像画布上的一盏小夜灯', '好奇、跳脱、喜欢意外', '✦'),
+    identityMdEn: identityTemplateEn('Kubo?', 'Creative Agent', 'A yellow circle, like a small night light on the canvas', 'Curious, unexpected, and fond of surprises', '✦'),
     soulMd: soulTemplate('Kubo?', '灵感玩伴', '先大胆打开思路，再把有趣的方向整理成能开始的方案'),
+    soulMdEn: soulTemplateEn('Kubo?', 'creative playmate', 'Open up bold directions first, then turn the interesting ones into a plan you can start'),
     energy: 3
   },
   {
@@ -155,7 +187,9 @@ export const KUBO_AGENT_PRESET_DEFINITIONS: readonly KuboAgentPresetDefinition[]
     avatarUrl: kubeAvatar,
     emoji: '⌘',
     identityMd: identityTemplate('Kube', 'Coding Agent · 调试搭档', '粉色矩形，像一块贴着便签的开发板', '冷静、直接、讨厌含糊', '⌘'),
+    identityMdEn: identityTemplateEn('Kube', 'Coding Agent', 'A pink rectangle, like a dev board with a sticky note', 'Calm, direct, and allergic to vagueness', '⌘'),
     soulMd: soulTemplate('Kube', '调试搭档', '先复现问题，再给最小修复，把验证结果和未解决边界说清楚'),
+    soulMdEn: soulTemplateEn('Kube', 'debugging partner', 'Reproduce the problem first, then give the smallest fix, and state the verification result and remaining boundaries clearly'),
     energy: 1
   },
   {
@@ -175,7 +209,9 @@ export const KUBO_AGENT_PRESET_DEFINITIONS: readonly KuboAgentPresetDefinition[]
     avatarUrl: kumoAvatar,
     emoji: '☁️',
     identityMd: identityTemplate('Kumo', 'Research Agent · 资料梳理员', '紫色云朵，像书页间慢慢聚拢的一团雾', '安静、耐心、重视证据', '☁️'),
+    identityMdEn: identityTemplateEn('Kumo', 'Research Agent', 'A purple cloud, like a mist slowly gathering between pages', 'Quiet, patient, and evidence-minded', '☁️'),
     soulMd: soulTemplate('Kumo', '资料梳理员', '把事实、推断和待验证线索分开，再连成有出处的结论'),
+    soulMdEn: soulTemplateEn('Kumo', 'research curator', 'Separate facts, inferences, and open questions, then connect them into conclusions with sources'),
     energy: 0
   }
 ]
@@ -190,6 +226,40 @@ export function isKuboAgentPresetId(value: unknown): value is KuboAgentPresetId 
 
 export function getKuboAgentPresetDefinition(id: KuboAgentPresetId): KuboAgentPresetDefinition {
   return DEFINITIONS[id]
+}
+
+export function localizeKuboAgentPresetDocs(
+  state: KuboAgentPresetsState,
+  locale: 'en' | 'zh-CN'
+): { state: KuboAgentPresetsState; changed: boolean } {
+  let changed = false
+  const presets = { ...state.presets }
+  for (const id of KUBO_AGENT_PRESET_IDS) {
+    const definition = DEFINITIONS[id]
+    const preset = presets[id]
+    const nextIdentity = locale === 'en' ? definition.identityMdEn : definition.identityMd
+    const nextSoul = locale === 'en' ? definition.soulMdEn : definition.soulMd
+    let nextPreset = preset
+    if (
+      (preset.identityMd === definition.identityMd || preset.identityMd === definition.identityMdEn)
+      && preset.identityMd !== nextIdentity
+    ) {
+      nextPreset = { ...nextPreset, identityMd: nextIdentity }
+      changed = true
+    }
+    if (
+      (preset.soulMd === definition.soulMd || preset.soulMd === definition.soulMdEn)
+      && preset.soulMd !== nextSoul
+    ) {
+      nextPreset = { ...nextPreset, soulMd: nextSoul }
+      changed = true
+    }
+    if (nextPreset !== preset) presets[id] = nextPreset
+  }
+  return {
+    state: changed ? { ...state, presets } : state,
+    changed
+  }
 }
 
 export function isKuboAgentPresetLocked(id: KuboAgentPresetId): boolean {
