@@ -44,6 +44,7 @@ import {
 } from '../../core/handwriting'
 import {
   compositeMarqueeToPng,
+  drawHandwritingStroke,
   loadHandwritingHtmlImage,
   preloadHandwritingImages,
   renderHandwritingScene,
@@ -105,6 +106,7 @@ const viewPanX = ref(0)
 const viewPanY = ref(0)
 
 // Image layer editing state
+const isImageEditMode = ref(false)
 const selectedLayerId = ref<string | null>(null)
 const isCroppingLayer = ref(false)
 
@@ -112,6 +114,7 @@ const isCroppingLayer = ref(false)
 const activeStroke = ref<HandwritingStroke | null>(null)
 const marqueeStart = ref<{ x: number; y: number } | null>(null)
 const marqueeRect = ref<HandwritingRect | null>(null)
+const eraserCursor = ref<{ left: number; top: number; size: number } | null>(null)
 
 // Automatic stylus vs finger tracking (NO manual switches)
 const sawPenInput = ref(false)
@@ -151,6 +154,8 @@ const kuborOverlay = ref<{
 const loadedImages = new Map<string, HTMLImageElement>()
 let renderFrameId: number | undefined
 let stageObserver: ResizeObserver | undefined
+let sceneCacheCanvas: HTMLCanvasElement | null = null
+let sceneCacheDirty = true
 
 const canUndo = computed(() => historyState.value.past.length > 0)
 const canRedo = computed(() => historyState.value.future.length > 0)
@@ -164,9 +169,16 @@ const showInkColors = computed(() => (
   activeTool.value === 'ballpoint' || activeTool.value === 'fountain' || activeTool.value === 'pencil'
 ))
 
-const allVisibleStrokes = computed<HandwritingStroke[]>(() => (
-  activeStroke.value ? [...strokes.value, activeStroke.value] : strokes.value
-))
+watch(strokes, () => {
+  sceneCacheDirty = true
+})
+watch(imageLayers, () => {
+  sceneCacheDirty = true
+})
+watch([canvasWidth, canvasHeight], () => {
+  sceneCacheDirty = true
+  sceneCacheCanvas = null
+})
 
 function fitSheetToStage() {
   const sw = stageWidth.value
@@ -192,34 +204,70 @@ function scheduleCanvasRender() {
 function drawNow() {
   const canvas = canvasRef.value
   if (!canvas) return
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })
   if (!ctx) return
-  const dpr = Math.min(2.5, window.devicePixelRatio || 1)
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
   const targetW = Math.round(canvasWidth.value * dpr)
   const targetH = Math.round(canvasHeight.value * dpr)
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW
     canvas.height = targetH
+    sceneCacheCanvas = null
   }
-  ctx.save()
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  renderHandwritingScene(
-    ctx,
-    {
-      canvasWidth: canvasWidth.value,
-      canvasHeight: canvasHeight.value,
-      imageLayers: imageLayers.value,
-      strokes: allVisibleStrokes.value
-    },
-    {
-      loadedImages,
-      selectedLayerId: selectedLayerId.value,
-      marqueeRect: marqueeRect.value,
-      paperBackground: '#FFFFFF',
-      showGrid: true
+
+  if (!sceneCacheCanvas) {
+    sceneCacheCanvas = document.createElement('canvas')
+  }
+  if (sceneCacheCanvas.width !== targetW || sceneCacheCanvas.height !== targetH) {
+    sceneCacheCanvas.width = targetW
+    sceneCacheCanvas.height = targetH
+    sceneCacheDirty = true
+  }
+
+  if (sceneCacheDirty) {
+    const cacheCtx = sceneCacheCanvas.getContext('2d', { alpha: false })
+    if (cacheCtx) {
+      cacheCtx.setTransform(1, 0, 0, 1, 0, 0)
+      cacheCtx.clearRect(0, 0, targetW, targetH)
+      cacheCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      renderHandwritingScene(
+        cacheCtx,
+        {
+          canvasWidth: canvasWidth.value,
+          canvasHeight: canvasHeight.value,
+          imageLayers: imageLayers.value,
+          strokes: strokes.value
+        },
+        {
+          loadedImages,
+          selectedLayerId: null,
+          marqueeRect: null,
+          paperBackground: '#FFFFFF',
+          showGrid: true
+        }
+      )
+      sceneCacheDirty = false
     }
-  )
-  ctx.restore()
+  }
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, targetW, targetH)
+  ctx.drawImage(sceneCacheCanvas, 0, 0)
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+  if (activeStroke.value) drawHandwritingStroke(ctx, activeStroke.value)
+
+  const marquee = marqueeRect.value
+  if (marquee) {
+    ctx.save()
+    ctx.fillStyle = 'rgba(2, 163, 254, 0.09)'
+    ctx.fillRect(marquee.x, marquee.y, marquee.width, marquee.height)
+    ctx.strokeStyle = '#02A3FE'
+    ctx.lineWidth = 2.5
+    ctx.setLineDash([8, 5])
+    ctx.strokeRect(marquee.x, marquee.y, marquee.width, marquee.height)
+    ctx.restore()
+  }
 }
 
 function commitHistorySnapshot() {
@@ -310,9 +358,27 @@ function selectTool(tool: HandwritingToolType) {
     marqueeStart.value = null
     marqueeRect.value = null
   }
+  if (tool !== 'eraser') eraserCursor.value = null
+  isImageEditMode.value = false
   selectedLayerId.value = null
   isCroppingLayer.value = false
   scheduleCanvasRender()
+}
+
+function updateEraserCursor(event: PointerEvent) {
+  if (activeTool.value !== 'eraser') return
+  const stage = stageRef.value
+  if (!stage) return
+  const rect = stage.getBoundingClientRect()
+  eraserCursor.value = {
+    left: event.clientX - rect.left,
+    top: event.clientY - rect.top,
+    size: 32 * viewZoom.value
+  }
+}
+
+function clearEraserCursor() {
+  eraserCursor.value = null
 }
 
 function getSelectedLayerOverlayStyle() {
@@ -410,26 +476,46 @@ function removeSelectedLayer() {
   imageLayers.value = imageLayers.value.filter((layer) => layer.id !== selectedLayerId.value)
   selectedLayerId.value = null
   isCroppingLayer.value = false
+  if (imageLayers.value.length === 0) isImageEditMode.value = false
   commitHistorySnapshot()
   scheduleCanvasRender()
 }
 
 function finishLayerEditing() {
+  isImageEditMode.value = false
   selectedLayerId.value = null
   isCroppingLayer.value = false
   scheduleCanvasRender()
 }
 
-function openLayerAdjustMode() {
-  if (imageLayers.value.length === 0) return
-  selectedLayerId.value = imageLayers.value[imageLayers.value.length - 1]!.id
-  isCroppingLayer.value = false
-  scheduleCanvasRender()
+function findImageLayerAtPoint(pt: { x: number; y: number }): HandwritingImageLayer | null {
+  for (let index = imageLayers.value.length - 1; index >= 0; index -= 1) {
+    const layer = imageLayers.value[index]!
+    if (pt.x >= layer.x && pt.x <= layer.x + layer.width && pt.y >= layer.y && pt.y <= layer.y + layer.height) {
+      return layer
+    }
+  }
+  return null
 }
 
 function handleCanvasPointerDown(event: PointerEvent) {
   showImageMenu.value = false
   showExcerptsPopover.value = false
+
+  const pointerPoint = clientToCanvasPoint(event.clientX, event.clientY)
+  if (isImageEditMode.value) {
+    const layer = findImageLayerAtPoint(pointerPoint)
+    if (layer) {
+      selectedLayerId.value = layer.id
+      isCroppingLayer.value = false
+      startLayerDrag('move', event)
+      scheduleCanvasRender()
+      return
+    }
+    isImageEditMode.value = false
+    selectedLayerId.value = null
+    isCroppingLayer.value = false
+  }
 
   if (event.pointerType === 'pen') {
     sawPenInput.value = true
@@ -440,6 +526,8 @@ function handleCanvasPointerDown(event: PointerEvent) {
   } else if (event.pointerType === 'touch') {
     activeTouchPointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY })
   }
+
+  if (activeTool.value === 'eraser') updateEraserCursor(event)
 
   const role = classifyHandwritingPointer({
     pointerType: event.pointerType,
@@ -532,6 +620,8 @@ function updatePanPinchReference() {
 }
 
 function handleCanvasPointerMove(event: PointerEvent) {
+  if (activeTool.value === 'eraser') updateEraserCursor(event)
+
   if (layerDragState) {
     handleLayerPointerMove(event)
     return
@@ -653,6 +743,7 @@ async function recognizeMarqueeSelection(rect: HandwritingRect) {
 }
 
 function handleCanvasPointerUp(event: PointerEvent) {
+  clearEraserCursor()
   if (layerDragState) {
     endLayerDrag(event)
   }
@@ -716,6 +807,7 @@ async function addImageLayerFromDataUrl(dataUrl: string) {
       dataUrl
     )
     imageLayers.value = [...imageLayers.value, layer]
+    isImageEditMode.value = true
     selectedLayerId.value = layer.id
     isCroppingLayer.value = false
     commitHistorySnapshot()
@@ -959,6 +1051,7 @@ onBeforeUnmount(() => {
           @pointermove="handleCanvasPointerMove"
           @pointerup="handleCanvasPointerUp"
           @pointercancel="handleCanvasPointerUp"
+          @pointerleave="clearEraserCursor"
         >
           <!-- Transformed Paper Sheet -->
           <div
@@ -976,6 +1069,19 @@ onBeforeUnmount(() => {
               style="touch-action: none"
             />
           </div>
+
+          <!-- Eraser cursor at the pen tip -->
+          <div
+            v-if="activeTool === 'eraser' && eraserCursor"
+            data-testid="handwriting-eraser-cursor"
+            class="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[#02A3FE] bg-[#02A3FE]/10"
+            :style="{
+              left: `${eraserCursor.left}px`,
+              top: `${eraserCursor.top}px`,
+              width: `${eraserCursor.size}px`,
+              height: `${eraserCursor.size}px`
+            }"
+          />
 
           <!-- Interactive Image Layer Transform & Crop Overlay (Displayed only while adjusting an inserted image) -->
           <div
@@ -1279,18 +1385,6 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </div>
-
-              <!-- Adjust Existing Image Layer (only visible when an image layer exists) -->
-              <button
-                v-if="imageLayers.length > 0 && !selectedLayer"
-                type="button"
-                data-testid="handwriting-adjust-layer-btn"
-                class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-zinc-600 transition hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10"
-                @click="openLayerAdjustMode"
-              >
-                <Move class="h-3.5 w-3.5" />
-                <span>{{ t('handwriting.adjustImage') }}</span>
-              </button>
 
               <!-- Rectangular Circle-Select -->
               <button

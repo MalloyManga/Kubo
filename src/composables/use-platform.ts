@@ -14,8 +14,11 @@ export function usePlatform() {
   const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
   const deviceKind = computed<DeviceKind>(() => {
     if (isElectron.value) return 'desktop'
-    const shortestSide = Math.min(viewportWidth.value, viewportHeight.value)
-    if ((isAndroid.value || isTouchDevice) && shortestSide >= 600) return 'tablet'
+    // The on-screen keyboard shrinks innerHeight; screen size keeps tablet mode stable.
+    const screenShortestSide = typeof window !== 'undefined'
+      ? Math.min(window.screen?.width || viewportWidth.value, window.screen?.height || viewportHeight.value)
+      : Math.min(viewportWidth.value, viewportHeight.value)
+    if ((isAndroid.value || isTouchDevice) && screenShortestSide >= 600) return 'tablet'
     return viewportWidth.value >= 1024 ? 'desktop' : 'phone'
   })
   const isDesktop = computed(() => deviceKind.value === 'desktop')
