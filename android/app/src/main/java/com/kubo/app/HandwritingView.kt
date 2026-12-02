@@ -434,7 +434,7 @@ class HandwritingView(context: Context, val notebook: HwNotebook) : View(context
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val toolType = event.getToolType(0)
         val isPen = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
-        if (!isPen && stylusOnly) {
+        if (!isPen && stylusOnly && !imageMode) {
             handlePageGesture(event)
             return true
         }
