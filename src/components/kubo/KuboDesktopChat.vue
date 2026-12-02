@@ -400,13 +400,13 @@ function formatTime(iso: string): string {
     <!-- Main Body -->
     <div
       ref="listRef"
-      class="flex-1 overflow-y-auto px-4 py-4"
+      class="flex-1 min-w-0 overflow-x-hidden overflow-y-auto px-4 py-4"
       role="log"
       :aria-label="t('chat.conversationLog')"
       aria-live="polite"
     >
       <div
-        class="mx-auto flex h-full w-full flex-col"
+        class="mx-auto flex h-full min-w-0 w-full flex-col"
         :class="mode === 'fullscreen' ? 'max-w-2xl' : ''"
       >
         <!-- Notion AI Empty State -->
@@ -450,7 +450,7 @@ function formatTime(iso: string): string {
             <article
               v-for="msg in state.messages"
               :key="msg.id"
-              class="flex items-start gap-2.5"
+              class="flex min-w-0 items-start gap-2.5"
               :class="[
                 msg.role === 'user' ? 'flex-row-reverse chat-message-user' : 'chat-message-agent',
                 msg.content.length > 60 ? 'chat-message-long' : ''
@@ -478,12 +478,12 @@ function formatTime(iso: string): string {
                 />
               </div>
               <div
-                class="flex max-w-[78%] flex-col"
+                class="flex min-w-0 max-w-[78%] flex-col"
                 :class="msg.role === 'user' ? 'items-end' : 'items-start'"
               >
                 <div
                   v-if="msg.role === 'agent'"
-                  class="chat-markdown rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100"
+                  class="chat-markdown min-w-0 max-w-full break-words rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100"
                   v-html="renderMarkdown(msg.content)"
                 ></div>
                 <div
@@ -708,6 +708,12 @@ function formatTime(iso: string): string {
 </template>
 
 <style scoped>
+.chat-markdown {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .chat-markdown :deep(p) {
   margin: 0 0 0.5em;
 }
@@ -735,11 +741,17 @@ function formatTime(iso: string): string {
 .chat-markdown :deep(li) {
   margin: 0.15em 0;
 }
+.chat-markdown :deep(img) {
+  max-width: 100%;
+  height: auto;
+}
 .chat-markdown :deep(a) {
   color: #02a3fe;
   text-decoration: underline;
 }
 .chat-markdown :deep(code) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
   border-radius: 0.25rem;
   background: rgb(0 0 0 / 6%);
   padding: 0.1em 0.3em;
@@ -748,6 +760,9 @@ function formatTime(iso: string): string {
 .chat-markdown :deep(pre) {
   max-width: 100%;
   overflow-x: auto;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
   border-radius: 0.5rem;
   background: rgb(0 0 0 / 6%);
   padding: 0.6rem;
