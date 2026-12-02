@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHandler } from '../functions/handler.mjs'
+import { resolveReplyLocale } from '../functions/agent-handler.mjs'
 
 function createAuthedHandler(env = {}, options = {}) {
   return createHandler(env, {
@@ -75,6 +76,26 @@ test('POST /agent forwards the contract and returns a validated AgentReply', asy
   assert.deepEqual(captured.body.response_format, { type: 'json_object' })
   assert.deepEqual(JSON.parse(captured.body.messages[1].content), { ...validPayload, locale: 'zh' })
   assert.deepEqual((await response.json()).result, validReply)
+})
+
+test('reply locale follows the latest user message, not the UI locale', () => {
+  assert.equal(resolveReplyLocale('你好，今天怎么样？', 'en'), 'zh')
+  assert.equal(resolveReplyLocale('hello, how are you?', 'zh'), 'en')
+  assert.equal(resolveReplyLocale('123', 'en'), 'en')
+  assert.equal(resolveReplyLocale('123', 'zh'), 'zh')
+})
+
+test('English UI does not force English replies to Chinese messages', async () => {
+  let captured
+  const handler = createAuthedHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
+    fetch: async (url, options) => {
+      captured = JSON.parse(options.body)
+      return modelResponse(JSON.stringify(validReply))
+    }
+  })
+  const response = await handler(request('/agent', { ...validPayload, message: '你好，今天怎么样？', locale: 'en' }))
+  assert.equal(response.status, 200)
+  assert.match(captured.messages[0].content, /简体中文/)
 })
 
 test('POST /agent rejects malformed JSON before contacting DeepSeek', async () => {

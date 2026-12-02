@@ -12,7 +12,7 @@ const SYSTEM_PROMPT = `你是 Kubo 的 Personal Learning Agent。围绕用户当
 只生成安全、可执行的学习建议，不代为报名、付款或对外发送消息。
 JSON 结构必须严格为：
 {
-  "reply": "简洁的中文回复",
+  "reply": "简洁的回复",
   "memories": [{ "content": "用户明确表达的长期目标、偏好或薄弱点", "confidence": 0.0 }],
   "tasks": [{ "title": "具体任务", "dueAt": null }],
   "notification": null
@@ -679,6 +679,15 @@ export async function readCardImage(card, options) {
   }
 }
 
+export function resolveReplyLocale(message, fallback = 'zh') {
+  const text = typeof message === 'string' ? message : ''
+  const cjk = (text.match(/[\u3400-\u9fff]/g) ?? []).length
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length
+  if (cjk > 0) return 'zh'
+  if (latin > 0) return 'en'
+  return fallback === 'en' ? 'en' : 'zh'
+}
+
 export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl, visionModel, beforeModel }) {
   const input = validateAgentPayload(payload)
   await beforeModel?.()
@@ -686,9 +695,10 @@ export async function handleAgent(payload, { apiKey, fetchImpl, model, baseUrl, 
   const modelInput = workspace
     ? { ...baseInput, workspace: workspaceModelInput(workspace) }
     : baseInput
-  const languageInstruction = input.locale === 'en'
-    ? 'Reply in English. Keep any preserved source-language quotations unchanged.'
-    : '请使用简体中文回复。'
+  const replyLocale = resolveReplyLocale(input.message, input.locale)
+  const languageInstruction = replyLocale === 'en'
+    ? "Reply in the same language as the user's latest message. Use English; keep preserved source-language quotations unchanged."
+    : '使用与用户最新消息相同的语言回复；用户用中文时使用简体中文，保留原文引用。'
   const systemPrompt = `${SYSTEM_PROMPT}\n${languageInstruction}\n当用户要求读取、总结或分析指定卡片时，必须先调用 read_card_content；图片卡片必须先调用 read_card_image；要求盯梢链接时必须调用 monitor_link；创建、编辑或修改画布卡片时必须调用相应工具，不要只用文字声称已经处理。`
   const userContent = JSON.stringify(modelInput)
   const options = { apiKey, fetchImpl, model, baseUrl }
