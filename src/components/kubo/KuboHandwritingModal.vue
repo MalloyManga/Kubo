@@ -381,6 +381,15 @@ function clearEraserCursor() {
   eraserCursor.value = null
 }
 
+function toggleImageMenu() {
+  showImageMenu.value = !showImageMenu.value
+  if (!showImageMenu.value) return
+  isImageEditMode.value = true
+  selectedLayerId.value = null
+  isCroppingLayer.value = false
+  scheduleCanvasRender()
+}
+
 function getSelectedLayerOverlayStyle() {
   const layer = selectedLayer.value
   if (!layer) return {}
@@ -1353,8 +1362,9 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   data-testid="handwriting-insert-image-btn"
-                  class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-zinc-600 transition hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10"
-                  @click="showImageMenu = !showImageMenu"
+                  class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
+                  :class="isImageEditMode ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                  @click="toggleImageMenu"
                 >
                   <ImagePlus class="h-3.5 w-3.5" />
                   <span>{{ t('handwriting.insertImage') }}</span>
