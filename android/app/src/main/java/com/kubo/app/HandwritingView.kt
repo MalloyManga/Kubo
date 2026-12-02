@@ -80,7 +80,7 @@ class HandwritingView(context: Context, val notebook: HwNotebook) : View(context
         private set
     var selectedImageId: String? = null
         private set
-    var stylusOnly: Boolean = false
+    var stylusOnly: Boolean = true
         private set
 
     var onDocumentChanged: (() -> Unit)? = null
@@ -400,6 +400,7 @@ class HandwritingView(context: Context, val notebook: HwNotebook) : View(context
                 if (index == livePageIndex) canvas.drawBitmap(liveBitmap, 0f, 0f, null)
                 val selected = currentPage.imageLayers.firstOrNull { it.id == selectedImageId }
                 if (selected != null) {
+                    if (index == activePageIndex) drawImageLayer(canvas, selected)
                     val inset = 2f / scale
                     canvas.drawRoundRect(selected.x - inset, selected.y - inset, selected.x + selected.width + inset, selected.y + selected.height + inset, 10f, 10f, selectionPaint)
                     canvas.drawCircle(selected.x + selected.width, selected.y + selected.height, 8f / scale, handlePaint)
