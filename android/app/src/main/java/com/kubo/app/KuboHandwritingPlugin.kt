@@ -34,6 +34,9 @@ class KuboHandwritingPlugin : Plugin() {
             val intent = Intent(context, HandwritingActivity::class.java)
                 .putExtra(HandwritingActivity.EXTRA_INPUT_PATH, input.absolutePath)
                 .putExtra(HandwritingActivity.EXTRA_OUTPUT_PATH, output.absolutePath)
+            // Capacitor persists the last plugin call when an Activity starts.
+            // Keep the large handwriting payload out of that saved state.
+            call.getData().remove("payload")
             startActivityForResult(call, intent, "handleEditorResult")
         } catch (error: Exception) {
             cleanup()

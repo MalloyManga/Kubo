@@ -12,7 +12,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Build
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.widget.OverScroller
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -104,6 +106,9 @@ class HandwritingView(context: Context, val notebook: HwNotebook) : View(context
     private var pinchStartDistance = 1f
     private var pinchStartZoom = 1f
     private var pinchFocusY = 0f
+    private val flingScroller = OverScroller(context)
+    private var velocityTracker: VelocityTracker? = null
+    private var flinging = false
 
     private var currentStroke: HwStroke? = null
     private var livePageIndex = 0
@@ -609,6 +614,13 @@ class HandwritingView(context: Context, val notebook: HwNotebook) : View(context
     }
 
     private fun handlePageGesture(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            flingScroller.abortAnimation()
+            flinging = false
+            velocityTracker?.recycle()
+            velocityTracker = VelocityTracker.obtain()
+        }
+        velocityTracker?.addMovement(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gestureMode = 1
@@ -653,14 +665,52 @@ class HandwritingView(context: Context, val notebook: HwNotebook) : View(context
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (pullProgress >= 0.99f) addPage()
-                pageLabelTarget = 0f
+                val wasPullFull = pullProgress >= 0.99f
+                if (wasPullFull) addPage()
+                if (!wasPullFull && gestureMode == 1 && event.actionMasked == MotionEvent.ACTION_UP) {
+                    velocityTracker?.computeCurrentVelocity(1000)
+                    val velocityY = velocityTracker?.yVelocity ?: 0f
+                    if (abs(velocityY) > dp(240f)) {
+                        flinging = true
+                        pageLabelTarget = 1f
+                        flingScroller.fling(
+                            0,
+                            scrollY.toInt(),
+                            0,
+                            (-velocityY).toInt(),
+                            0,
+                            0,
+                            0,
+                            maxScroll.toInt()
+                        )
+                    } else {
+                        pageLabelTarget = 0f
+                    }
+                } else {
+                    pageLabelTarget = 0f
+                }
                 pullProgress = 0f
                 gestureMode = 0
                 clampScroll()
                 switchActivePage(labelPageIndex)
+                velocityTracker?.recycle()
+                velocityTracker = null
                 invalidate()
             }
+        }
+    }
+
+    override fun computeScroll() {
+        if (flingScroller.computeScrollOffset()) {
+            scrollY = flingScroller.currY.toFloat()
+            labelPageIndex = pageAtY(height / 2f)?.first ?: activePageIndex
+            postInvalidateOnAnimation()
+        } else if (flinging) {
+            flinging = false
+            pageLabelTarget = 0f
+            scrollY = scrollY.coerceIn(0f, maxScroll)
+            switchActivePage(labelPageIndex)
+            invalidate()
         }
     }
 
