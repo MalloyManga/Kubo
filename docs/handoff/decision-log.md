@@ -199,6 +199,18 @@ Updated: 2026-12-01
 - V1 tools: ballpoint (default), fountain, pencil, eraser, undo/redo, camera/gallery image layer (editable underneath strokes: move, scale, crop), and rectangular marquee circle-select.
 - No manual pressure toggle or pen/finger mode toggle: stylus (`pen`) draws with palm rejection blocking `touch`, while `touch` pans/zooms (or 1-finger draws when no stylus is detected).
 - Marquee recognition composites image layers + strokes into PNG via the existing image analysis endpoint and displays a lightweight non-fullscreen Kubor overlay with `摘录保存` and `关闭` (never auto-overwriting strokes).
+- Detailed product decisions: `docs/handoff/handwriting-note-card-decisions.md`.
+
+### D-031 Post-preliminary backend migration
+
+- Status: Planned after the preliminary round; no migration work starts before it unless Qoder Pro expiry forces it.
+- Promo site target: Cloudflare Pages, free tier.
+- Backend target: Cloudflare Workers Free + D1 only initially.
+- Single account; no multi-account design.
+- No KV, R2, Cron, or Secrets migration in the first step; add them only when actually needed.
+- Vercel is not the backend choice; it may only be considered as a static promo-site alternative.
+- Migration order: export Qoder Storage data, then auth/state/workspace/agent/analyze, then scan/GitHub/notifications.
+- Qoder data must be exported before Pro expires; GitHub authorization is re-run after migration rather than moving tokens.
 
 ## Superseded Decisions
 
