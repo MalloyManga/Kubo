@@ -4,6 +4,7 @@ import type {
   HandwritingExcerpt,
   HandwritingImageCrop,
   HandwritingImageLayer,
+  HandwritingPage,
   HandwritingPenType,
   HandwritingPoint,
   HandwritingStroke,
@@ -471,12 +472,28 @@ export function normalizeHandwritingData(raw: unknown): HandwritingData {
     ? value.thumbnailDataUrl
     : undefined
 
+  const pages: HandwritingPage[] | undefined = Array.isArray(value.pages) && value.pages.length > 0
+    ? value.pages.slice(0, 50).map((page, index) => {
+        const normalized = normalizeHandwritingData(page)
+        const rawPage = page as { id?: unknown }
+        return {
+          id: typeof rawPage?.id === 'string' && rawPage.id.trim() ? rawPage.id.slice(0, 128) : `page-${index + 1}`,
+          canvasWidth: normalized.canvasWidth,
+          canvasHeight: normalized.canvasHeight,
+          strokes: normalized.strokes,
+          imageLayers: normalized.imageLayers
+        }
+      })
+    : undefined
+
+  const firstPage = pages?.[0]
   return {
-    canvasWidth,
-    canvasHeight,
-    strokes,
-    imageLayers,
+    canvasWidth: firstPage?.canvasWidth ?? canvasWidth,
+    canvasHeight: firstPage?.canvasHeight ?? canvasHeight,
+    strokes: firstPage?.strokes ?? strokes,
+    imageLayers: firstPage?.imageLayers ?? imageLayers,
     excerpts,
+    ...(pages ? { pages } : {}),
     ...(thumbnailDataUrl ? { thumbnailDataUrl } : {})
   }
 }

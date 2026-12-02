@@ -2,11 +2,11 @@ package com.kubo.app
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
@@ -19,11 +19,13 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-class HandwritingView(context: Context, val document: HwDocument) : View(context) {
-    private data class Snapshot(
-        val strokes: List<HwStroke>,
-        val images: List<HwImageLayer>
-    )
+class HandwritingView(context: Context, val notebook: HwNotebook) : View(context) {
+    private data class Snapshot(val pageIndex: Int, val strokes: List<HwStroke>, val images: List<HwImageLayer>)
+
+    private val pageWidth = notebook.pages.first().canvasWidth
+    private val pageHeight = notebook.pages.first().canvasHeight
+    private val pageGap = 40f
+    private val pageStride = pageHeight + pageGap
 
     private val paperPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(28, 24, 24, 27) }
@@ -40,22 +42,28 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
         pathEffect = DashPathEffect(floatArrayOf(10f, 7f), 0f)
     }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(2, 163, 254) }
+    private val pencilBlur = BlurMaskFilter(1.3f, BlurMaskFilter.Blur.NORMAL)
     private val eraserCursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.rgb(2, 163, 254)
         strokeWidth = 2.2f
     }
+    private val pageLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = dp(16f)
+    }
+    private val progressRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.rgb(2, 163, 254)
+        strokeWidth = dp(4f)
+    }
 
-    private val paperBitmap: Bitmap = Bitmap.createBitmap(
-        document.canvasWidth.toInt().coerceAtLeast(1),
-        document.canvasHeight.toInt().coerceAtLeast(1),
-        Bitmap.Config.ARGB_8888
-    )
-    private val contentBitmap = Bitmap.createBitmap(paperBitmap.width, paperBitmap.height, Bitmap.Config.ARGB_8888)
-    private val liveBitmap = Bitmap.createBitmap(paperBitmap.width, paperBitmap.height, Bitmap.Config.ARGB_8888)
-    private val contentCanvas = Canvas(contentBitmap)
-    private val liveCanvas = Canvas(liveBitmap)
+    private val paperBitmap = Bitmap.createBitmap(pageWidth.toInt().coerceAtLeast(1), pageHeight.toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
     private val paperCanvas = Canvas(paperBitmap)
+    private val activeBitmap = Bitmap.createBitmap(paperBitmap.width, paperBitmap.height, Bitmap.Config.ARGB_8888)
+    private val activeCanvas = Canvas(activeBitmap)
+    private val liveBitmap = Bitmap.createBitmap(paperBitmap.width, paperBitmap.height, Bitmap.Config.ARGB_8888)
+    private val liveCanvas = Canvas(liveBitmap)
 
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
@@ -70,14 +78,35 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
         private set
     var selectedImageId: String? = null
         private set
+    var stylusOnly: Boolean = false
+        private set
 
     var onDocumentChanged: (() -> Unit)? = null
     var onSelectionChanged: (() -> Unit)? = null
 
+    private var activePageIndex = 0
+    private val page: HwPage get() = notebook.pages[activePageIndex]
+
+    private var baseScale = 1f
+    private var zoom = 1f
     private var scale = 1f
     private var offsetX = 0f
-    private var offsetY = 0f
+    private var scrollY = 0f
+    private var maxScroll = 0f
+    private var pageLabelAlpha = 0f
+    private var pageLabelTarget = 0f
+    private var labelPageIndex = 0
+    private var pullProgress = 0f
+
+    private var gestureMode = 0
+    private var gestureStartY = 0f
+    private var gestureStartScroll = 0f
+    private var pinchStartDistance = 1f
+    private var pinchStartZoom = 1f
+    private var pinchFocusY = 0f
+
     private var currentStroke: HwStroke? = null
+    private var livePageIndex = 0
     private var lastPoint: HwPoint? = null
     private var eraserPoint: HwPoint? = null
     private var eraserUndoPushed = false
@@ -95,48 +124,73 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
     init {
         isFocusable = true
         isClickable = true
-        paperCanvas.drawRect(0f, 0f, document.canvasWidth, document.canvasHeight, paperPaint)
+        paperCanvas.drawRect(0f, 0f, pageWidth, pageHeight, paperPaint)
         val step = 28f
         var y = step
-        while (y < document.canvasHeight) {
+        while (y < pageHeight) {
             var x = step
-            while (x < document.canvasWidth) {
+            while (x < pageWidth) {
                 paperCanvas.drawCircle(x, y, 1.15f, gridPaint)
                 x += step
             }
             y += step
         }
-        rebuildContent()
+        rebuildActivePage()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val availableW = w * 0.96f
-        val availableH = h * 0.94f
-        scale = min(availableW / document.canvasWidth, availableH / document.canvasHeight).coerceAtLeast(0.05f)
-        offsetX = (w - document.canvasWidth * scale) / 2f
-        offsetY = (h - document.canvasHeight * scale) / 2f
+        baseScale = min(w * 0.94f / pageWidth, h * 0.94f / pageHeight).coerceAtLeast(0.05f)
+        updateScale()
+        clampScroll()
     }
 
-    private fun toCanvasX(x: Float): Float = (x - offsetX) / scale
-    private fun toCanvasY(y: Float): Float = (y - offsetY) / scale
+    private fun updateScale() {
+        scale = baseScale * zoom
+        offsetX = (width - pageWidth * scale) / 2f
+        maxScroll = max(0f, ((notebook.pages.size * pageStride) - pageGap) * scale - height)
+    }
+
+    private fun clampScroll() {
+        updateScale()
+        scrollY = scrollY.coerceIn(0f, maxScroll)
+    }
+
+    private fun pageTop(index: Int): Float = index * pageStride * scale - scrollY
+
+    private fun pageAtY(viewY: Float): Pair<Int, Float>? {
+        val contentY = (viewY + scrollY) / scale
+        val index = (contentY / pageStride).toInt()
+        if (index !in notebook.pages.indices) return null
+        val localY = contentY - index * pageStride
+        if (localY > pageHeight) return null
+        return index to localY
+    }
+
+    private fun toPageX(viewX: Float): Float = (viewX - offsetX) / scale
 
     fun setTool(nextTool: String) {
         tool = if (nextTool == "eraser" || nextTool == "ballpoint" || nextTool == "fountain" || nextTool == "pencil") nextTool else "ballpoint"
         imageMode = false
         selectedImageId = null
         eraserPoint = null
+        rebuildActivePage()
         onSelectionChanged?.invoke()
         invalidate()
     }
 
-    fun setColor(nextColor: Int) {
-        color = nextColor
+    fun enterImageMode() {
+        imageMode = true
+        selectedImageId = null
+        eraserPoint = null
+        rebuildActivePage()
+        onSelectionChanged?.invoke()
+        invalidate()
     }
 
-    fun setStrokeSize(size: Float) {
-        strokeSize = size.coerceIn(1f, 40f)
-    }
+    fun setColor(nextColor: Int) { color = nextColor }
+    fun setStrokeSize(size: Float) { strokeSize = size.coerceIn(1f, 40f) }
+    fun setStylusOnly(enabled: Boolean) { stylusOnly = enabled }
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
@@ -157,8 +211,8 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
 
     fun addImage(dataUrl: String, bitmap: Bitmap) {
         pushUndo()
-        val maxWidth = document.canvasWidth * 0.55f
-        val maxHeight = document.canvasHeight * 0.55f
+        val maxWidth = pageWidth * 0.55f
+        val maxHeight = pageHeight * 0.55f
         val ratio = min(maxWidth / bitmap.width, maxHeight / bitmap.height)
         val width = max(32f, bitmap.width * ratio)
         val height = max(32f, bitmap.height * ratio)
@@ -167,17 +221,17 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
             dataUrl = dataUrl,
             naturalWidth = bitmap.width,
             naturalHeight = bitmap.height,
-            x = (document.canvasWidth - width) / 2f,
-            y = (document.canvasHeight - height) / 2f,
+            x = (pageWidth - width) / 2f,
+            y = (pageHeight - height) / 2f,
             width = width,
             height = height,
             crop = null,
             bitmap = bitmap
         )
-        document.imageLayers.add(layer)
+        page.imageLayers.add(layer)
         selectedImageId = layer.id
         imageMode = true
-        rebuildContent()
+        rebuildActivePage()
         onSelectionChanged?.invoke()
         onDocumentChanged?.invoke()
         invalidate()
@@ -185,27 +239,24 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
 
     fun deleteSelectedImage(): Boolean {
         val id = selectedImageId ?: return false
-        val index = document.imageLayers.indexOfFirst { it.id == id }
+        val index = page.imageLayers.indexOfFirst { it.id == id }
         if (index < 0) return false
         pushUndo()
-        document.imageLayers.removeAt(index)
+        page.imageLayers.removeAt(index)
         selectedImageId = null
         imageMode = false
-        rebuildContent()
+        rebuildActivePage()
         onSelectionChanged?.invoke()
         onDocumentChanged?.invoke()
         invalidate()
         return true
     }
 
-    private fun snapshotOfCurrent(): Snapshot {
-        return Snapshot(
-            strokes = document.strokes.map { stroke ->
-                stroke.copy(points = stroke.points.map { it.copy() }.toMutableList())
-            },
-            images = document.imageLayers.map { it.copy() }
-        )
-    }
+    private fun snapshotOfCurrent(): Snapshot = Snapshot(
+        pageIndex = activePageIndex,
+        strokes = page.strokes.map { stroke -> stroke.copy(points = stroke.points.map { it.copy() }.toMutableList()) },
+        images = page.imageLayers.map { it.copy() }
+    )
 
     private fun pushUndo() {
         undoStack.addLast(snapshotOfCurrent())
@@ -214,32 +265,43 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
     }
 
     private fun restore(snapshot: Snapshot) {
-        document.strokes.clear()
-        document.strokes.addAll(snapshot.strokes.map { stroke ->
-            stroke.copy(points = stroke.points.map { it.copy() }.toMutableList())
-        })
-        document.imageLayers.clear()
-        document.imageLayers.addAll(snapshot.images.map { it.copy() })
+        activePageIndex = snapshot.pageIndex.coerceIn(notebook.pages.indices)
+        val target = page
+        target.strokes.clear()
+        target.strokes.addAll(snapshot.strokes.map { stroke -> stroke.copy(points = stroke.points.map { it.copy() }.toMutableList()) })
+        target.imageLayers.clear()
+        target.imageLayers.addAll(snapshot.images.map { it.copy() })
         currentStroke = null
         lastPoint = null
         eraserPoint = null
         imageMode = false
         selectedImageId = null
         liveCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        rebuildContent()
+        rebuildActivePage()
         onSelectionChanged?.invoke()
         onDocumentChanged?.invoke()
         invalidate()
     }
 
-    private fun rebuildContent() {
-        contentCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-        for (layer in document.imageLayers) {
-            drawImageLayer(contentCanvas, layer)
+    private fun switchActivePage(index: Int) {
+        if (index !in notebook.pages.indices || index == activePageIndex) return
+        activePageIndex = index
+        undoStack.clear()
+        redoStack.clear()
+        currentStroke = null
+        lastPoint = null
+        imageMode = false
+        selectedImageId = null
+        rebuildActivePage()
+        onSelectionChanged?.invoke()
+    }
+
+    private fun rebuildActivePage() {
+        activeCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        for (layer in page.imageLayers) {
+            if (layer.id != selectedImageId) drawImageLayer(activeCanvas, layer)
         }
-        for (stroke in document.strokes) {
-            drawStroke(contentCanvas, stroke)
-        }
+        for (stroke in page.strokes) drawStroke(activeCanvas, stroke)
     }
 
     private fun drawImageLayer(canvas: Canvas, layer: HwImageLayer) {
@@ -256,26 +318,22 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
                 null
             )
         } else {
-            canvas.drawBitmap(
-                layer.bitmap,
-                null,
-                RectF(layer.x, layer.y, layer.x + layer.width, layer.y + layer.height),
-                null
-            )
+            canvas.drawBitmap(layer.bitmap, null, RectF(layer.x, layer.y, layer.x + layer.width, layer.y + layer.height), null)
         }
     }
 
     private fun alphaFor(toolName: String): Int = when (toolName) {
-        "pencil" -> 150
+        "pencil" -> 118
+        "fountain" -> 245
         else -> 255
     }
 
     private fun pressureFactor(toolName: String, pressure: Float): Float {
         val p = pressure.coerceIn(0.05f, 2f)
         return when (toolName) {
-            "fountain" -> (0.62f + 0.48f * p).coerceIn(0.45f, 1.8f)
-            "pencil" -> (0.86f + 0.22f * p).coerceIn(0.6f, 1.5f)
-            else -> (0.78f + 0.28f * p).coerceIn(0.55f, 1.6f)
+            "fountain" -> (0.32f + 0.86f * p).coerceIn(0.28f, 1.9f)
+            "pencil" -> (0.78f + 0.2f * p).coerceIn(0.55f, 1.3f)
+            else -> (0.92f + 0.1f * p).coerceIn(0.75f, 1.35f)
         }
     }
 
@@ -283,84 +341,109 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
         if (stroke.points.isEmpty()) return
         strokePaint.color = stroke.color
         strokePaint.alpha = alphaFor(stroke.tool)
+        strokePaint.maskFilter = if (stroke.tool == "pencil") pencilBlur else null
         if (stroke.points.size == 1) {
             val point = stroke.points[0]
             strokePaint.style = Paint.Style.FILL
-            canvas.drawCircle(
-                point.x,
-                point.y,
-                stroke.size * pressureFactor(stroke.tool, point.pressure) / 2f,
-                strokePaint
-            )
+            canvas.drawCircle(point.x, point.y, stroke.size * pressureFactor(stroke.tool, point.pressure) / 2f, strokePaint)
             strokePaint.style = Paint.Style.STROKE
+            strokePaint.maskFilter = null
             return
         }
         var previous = stroke.points[0]
         for (index in 1 until stroke.points.size) {
             val point = stroke.points[index]
-            strokePaint.strokeWidth = max(
-                0.8f,
-                stroke.size * pressureFactor(stroke.tool, (previous.pressure + point.pressure) / 2f)
-            )
+            strokePaint.strokeWidth = max(0.8f, stroke.size * pressureFactor(stroke.tool, (previous.pressure + point.pressure) / 2f))
             canvas.drawLine(previous.x, previous.y, point.x, point.y, strokePaint)
             previous = point
         }
+        strokePaint.maskFilter = null
     }
 
     private fun drawLiveSegment(from: HwPoint, to: HwPoint) {
         val stroke = currentStroke ?: return
         strokePaint.color = stroke.color
         strokePaint.alpha = alphaFor(stroke.tool)
-        strokePaint.strokeWidth = max(
-            0.8f,
-            stroke.size * pressureFactor(stroke.tool, (from.pressure + to.pressure) / 2f)
-        )
+        strokePaint.maskFilter = if (stroke.tool == "pencil") pencilBlur else null
+        strokePaint.strokeWidth = max(0.8f, stroke.size * pressureFactor(stroke.tool, (from.pressure + to.pressure) / 2f))
         liveCanvas.drawLine(from.x, from.y, to.x, to.y, strokePaint)
         dotPaint.color = stroke.color
         dotPaint.alpha = alphaFor(stroke.tool)
         liveCanvas.drawCircle(to.x, to.y, strokePaint.strokeWidth / 2f, dotPaint)
+        strokePaint.maskFilter = null
         postInvalidateOnAnimation()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(Color.rgb(17, 18, 20))
-        canvas.save()
-        canvas.translate(offsetX, offsetY)
-        canvas.scale(scale, scale)
-        canvas.drawBitmap(paperBitmap, 0f, 0f, null)
-        canvas.drawBitmap(contentBitmap, 0f, 0f, null)
-        canvas.drawBitmap(liveBitmap, 0f, 0f, null)
-
-        val selected = document.imageLayers.firstOrNull { it.id == selectedImageId }
-        if (selected != null) {
-            val inset = 2f / scale
-            canvas.drawRoundRect(
-                selected.x - inset,
-                selected.y - inset,
-                selected.x + selected.width + inset,
-                selected.y + selected.height + inset,
-                10f,
-                10f,
-                selectionPaint
-            )
-            canvas.drawCircle(selected.x + selected.width, selected.y + selected.height, 8f / scale, handlePaint)
+        for (index in notebook.pages.indices) {
+            val top = pageTop(index)
+            if (top > height || top + pageHeight * scale < 0f) continue
+            canvas.save()
+            canvas.translate(offsetX, top)
+            canvas.scale(scale, scale)
+            canvas.drawBitmap(paperBitmap, 0f, 0f, null)
+            if (index == activePageIndex || index == livePageIndex) {
+                val currentPage = notebook.pages[index]
+                if (index == activePageIndex) {
+                    canvas.drawBitmap(activeBitmap, 0f, 0f, null)
+                } else {
+                    for (layer in currentPage.imageLayers) drawImageLayer(canvas, layer)
+                    for (stroke in currentPage.strokes) drawStroke(canvas, stroke)
+                }
+                if (index == livePageIndex) canvas.drawBitmap(liveBitmap, 0f, 0f, null)
+                val selected = currentPage.imageLayers.firstOrNull { it.id == selectedImageId }
+                if (selected != null) {
+                    val inset = 2f / scale
+                    canvas.drawRoundRect(selected.x - inset, selected.y - inset, selected.x + selected.width + inset, selected.y + selected.height + inset, 10f, 10f, selectionPaint)
+                    canvas.drawCircle(selected.x + selected.width, selected.y + selected.height, 8f / scale, handlePaint)
+                }
+            } else {
+                val currentPage = notebook.pages[index]
+                for (layer in currentPage.imageLayers) drawImageLayer(canvas, layer)
+                for (stroke in currentPage.strokes) drawStroke(canvas, stroke)
+            }
+            canvas.restore()
         }
 
-        eraserPoint?.let { point ->
-            canvas.drawCircle(point.x, point.y, 18f, eraserCursorPaint)
+        if (pageLabelAlpha > 0.01f) {
+            pageLabelPaint.alpha = (pageLabelAlpha * 255).toInt().coerceIn(0, 255)
+            val label = "${labelPageIndex + 1} / ${notebook.pages.size}"
+            canvas.drawText(label, dp(16f), height - dp(16f), pageLabelPaint)
         }
-        canvas.restore()
+        if (pullProgress > 0f) {
+            val radius = dp(26f)
+            val cx = width / 2f
+            val cy = height - dp(70f)
+            canvas.drawArc(RectF(cx - radius, cy - radius, cx + radius, cy + radius), -90f, 360f * pullProgress, false, progressRingPaint)
+        }
+        if (pageLabelAlpha != pageLabelTarget) {
+            pageLabelAlpha += if (pageLabelTarget > pageLabelAlpha) 0.12f else -0.12f
+            pageLabelAlpha = pageLabelAlpha.coerceIn(0f, 1f)
+            postInvalidateOnAnimation()
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val toolType = event.getToolType(0)
+        val isPen = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
+        if (!isPen && stylusOnly) {
+            handlePageGesture(event)
+            return true
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
             (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE)
         ) {
             requestUnbufferedDispatch(event)
         }
-        val x = toCanvasX(event.x)
-        val y = toCanvasY(event.y)
+        val pageHit = pageAtY(event.y) ?: return true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            switchActivePage(pageHit.first)
+            livePageIndex = pageHit.first
+        }
+        val x = toPageX(event.x)
+        val y = pageHit.second
         when {
             imageMode -> handleImageTouch(event, x, y)
             tool == "eraser" -> handleEraserTouch(event, x, y)
@@ -373,13 +456,7 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 pushUndo()
-                val stroke = HwStroke(
-                    id = UUID.randomUUID().toString(),
-                    tool = tool,
-                    color = color,
-                    size = strokeSize,
-                    points = mutableListOf()
-                )
+                val stroke = HwStroke(UUID.randomUUID().toString(), tool, color, strokeSize, mutableListOf())
                 currentStroke = stroke
                 lastPoint = null
                 liveCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -387,14 +464,8 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
             }
             MotionEvent.ACTION_MOVE -> {
                 val stroke = currentStroke ?: return
-                for (historyIndex in 0 until event.historySize) {
-                    addPoint(
-                        stroke,
-                        toCanvasX(event.getHistoricalX(0, historyIndex)),
-                        toCanvasY(event.getHistoricalY(0, historyIndex)),
-                        event.getHistoricalPressure(0, historyIndex),
-                        event.getHistoricalEventTime(historyIndex)
-                    )
+                for (h in 0 until event.historySize) {
+                    addPoint(stroke, toPageX(event.getHistoricalX(0, h)), pageAtY(event.getHistoricalY(0, h))?.second ?: y, event.getHistoricalPressure(0, h), event.getHistoricalEventTime(h))
                 }
                 addPoint(stroke, x, y, event.pressure, event.eventTime)
             }
@@ -402,8 +473,8 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
                 val stroke = currentStroke ?: return
                 addPoint(stroke, x, y, event.pressure, event.eventTime)
                 if (stroke.points.isNotEmpty()) {
-                    document.strokes.add(stroke)
-                    drawStroke(contentCanvas, stroke)
+                    page.strokes.add(stroke)
+                    drawStroke(activeCanvas, stroke)
                     onDocumentChanged?.invoke()
                 }
                 currentStroke = null
@@ -434,11 +505,8 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
             }
             MotionEvent.ACTION_MOVE -> {
                 eraserPoint = HwPoint(x, y, 1f, event.eventTime)
-                for (historyIndex in 0 until event.historySize) {
-                    eraseAt(
-                        toCanvasX(event.getHistoricalX(0, historyIndex)),
-                        toCanvasY(event.getHistoricalY(0, historyIndex))
-                    )
+                for (h in 0 until event.historySize) {
+                    eraseAt(toPageX(event.getHistoricalX(0, h)), pageAtY(event.getHistoricalY(0, h))?.second ?: y)
                 }
                 eraseAt(x, y)
             }
@@ -453,54 +521,49 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
     }
 
     private fun eraseAt(x: Float, y: Float) {
-        val radius = 18f
-        val matches = document.strokes.filter { stroke ->
-            stroke.points.any { point ->
-                hypot(point.x - x, point.y - y) <= radius + stroke.size / 2f
-            }
-        }
+        val matches = page.strokes.filter { stroke -> stroke.points.any { hypot(it.x - x, it.y - y) <= 18f + stroke.size / 2f } }
         if (matches.isEmpty()) return
         if (!eraserUndoPushed) {
             pushUndo()
             eraserUndoPushed = true
         }
-        document.strokes.removeAll(matches.toSet())
+        page.strokes.removeAll(matches.toSet())
         eraserChanged = true
-        rebuildContent()
+        rebuildActivePage()
         onDocumentChanged?.invoke()
     }
 
     private fun handleImageTouch(event: MotionEvent, x: Float, y: Float) {
-        val selected = document.imageLayers.firstOrNull { it.id == selectedImageId }
+        val selected = page.imageLayers.firstOrNull { it.id == selectedImageId }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (selected != null) {
-                    val handleDistance = hypot(x - (selected.x + selected.width), y - (selected.y + selected.height))
-                    if (handleDistance <= 28f) {
+                    val d = hypot(x - (selected.x + selected.width), y - (selected.y + selected.height))
+                    if (d <= 28f) {
                         imageDragMode = 2
                         beginImageDrag(selected, x, y)
                         return
                     }
                 }
-                val hit = document.imageLayers.lastOrNull { layer ->
-                    x >= layer.x && x <= layer.x + layer.width && y >= layer.y && y <= layer.y + layer.height
-                }
+                val hit = page.imageLayers.lastOrNull { x >= it.x && x <= it.x + it.width && y >= it.y && y <= it.y + it.height }
                 if (hit != null) {
                     selectedImageId = hit.id
                     imageDragMode = 1
                     beginImageDrag(hit, x, y)
+                    rebuildActivePage()
                     onSelectionChanged?.invoke()
                     invalidate()
                 } else {
                     imageMode = false
                     selectedImageId = null
                     imageDragMode = 0
+                    rebuildActivePage()
                     onSelectionChanged?.invoke()
                     invalidate()
                 }
             }
             MotionEvent.ACTION_MOVE -> {
-                val layer = document.imageLayers.firstOrNull { it.id == selectedImageId } ?: return
+                val layer = page.imageLayers.firstOrNull { it.id == selectedImageId } ?: return
                 if (imageDragMode == 0) return
                 val dx = x - imageDragStartX
                 val dy = y - imageDragStartY
@@ -509,21 +572,23 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
                     imageUndoPushed = true
                 }
                 if (imageDragMode == 1) {
-                    layer.x = (imageStartX + dx).coerceIn(0f, max(0f, document.canvasWidth - layer.width))
-                    layer.y = (imageStartY + dy).coerceIn(0f, max(0f, document.canvasHeight - layer.height))
+                    layer.x = (imageStartX + dx).coerceIn(0f, max(0f, pageWidth - layer.width))
+                    layer.y = (imageStartY + dy).coerceIn(0f, max(0f, pageHeight - layer.height))
                 } else {
                     val ratio = if (imageStartHeight > 0f) imageStartWidth / imageStartHeight else 1f
                     val nextWidth = max(32f, imageStartWidth + dx)
                     val nextHeight = max(32f, nextWidth / max(0.001f, ratio))
-                    layer.width = min(nextWidth, document.canvasWidth - layer.x)
-                    layer.height = min(nextHeight, document.canvasHeight - layer.y)
+                    layer.width = min(nextWidth, pageWidth - layer.x)
+                    layer.height = min(nextHeight, pageHeight - layer.y)
                 }
                 imageChanged = true
-                rebuildContent()
                 postInvalidateOnAnimation()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (imageChanged) onDocumentChanged?.invoke()
+                if (imageChanged) {
+                    rebuildActivePage()
+                    onDocumentChanged?.invoke()
+                }
                 imageChanged = false
                 imageUndoPushed = false
                 imageDragMode = 0
@@ -543,5 +608,79 @@ class HandwritingView(context: Context, val document: HwDocument) : View(context
         imageChanged = false
     }
 
-    fun toDocumentJson(): org.json.JSONObject = HandwritingCodec.toJson(document)
+    private fun handlePageGesture(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                gestureMode = 1
+                gestureStartY = event.y
+                gestureStartScroll = scrollY
+                pageLabelTarget = 1f
+                labelPageIndex = pageAtY(height / 2f)?.first ?: activePageIndex
+                invalidate()
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.pointerCount >= 2) {
+                    gestureMode = 2
+                    pinchStartDistance = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1)).coerceAtLeast(1f)
+                    pinchStartZoom = zoom
+                    pinchFocusY = (event.getY(0) + event.getY(1)) / 2f
+                    gestureStartScroll = scrollY
+                    pageLabelTarget = 1f
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (gestureMode == 2 && event.pointerCount >= 2) {
+                    val distance = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1)).coerceAtLeast(1f)
+                    val oldScale = baseScale * zoom
+                    val contentFocus = (pinchFocusY + scrollY) / oldScale
+                    zoom = (pinchStartZoom * distance / pinchStartDistance).coerceIn(1f, 4f)
+                    updateScale()
+                    scrollY = (contentFocus * scale - pinchFocusY).coerceIn(0f, maxScroll)
+                    labelPageIndex = pageAtY(height / 2f)?.first ?: activePageIndex
+                } else if (gestureMode == 1) {
+                    val dy = event.y - gestureStartY
+                    val wanted = gestureStartScroll - dy
+                    if (wanted > maxScroll) {
+                        val over = wanted - maxScroll
+                        scrollY = maxScroll + over * 0.35f
+                        pullProgress = (over / (height * 0.35f)).coerceIn(0f, 1f)
+                    } else {
+                        scrollY = wanted.coerceIn(0f, maxScroll)
+                        pullProgress = 0f
+                    }
+                    labelPageIndex = pageAtY(height / 2f)?.first ?: activePageIndex
+                }
+                invalidate()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pullProgress >= 0.99f) addPage()
+                pageLabelTarget = 0f
+                pullProgress = 0f
+                gestureMode = 0
+                clampScroll()
+                switchActivePage(labelPageIndex)
+                invalidate()
+            }
+        }
+    }
+
+    fun addPage(): Boolean {
+        val base = notebook.pages.last()
+        notebook.pages.add(HwPage(UUID.randomUUID().toString(), base.canvasWidth, base.canvasHeight, mutableListOf(), mutableListOf()))
+        activePageIndex = notebook.pages.lastIndex
+        livePageIndex = activePageIndex
+        undoStack.clear()
+        redoStack.clear()
+        rebuildActivePage()
+        updateScale()
+        scrollY = maxScroll
+        onSelectionChanged?.invoke()
+        onDocumentChanged?.invoke()
+        invalidate()
+        return true
+    }
+
+    fun toNotebookJson(): org.json.JSONObject = HandwritingCodec.toJson(notebook)
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
 }

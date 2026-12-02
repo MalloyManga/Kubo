@@ -233,12 +233,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
             data-testid="handwriting-readonly-modal"
             class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
           >
-            <div class="flex min-h-[260px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-900/8 bg-[#fafaf7] p-3 dark:border-white/10 dark:bg-[#222328]">
+            <div class="flex min-h-[260px] flex-col items-stretch gap-3 overflow-y-auto rounded-2xl border border-zinc-900/8 bg-[#fafaf7] p-3 dark:border-white/10 dark:bg-[#222328]">
+              <template v-if="card.handwritingData?.pages?.length">
+                <KuboHandwritingPreview
+                  v-for="page in card.handwritingData.pages"
+                  :key="page.id"
+                  :data="card.handwritingData"
+                  :page="page"
+                  class="w-full"
+                />
+              </template>
               <KuboHandwritingPreview
-                v-if="card.handwritingData"
+                v-else-if="card.handwritingData"
                 :data="card.handwritingData"
               />
-              <div v-else class="flex flex-col items-center gap-2 text-zinc-400 dark:text-zinc-500">
+              <div v-else class="flex min-h-[220px] flex-col items-center justify-center gap-2 text-zinc-400 dark:text-zinc-500">
                 <PenTool class="h-6 w-6" />
                 <span class="text-xs">{{ t('handwriting.tabletHint') }}</span>
               </div>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { HandwritingData } from '../../core/kubo-canvas-types'
+import type { HandwritingData, HandwritingPage } from '../../core/kubo-canvas-types'
 import { preloadHandwritingImages, renderHandwritingScene } from '../../core/handwriting-renderer'
 
-const props = defineProps<{ data: HandwritingData }>()
+const props = defineProps<{ data: HandwritingData; page?: HandwritingPage }>()
+const source = () => props.page ?? props.data
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const imageCache = new Map<string, HTMLImageElement>()
@@ -13,17 +14,18 @@ async function render() {
   const canvas = canvasRef.value
   if (!canvas) return
   const token = ++renderToken
-  const width = props.data.canvasWidth || 1200
-  const height = props.data.canvasHeight || 840
+  const current = source()
+  const width = current.canvasWidth || 1200
+  const height = current.canvasHeight || 840
   if (canvas.width !== width) canvas.width = width
   if (canvas.height !== height) canvas.height = height
 
-  await preloadHandwritingImages(props.data.imageLayers, imageCache)
+  await preloadHandwritingImages(current.imageLayers, imageCache)
   if (token !== renderToken) return
 
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true })
   if (!ctx) return
-  renderHandwritingScene(ctx, props.data, {
+  renderHandwritingScene(ctx, current, {
     loadedImages: imageCache,
     paperBackground: '#FFFFFF',
     showGrid: true
@@ -31,7 +33,7 @@ async function render() {
 }
 
 onMounted(render)
-watch(() => props.data, render, { deep: true })
+watch(() => [props.data, props.page], render, { deep: true })
 onBeforeUnmount(() => {
   renderToken += 1
 })

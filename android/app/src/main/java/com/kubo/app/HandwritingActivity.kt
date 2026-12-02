@@ -44,6 +44,7 @@ class HandwritingActivity : AppCompatActivity() {
     private lateinit var redoButton: TextView
     private lateinit var insertImageButton: TextView
     private lateinit var deleteImageButton: TextView
+    private lateinit var penOnlyButton: TextView
     private val toolButtons = linkedMapOf<String, TextView>()
     private val colorSwatches = linkedMapOf<Int, android.view.View>()
     private var zh = true
@@ -83,7 +84,8 @@ class HandwritingActivity : AppCompatActivity() {
             return
         }
         val data = payload.optJSONObject("data") ?: JSONObject()
-        val document = HandwritingCodec.parse(data)
+        val notebook = HandwritingCodec.parse(data)
+        HandwritingCodec.upgradeResolution(notebook)
         zh = payload.optString("language", "zh") != "en"
         defaultTitle = if (zh) "手写笔记" else "Handwriting"
         val initialTitle = payload.optString("title").trim().ifBlank { defaultTitle }
@@ -123,7 +125,7 @@ class HandwritingActivity : AppCompatActivity() {
         topBar.addView(done, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
         root.addView(topBar)
 
-        editorView = HandwritingView(this, document)
+        editorView = HandwritingView(this, notebook)
         val canvasContainer = FrameLayout(this).apply {
             setBackgroundColor(SURFACE)
         }
@@ -143,6 +145,13 @@ class HandwritingActivity : AppCompatActivity() {
         addToolButton(toolbar, "fountain", if (zh) "钢笔" else "Fountain")
         addToolButton(toolbar, "pencil", if (zh) "铅笔" else "Pencil")
         addToolButton(toolbar, "eraser", if (zh) "橡皮" else "Eraser")
+        penOnlyButton = toolbarText(if (zh) "仅笔" else "Pen only").apply {
+            setOnClickListener {
+                editorView.setStylusOnly(!editorView.stylusOnly)
+                updateToolbar()
+            }
+        }
+        toolbar.addView(penOnlyButton)
         addSpacer(toolbar)
         for (color in listOf(0xFF18181B.toInt(), 0xFF02A3FE.toInt(), 0xFFEF4444.toInt(), 0xFF22C55E.toInt())) {
             addColorSwatch(toolbar, color)
@@ -178,7 +187,7 @@ class HandwritingActivity : AppCompatActivity() {
             val title = titleInput.text?.toString()?.trim().orEmpty().ifBlank { defaultTitle }
             val payload = JSONObject()
                 .put("title", title)
-                .put("data", editorView.toDocumentJson())
+                .put("data", editorView.toNotebookJson())
             File(outputPath).writeText(payload.toString())
             setResult(RESULT_OK, Intent().putExtra(EXTRA_OUTPUT_PATH, outputPath))
         } catch (error: Exception) {
@@ -203,8 +212,8 @@ class HandwritingActivity : AppCompatActivity() {
                 editorView.setTool(toolId)
                 editorView.setStrokeSize(
                     when (toolId) {
-                        "fountain" -> 6.5f
-                        "pencil" -> 5f
+                        "fountain" -> 7.5f
+                        "pencil" -> 4.5f
                         else -> 5.5f
                     }
                 )
@@ -279,11 +288,15 @@ class HandwritingActivity : AppCompatActivity() {
         redoButton.isEnabled = editorView.canRedo
         undoButton.alpha = if (editorView.canUndo) 1f else 0.35f
         redoButton.alpha = if (editorView.canRedo) 1f else 0.35f
+        penOnlyButton.background = pill(if (editorView.stylusOnly) accentSoft() else Color.TRANSPARENT, 16)
+        penOnlyButton.setTextColor(if (editorView.stylusOnly) ACCENT else Color.WHITE)
         insertImageButton.background = pill(if (editorView.imageMode) accentSoft() else Color.TRANSPARENT, 16)
         deleteImageButton.visibility = if (editorView.imageMode && editorView.selectedImageId != null) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun showImageMenu() {
+        editorView.enterImageMode()
+        updateToolbar()
         val items = if (zh) arrayOf("拍照", "从相册选择") else arrayOf("Take photo", "Choose from gallery")
         AlertDialog.Builder(this)
             .setItems(items) { _, which ->

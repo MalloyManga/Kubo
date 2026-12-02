@@ -46,18 +46,37 @@ data class HwImageLayer(
     val bitmap: Bitmap
 )
 
-data class HwDocument(
+data class HwPage(
+    val id: String,
     var canvasWidth: Float,
     var canvasHeight: Float,
     val strokes: MutableList<HwStroke>,
-    val imageLayers: MutableList<HwImageLayer>,
+    val imageLayers: MutableList<HwImageLayer>
+)
+
+data class HwNotebook(
+    val pages: MutableList<HwPage>,
     val excerptsJson: String
 )
 
 object HandwritingCodec {
     private val TOOLS = setOf("ballpoint", "fountain", "pencil")
 
-    fun parse(data: JSONObject): HwDocument {
+    fun parse(data: JSONObject): HwNotebook {
+        val excerpts = data.optJSONArray("excerpts")?.toString() ?: "[]"
+        val pages = mutableListOf<HwPage>()
+        val pageArray = data.optJSONArray("pages")
+        if (pageArray != null) {
+            for (index in 0 until pageArray.length()) {
+                val item = pageArray.optJSONObject(index) ?: continue
+                pages.add(parsePage(item))
+            }
+        }
+        if (pages.isEmpty()) pages.add(parsePage(data))
+        return HwNotebook(pages, excerpts)
+    }
+
+    private fun parsePage(data: JSONObject): HwPage {
         val width = data.optDouble("canvasWidth", 1200.0).toFloat().coerceIn(320f, 4096f)
         val height = data.optDouble("canvasHeight", 840.0).toFloat().coerceIn(240f, 4096f)
         val strokes = mutableListOf<HwStroke>()
@@ -123,27 +142,65 @@ object HandwritingCodec {
             )
         }
 
-        return HwDocument(
+        return HwPage(
+            id = data.optString("id").ifBlank { UUID.randomUUID().toString() },
             canvasWidth = width,
             canvasHeight = height,
             strokes = strokes,
-            imageLayers = images,
-            excerptsJson = data.optJSONArray("excerpts")?.toString() ?: "[]"
+            imageLayers = images
         )
     }
 
-    fun toJson(document: HwDocument): JSONObject {
-        val data = JSONObject()
-        data.put("canvasWidth", document.canvasWidth.roundToInt())
-        data.put("canvasHeight", document.canvasHeight.roundToInt())
+    fun upgradeResolution(notebook: HwNotebook, factor: Float = 2f) {
+        for (page in notebook.pages) {
+            if (page.canvasWidth >= 2000f) continue
+            page.canvasWidth *= factor
+            page.canvasHeight *= factor
+            val upgradedStrokes = page.strokes.map { stroke ->
+                stroke.copy(
+                    size = stroke.size * factor,
+                    points = stroke.points.map {
+                        it.copy(x = it.x * factor, y = it.y * factor)
+                    }.toMutableList()
+                )
+            }
+            page.strokes.clear()
+            page.strokes.addAll(upgradedStrokes)
+            for (layer in page.imageLayers) {
+                layer.x *= factor
+                layer.y *= factor
+                layer.width *= factor
+                layer.height *= factor
+            }
+        }
+    }
 
-        val strokes = JSONArray()
-        for (stroke in document.strokes) {
-            val item = JSONObject()
-            item.put("id", stroke.id)
-            item.put("tool", stroke.tool)
-            item.put("color", colorToHex(stroke.color))
-            item.put("size", stroke.size.toDouble())
+    fun toJson(notebook: HwNotebook): JSONObject {
+        val first = notebook.pages.first()
+        val data = JSONObject()
+        data.put("canvasWidth", first.canvasWidth.roundToInt())
+        data.put("canvasHeight", first.canvasHeight.roundToInt())
+        data.put("strokes", strokesJson(first.strokes))
+        data.put("imageLayers", imagesJson(first.imageLayers))
+        data.put("excerpts", JSONArray(notebook.excerptsJson))
+        val pages = JSONArray()
+        for (page in notebook.pages) {
+            pages.put(
+                JSONObject()
+                    .put("id", page.id)
+                    .put("canvasWidth", page.canvasWidth.roundToInt())
+                    .put("canvasHeight", page.canvasHeight.roundToInt())
+                    .put("strokes", strokesJson(page.strokes))
+                    .put("imageLayers", imagesJson(page.imageLayers))
+            )
+        }
+        data.put("pages", pages)
+        return data
+    }
+
+    private fun strokesJson(strokes: List<HwStroke>): JSONArray {
+        val array = JSONArray()
+        for (stroke in strokes) {
             val points = JSONArray()
             for (point in stroke.points) {
                 points.put(
@@ -154,22 +211,30 @@ object HandwritingCodec {
                         .put("t", point.time)
                 )
             }
-            item.put("points", points)
-            strokes.put(item)
+            array.put(
+                JSONObject()
+                    .put("id", stroke.id)
+                    .put("tool", stroke.tool)
+                    .put("color", colorToHex(stroke.color))
+                    .put("size", stroke.size.toDouble())
+                    .put("points", points)
+            )
         }
-        data.put("strokes", strokes)
+        return array
+    }
 
-        val images = JSONArray()
-        for (layer in document.imageLayers) {
+    private fun imagesJson(layers: List<HwImageLayer>): JSONArray {
+        val array = JSONArray()
+        for (layer in layers) {
             val item = JSONObject()
-            item.put("id", layer.id)
-            item.put("dataUrl", layer.dataUrl)
-            item.put("naturalWidth", layer.naturalWidth)
-            item.put("naturalHeight", layer.naturalHeight)
-            item.put("x", layer.x.toDouble())
-            item.put("y", layer.y.toDouble())
-            item.put("width", layer.width.toDouble())
-            item.put("height", layer.height.toDouble())
+                .put("id", layer.id)
+                .put("dataUrl", layer.dataUrl)
+                .put("naturalWidth", layer.naturalWidth)
+                .put("naturalHeight", layer.naturalHeight)
+                .put("x", layer.x.toDouble())
+                .put("y", layer.y.toDouble())
+                .put("width", layer.width.toDouble())
+                .put("height", layer.height.toDouble())
             layer.crop?.let { crop ->
                 item.put(
                     "crop",
@@ -180,11 +245,9 @@ object HandwritingCodec {
                         .put("height", crop.height.toDouble())
                 )
             }
-            images.put(item)
+            array.put(item)
         }
-        data.put("imageLayers", images)
-        data.put("excerpts", JSONArray(document.excerptsJson))
-        return data
+        return array
     }
 
     fun decodeDataUrl(dataUrl: String): Bitmap? {

@@ -51,12 +51,21 @@ export interface HandwritingExcerpt {
   createdAt: string
 }
 
+export interface HandwritingPage {
+  id: string
+  canvasWidth: number
+  canvasHeight: number
+  strokes: HandwritingStroke[]
+  imageLayers: HandwritingImageLayer[]
+}
+
 export interface HandwritingData {
   canvasWidth: number
   canvasHeight: number
   strokes: HandwritingStroke[]
   imageLayers: HandwritingImageLayer[]
   excerpts: HandwritingExcerpt[]
+  pages?: HandwritingPage[]
   thumbnailDataUrl?: string
 }
 export type GitHubWidgetVariant =
