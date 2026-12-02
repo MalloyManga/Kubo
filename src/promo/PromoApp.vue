@@ -5,133 +5,47 @@ import {
   Bot,
   Check,
   Download,
-  Eye,
   Globe,
   Laptop,
   Layers,
   Menu,
   Moon,
   Smartphone,
-  Sparkles,
   Sun,
   X
 } from 'lucide-vue-next'
 import kuboLogo from '../assets/kubo-logo.png'
-import helpSupportFamily from '../assets/kubo-help-support-family.png'
 import {
   PROMO_BANNER_SRC,
   PROMO_FEATURES,
   PROMO_KUBORS,
   PROMO_PLATFORMS,
   PROMO_PRICING_PLANS,
-  PROMO_SLOGAN,
   getDownloadPreviewMessage,
+  getPromoCopy,
+  type PromoFeatureId,
   type PromoKuborProfile,
   type PromoLocale,
   type PromoPlanId,
-  type PromoPlatformId
+  type PromoPlatformId,
+  type PromoStageMode
 } from './promo-data'
 
 const locale = ref<PromoLocale>('zh')
 const isDark = ref(false)
 const mobileNavOpen = ref(false)
+const activeStageMode = ref<PromoStageMode>('workspace')
+const activeFeatureId = ref<PromoFeatureId>('sources')
 const activeKuborId = ref<PromoKuborProfile['id']>('kubor')
 const selectedPlan = ref<PromoPlanId>('chunk')
 const downloadNotice = ref('')
+const bannerFailed = ref(false)
+
+const copy = computed(() => getPromoCopy(locale.value))
 
 const activeKubor = computed(
   () => PROMO_KUBORS.find((item) => item.id === activeKuborId.value) ?? PROMO_KUBORS[0]
 )
-
-const copy = computed(() => {
-  if (locale.value === 'zh') {
-    return {
-      nav: [
-        { href: '#overview', label: '概览' },
-        { href: '#workstation', label: '学习工作站' },
-        { href: '#kubors', label: 'Kubor 们' },
-        { href: '#pricing', label: 'Pricing' }
-      ],
-      headerCta: '下载体验',
-      heroSlogan: PROMO_SLOGAN,
-      heroSubtitle: '自由编辑你的个人学习工作站，让 Personal Learning Agent 住进画布。',
-      heroPrimary: '了解工作站与 Agent',
-      heroSecondary: '查看 Pricing',
-      mockScheduleTitle: '今日课表',
-      mockScheduleNow: '14:00 · 高等数学与建模',
-      mockScheduleNext: '16:10 · 算法设计与实践',
-      mockTodoTitle: '复习推进',
-      mockTodoA: '整理第三章笔记要点',
-      mockTodoB: '完成实验思考题',
-      mockAgentLine: '已结合今日课表与笔记，在画布旁为你排好今晚两项复习步骤。',
-      workstationEyebrow: 'Personal Learning Agent · 学习工作站',
-      workstationTitle: '以画布为中心的学习工作站',
-      workstationSubtitle: '自由摆放课表、时间与当前课程、待办、随手笔记、网页链接、图片与 GitHub 卡片，并由住在画布里的 Personal Learning Agent 协同整理与推进。',
-      canvasPreviewLabel: '自由工作站画布',
-      canvasObjects: ['课表', '当前课程', '待办', '随手笔记', '网页链接', '图片材料', 'GitHub'],
-      agentBubbleUser: '结合今天的课表和这页笔记，帮我列两条今晚的复习待办。',
-      agentBubbleReply: '已读取你的画布课表与笔记，并在旁边生成了可勾选的「复习待办」卡片。',
-      kuborsTitle: '认识不同的 Kubor 们',
-      kuborsSubtitle: '每一种几何轮廓，都代表一种鲜明的性格与学习陪伴风格。',
-      familyCaption: '和 Kubo 与伙伴们一起，安放课表、目标与想法。',
-      pricingEyebrow: 'Grow your Kubo World',
-      pricingTitle: '选择适合你的 Kubo 世界',
-      pricingSubtitle: '从一颗种子到一整个宇宙，用 Kubo 开启更多可能。',
-      pricingPopular: '热门',
-      pricingPerMonth: '/ 月',
-      pricingSelected: '已选择',
-      pricingChoose: '选择此档',
-      pricingNotice: '仅为产品预览，不会产生购买、订阅或套餐变更。',
-      downloadEyebrow: '客户端预览',
-      downloadTitle: '随时进入你的 Kubo 工作站',
-      downloadSubtitle: '支持 Windows 桌面端与 Android 手机 / 平板端。',
-      footerTagline: PROMO_SLOGAN
-    }
-  }
-
-  return {
-    nav: [
-      { href: '#overview', label: 'Overview' },
-      { href: '#workstation', label: 'Workstation' },
-      { href: '#kubors', label: 'Kubors' },
-      { href: '#pricing', label: 'Pricing' }
-    ],
-    headerCta: 'Download',
-    heroSlogan: PROMO_SLOGAN,
-    heroSubtitle: 'A freely editable personal learning workstation powered by a Personal Learning Agent inside your canvas.',
-    heroPrimary: 'Explore Workstation',
-    heroSecondary: 'View Pricing',
-    mockScheduleTitle: 'Today',
-    mockScheduleNow: '14:00 · Calculus & Modeling',
-    mockScheduleNext: '16:10 · Algorithm Studio',
-    mockTodoTitle: 'Focus List',
-    mockTodoA: 'Distill Chapter 3 notes',
-    mockTodoB: 'Wrap up lab questions',
-    mockAgentLine: 'Synced today’s classes and notes—your two study steps are ready beside the schedule.',
-    workstationEyebrow: 'Personal Learning Agent · Workstation',
-    workstationTitle: 'A Canvas-First Learning Workstation',
-    workstationSubtitle: 'Freely edit schedules, live course timers, todos, quick notes, web links, images, and GitHub cards—with a Personal Learning Agent working right beside them.',
-    canvasPreviewLabel: 'Editable Canvas Objects',
-    canvasObjects: ['Schedule', 'Clock Course', 'Todo', 'Quick Note', 'Web Link', 'Image', 'GitHub'],
-    agentBubbleUser: 'Turn today’s schedule and these notes into two study steps for tonight.',
-    agentBubbleReply: 'Read your canvas context and placed an editable Todo card right next to your notes.',
-    kuborsTitle: 'Meet the Kubors',
-    kuborsSubtitle: 'Each geometric companion brings a distinct personality and voice to your space.',
-    familyCaption: 'Bring your schedule, goals, and ideas together with Kubo and friends.',
-    pricingEyebrow: 'Grow your Kubo World',
-    pricingTitle: 'Choose the Kubo World that fits you',
-    pricingSubtitle: 'From a single seed to a whole universe — unlock more possibilities with Kubo.',
-    pricingPopular: 'Popular',
-    pricingPerMonth: '/ month',
-    pricingSelected: 'Selected',
-    pricingChoose: 'Choose this plan',
-    pricingNotice: 'Product preview only. No purchase, subscription, or plan change will be made.',
-    downloadEyebrow: 'Client Preview',
-    downloadTitle: 'Bring Kubo to Your Desk and Pocket',
-    downloadSubtitle: 'Available as Windows Desktop and Android builds.',
-    footerTagline: PROMO_SLOGAN
-  }
-})
 
 function toggleLocale() {
   locale.value = locale.value === 'zh' ? 'en' : 'zh'
@@ -162,8 +76,8 @@ onMounted(() => {
 
 <template>
   <div class="min-h-screen bg-[#f5f5f2] text-zinc-900 transition-colors dark:bg-[#111214] dark:text-zinc-100">
-    <!-- Top Bar: 3-Zone Single-Line Contract -->
-    <header class="sticky top-0 z-40 border-b border-zinc-900/[0.06] bg-[#f5f5f2]/85 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#111214]/85">
+    <!-- Top Navigation Bar: 3-Zone Single-Line Contract -->
+    <header class="sticky top-0 z-40 border-b border-zinc-900/[0.06] bg-[#f5f5f2]/88 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#111214]/88">
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <a
           href="#overview"
@@ -179,7 +93,7 @@ onMounted(() => {
             v-for="item in copy.nav"
             :key="item.href"
             :href="item.href"
-            class="whitespace-nowrap text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+            class="relative shrink-0 whitespace-nowrap py-1 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
             @click.prevent="scrollToSection(item.href)"
           >
             {{ item.label }}
@@ -190,7 +104,7 @@ onMounted(() => {
           <button
             type="button"
             data-testid="promo-lang-toggle"
-            class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-zinc-900/10 bg-white/80 px-3 text-xs font-semibold text-zinc-700 transition hover:bg-white dark:border-white/12 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+            class="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-900/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
             @click="toggleLocale"
           >
             <Globe class="h-3.5 w-3.5 text-[#02A3FE]" />
@@ -201,7 +115,7 @@ onMounted(() => {
             type="button"
             data-testid="promo-theme-toggle"
             :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-900/10 bg-white/80 text-zinc-700 transition hover:bg-white dark:border-white/12 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-700 transition hover:bg-zinc-900/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
             @click="toggleTheme"
           >
             <Sun v-if="isDark" class="h-4 w-4" />
@@ -210,7 +124,7 @@ onMounted(() => {
 
           <a
             href="#download"
-            class="hidden h-9 items-center whitespace-nowrap rounded-full bg-[#02A3FE] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0091e4] sm:inline-flex"
+            class="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-[#02A3FE] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0091e4] sm:inline-flex"
             @click.prevent="scrollToSection('#download')"
           >
             {{ copy.headerCta }}
@@ -218,7 +132,7 @@ onMounted(() => {
 
           <button
             type="button"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-zinc-900/10 bg-white/80 text-zinc-700 md:hidden dark:border-white/12 dark:bg-white/5 dark:text-zinc-200"
+            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-700 transition hover:bg-zinc-900/[0.06] md:hidden dark:text-zinc-200 dark:hover:bg-white/[0.08]"
             :aria-expanded="mobileNavOpen"
             aria-label="Toggle navigation menu"
             @click="mobileNavOpen = !mobileNavOpen"
@@ -248,100 +162,178 @@ onMounted(() => {
     </header>
 
     <main>
-      <!-- Hero: "Kubo your world" + Interactive Workstation & Personal Learning Agent Stage -->
-      <section id="overview" class="kubo-dot-grid relative overflow-hidden border-b border-zinc-900/[0.06] dark:border-white/[0.08]">
-        <div class="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-14 pb-20 sm:px-8 lg:grid-cols-[0.95fr_1.05fr] lg:pt-20 lg:pb-24">
-          <div class="max-w-xl">
-            <h1 class="text-[clamp(2.5rem,5vw,4.25rem)] font-extrabold leading-[1.08] tracking-tight text-zinc-950 dark:text-white">
+      <!-- Hero Section: Personalized Free Workstation & Personal Agent -->
+      <section id="overview" class="kubo-dot-grid relative scroll-mt-16 overflow-hidden border-b border-zinc-900/[0.06] dark:border-white/[0.08]">
+        <div class="mx-auto grid max-w-6xl items-center gap-10 px-5 pt-12 pb-16 sm:px-8 lg:grid-cols-[0.88fr_1.12fr] lg:gap-14 lg:pt-18 lg:pb-22">
+          <div class="max-w-lg">
+            <h1 class="text-balance text-[clamp(2.5rem,5vw,4.25rem)] font-extrabold leading-[1.05] tracking-tight text-zinc-950 dark:text-white">
               {{ copy.heroSlogan }}
             </h1>
             <p class="mt-5 text-base leading-relaxed text-zinc-600 sm:text-lg dark:text-zinc-300">
               {{ copy.heroSubtitle }}
             </p>
-            <div class="mt-8 flex flex-wrap items-center gap-3.5">
+            <div class="mt-8 flex flex-wrap items-center gap-5">
               <a
                 href="#workstation"
-                class="inline-flex h-12 items-center gap-2 rounded-full bg-zinc-950 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#02A3FE] dark:bg-[#02A3FE] dark:hover:bg-[#0091e4]"
+                class="inline-flex h-12 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-zinc-950 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#02A3FE] dark:bg-[#02A3FE] dark:hover:bg-[#0091e4]"
                 @click.prevent="scrollToSection('#workstation')"
               >
                 <span>{{ copy.heroPrimary }}</span>
                 <ArrowRight class="h-4 w-4" />
               </a>
               <a
-                href="#pricing"
-                class="kubo-glass inline-flex h-12 items-center rounded-full px-6 text-sm font-semibold text-zinc-800 transition hover:scale-[1.01] dark:text-zinc-100"
-                @click.prevent="scrollToSection('#pricing')"
+                href="#kubors"
+                class="inline-flex h-12 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-zinc-700 underline decoration-zinc-400/60 underline-offset-4 transition hover:text-[#02A3FE] hover:decoration-[#02A3FE] dark:text-zinc-200"
+                @click.prevent="scrollToSection('#kubors')"
               >
                 {{ copy.heroSecondary }}
               </a>
             </div>
           </div>
 
-          <!-- Workstation + Personal Learning Agent Composition -->
-          <div class="relative mx-auto w-full max-w-[560px]">
-            <div class="kubo-glass overflow-hidden rounded-[28px] border border-white/80 p-4 shadow-[0_24px_60px_rgba(24,24,27,0.12)] dark:border-white/10 dark:shadow-[0_28px_70px_rgba(0,0,0,0.5)]">
-              <div class="kubo-soft-grid rounded-[20px] border border-zinc-900/[0.06] p-4 dark:border-white/[0.08]">
+          <!-- Interactive Workstation / Personal Agent Stage -->
+          <div class="mx-auto w-full max-w-[590px]">
+            <div class="mb-3 flex items-center justify-between gap-3">
+              <div
+                class="inline-flex rounded-xl border border-zinc-900/[0.08] bg-white/85 p-1 shadow-2xs dark:border-white/[0.1] dark:bg-[#1b1c20]/90"
+                role="tablist"
+                aria-label="Workstation and agent showcase"
+              >
+                <button
+                  v-for="tab in copy.stageTabs"
+                  :key="tab.id"
+                  type="button"
+                  role="tab"
+                  :aria-selected="activeStageMode === tab.id"
+                  :data-testid="`promo-stage-tab-${tab.id}`"
+                  class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
+                  :class="
+                    activeStageMode === tab.id
+                      ? 'bg-[#02A3FE] text-white shadow-xs'
+                      : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white'
+                  "
+                  @click="activeStageMode = tab.id"
+                >
+                  <Layers v-if="tab.id === 'workspace'" class="h-3.5 w-3.5" />
+                  <Bot v-else class="h-3.5 w-3.5" />
+                  <span>{{ tab.label }}</span>
+                </button>
+              </div>
+              <span class="hidden text-xs font-medium text-zinc-500 sm:inline dark:text-zinc-400">
+                {{ copy.stageSpaceLabel }}
+              </span>
+            </div>
+
+            <div
+              data-testid="promo-stage-panel"
+              class="kubo-glass overflow-hidden rounded-[28px] border border-white/80 p-4 shadow-[0_24px_60px_rgba(24,24,27,0.10)] dark:border-white/10 dark:shadow-[0_28px_70px_rgba(0,0,0,0.48)]"
+            >
+              <!-- Unified Free Workstation View -->
+              <div
+                v-if="activeStageMode === 'workspace'"
+                class="kubo-soft-grid rounded-[20px] border border-zinc-900/[0.06] p-4 sm:p-5 dark:border-white/[0.08]"
+              >
                 <div class="grid gap-3 sm:grid-cols-2">
-                  <div class="rounded-2xl bg-white p-3.5 shadow-xs dark:bg-[#1b1c20]">
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.mockScheduleTitle }}</span>
-                      <span class="h-2 w-2 rounded-full bg-[#02A3FE]"></span>
-                    </div>
-                    <p class="mt-2.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">{{ copy.mockScheduleNow }}</p>
-                    <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{{ copy.mockScheduleNext }}</p>
+                  <div class="rounded-2xl bg-white p-4 shadow-xs dark:bg-[#1b1c20]">
+                    <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.stageScheduleTitle }}</span>
+                    <p class="mt-2.5 font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
+                      {{ copy.stageScheduleNow }}
+                    </p>
+                    <p class="mt-1 font-mono text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                      {{ copy.stageScheduleNext }}
+                    </p>
                   </div>
 
-                  <div class="rounded-2xl bg-white p-3.5 shadow-xs dark:bg-[#1b1c20]">
-                    <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.mockTodoTitle }}</span>
+                  <div class="rounded-2xl bg-white p-4 shadow-xs dark:bg-[#1b1c20]">
+                    <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.stageFocusTitle }}</span>
                     <ul class="mt-2.5 space-y-1.5 text-xs text-zinc-600 dark:text-zinc-300">
                       <li class="flex items-center gap-2">
-                        <span class="h-3.5 w-3.5 rounded-md border border-[#02A3FE] bg-[#02A3FE]/15"></span>
-                        <span class="truncate">{{ copy.mockTodoA }}</span>
+                        <span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-[#02A3FE] bg-[#02A3FE]/15 text-[#02A3FE]">
+                          <Check class="h-2.5 w-2.5" />
+                        </span>
+                        <span class="truncate">{{ copy.stageFocusItemA }}</span>
                       </li>
                       <li class="flex items-center gap-2">
-                        <span class="h-3.5 w-3.5 rounded-md border border-zinc-300 dark:border-zinc-600"></span>
-                        <span class="truncate">{{ copy.mockTodoB }}</span>
+                        <span class="h-3.5 w-3.5 shrink-0 rounded border border-zinc-300 dark:border-zinc-600"></span>
+                        <span class="truncate">{{ copy.stageFocusItemB }}</span>
                       </li>
                     </ul>
                   </div>
                 </div>
 
-                <!-- Decorative Canvas Visual Card -->
-                <div class="mt-3 overflow-hidden rounded-2xl border border-zinc-900/[0.05] dark:border-white/[0.06]">
+                <div class="mt-3 rounded-2xl bg-white/95 p-4 shadow-xs dark:bg-[#1b1c20]/95">
+                  <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.stageNoteTitle }}</span>
+                  <p class="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                    {{ copy.stageNoteBody }}
+                  </p>
+                </div>
+
+                <div class="kubo-capsule-glass mt-4 ml-auto flex max-w-[400px] items-start gap-3 rounded-2xl p-3">
                   <img
-                    :src="PROMO_BANNER_SRC"
-                    alt="Kubo companions decorative artwork"
-                    class="h-36 w-full object-cover object-center"
+                    :src="PROMO_KUBORS[0].avatar"
+                    alt="Kubor"
+                    class="h-9 w-9 shrink-0 rounded-full bg-white object-contain p-0.5 shadow-xs dark:bg-[#1b1c20]"
                   />
+                  <div class="min-w-0">
+                    <p class="text-[11px] font-bold text-[#02A3FE]">{{ copy.stageAgentHeader }}</p>
+                    <p class="mt-0.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
+                      {{ copy.stageAgentSpaceLine }}
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <!-- Floating Personal Learning Agent Capsule -->
-            <div class="kubo-capsule-glass mt-4 ml-auto flex max-w-[360px] items-start gap-3 rounded-3xl p-3.5 sm:-mt-8 sm:mr-3">
-              <img
-                :src="PROMO_KUBORS[0].avatar"
-                alt="Kubor"
-                class="h-9 w-9 shrink-0 rounded-full bg-white object-contain p-0.5 shadow-xs dark:bg-[#1b1c20]"
-              />
-              <div class="min-w-0">
-                <p class="text-[11px] font-bold text-[#02A3FE]">Kubor · Personal Learning Agent</p>
-                <p class="mt-0.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
-                  {{ copy.mockAgentLine }}
-                </p>
+              <!-- Personal Agent In Context View -->
+              <div
+                v-else
+                class="kubo-soft-grid rounded-[20px] border border-zinc-900/[0.06] p-4 sm:p-5 dark:border-white/[0.08]"
+              >
+                <div class="rounded-2xl bg-white p-4 shadow-xs dark:bg-[#1b1c20]">
+                  <div class="flex items-center gap-3">
+                    <img
+                      :src="PROMO_KUBORS[0].avatar"
+                      alt="Kubor"
+                      class="h-10 w-10 shrink-0 rounded-xl bg-[#f5f5f2] object-contain p-1 dark:bg-[#111214]"
+                    />
+                    <div class="min-w-0">
+                      <p class="text-xs font-bold text-zinc-950 dark:text-white">{{ copy.stageAgentHeader }}</p>
+                      <p class="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {{ copy.stageAgentMemoryNote }}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="mt-4 space-y-2.5 rounded-2xl bg-[#f5f5f2] p-3.5 dark:bg-[#111214]">
+                    <div class="flex justify-end">
+                      <div class="max-w-[85%] rounded-2xl bg-zinc-900 px-3.5 py-2 text-xs leading-relaxed text-white dark:bg-[#02A3FE]">
+                        {{ copy.stageAgentPrompt }}
+                      </div>
+                    </div>
+                    <div class="flex items-start gap-2.5">
+                      <img
+                        :src="PROMO_KUBORS[0].avatar"
+                        alt="Kubor"
+                        class="h-6 w-6 shrink-0 rounded-full bg-white object-contain p-0.5 dark:bg-[#1b1c20]"
+                      />
+                      <div class="rounded-2xl bg-white px-3.5 py-2 text-xs leading-relaxed text-zinc-800 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-200">
+                        {{ copy.stageAgentReply }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Core Selling Point: Freely Editable Learning Workstation & Personal Learning Agent -->
-      <section id="workstation" class="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+      <!-- Workstation Core Vision: One Space for Full Focus -->
+      <section id="workstation" class="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-8">
         <div class="max-w-2xl">
           <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
             {{ copy.workstationEyebrow }}
           </p>
-          <h2 class="mt-2 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
+          <h2 class="mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
             {{ copy.workstationTitle }}
           </h2>
           <p class="mt-3 text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-300">
@@ -349,78 +341,92 @@ onMounted(() => {
           </p>
         </div>
 
-        <div class="mt-10 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-          <!-- Interactive-feeling Workstation Canvas + Agent Illustration -->
-          <div class="kubo-soft-grid flex flex-col justify-between rounded-[28px] border border-zinc-900/[0.08] p-6 dark:border-white/[0.08]">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                  {{ copy.canvasPreviewLabel }}
-                </span>
-                <span class="text-xs font-semibold text-[#02A3FE]">Personal Learning Agent</span>
-              </div>
-
-              <div class="mt-4 flex flex-wrap gap-2">
-                <span
-                  v-for="obj in copy.canvasObjects"
-                  :key="obj"
-                  class="rounded-xl border border-zinc-900/[0.08] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-800 shadow-2xs dark:border-white/[0.08] dark:bg-[#1b1c20] dark:text-zinc-200"
-                >
-                  {{ obj }}
-                </span>
-              </div>
-            </div>
-
-            <div class="mt-8 space-y-3 rounded-2xl border border-zinc-900/[0.06] bg-white/95 p-4 shadow-xs dark:border-white/[0.08] dark:bg-[#1b1c20]/95">
-              <div class="flex justify-end">
-                <div class="max-w-[85%] rounded-2xl bg-zinc-900 px-3.5 py-2 text-xs leading-relaxed text-white dark:bg-[#02A3FE]">
-                  {{ copy.agentBubbleUser }}
-                </div>
-              </div>
-              <div class="flex items-start gap-2.5">
-                <img
-                  :src="PROMO_KUBORS[0].avatar"
-                  alt="Kubor"
-                  class="h-7 w-7 shrink-0 rounded-full bg-[#f5f5f2] object-contain p-0.5 dark:bg-[#111214]"
-                />
-                <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2 text-xs leading-relaxed text-zinc-800 dark:bg-[#111214] dark:text-zinc-200">
-                  {{ copy.agentBubbleReply }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4 Core Capability Cards -->
-          <div class="grid gap-4 sm:grid-cols-2">
-            <article
+        <div class="mt-12 grid gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:items-start">
+          <!-- Editorial Numbered Pillars (01 - 04) -->
+          <div class="divide-y divide-zinc-900/[0.08] border-y border-zinc-900/[0.08] dark:divide-white/[0.08] dark:border-white/[0.08]">
+            <button
               v-for="feature in PROMO_FEATURES"
               :key="feature.id"
-              class="flex flex-col justify-between rounded-[24px] border border-zinc-900/[0.08] bg-white p-5 shadow-[0_6px_24px_rgba(24,24,27,0.04)] dark:border-white/[0.08] dark:bg-[#1b1c20]"
+              type="button"
+              :data-testid="`promo-feature-${feature.id}`"
+              class="flex w-full items-start gap-5 py-5 text-left transition-colors"
+              @click="activeFeatureId = feature.id"
             >
-              <div>
-                <span class="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
-                  <Bot v-if="feature.id === 'agent'" class="h-5 w-5" />
-                  <Layers v-else-if="feature.id === 'canvas'" class="h-5 w-5" />
-                  <Sparkles v-else-if="feature.id === 'memory'" class="h-5 w-5" />
-                  <Eye v-else class="h-5 w-5" />
-                </span>
-                <h3 class="mt-4 text-base font-bold text-zinc-950 dark:text-white">
+              <span
+                class="mt-0.5 shrink-0 font-mono text-sm font-bold tabular-nums transition-colors"
+                :class="activeFeatureId === feature.id ? 'text-[#02A3FE]' : 'text-zinc-400 dark:text-zinc-500'"
+              >
+                {{ feature.index }}
+              </span>
+              <div class="min-w-0 flex-1">
+                <h3
+                  class="text-base font-bold transition-colors"
+                  :class="activeFeatureId === feature.id ? 'text-zinc-950 dark:text-white' : 'text-zinc-800 dark:text-zinc-200'"
+                >
                   {{ feature.title[locale] }}
                 </h3>
-                <p class="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                <p class="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
                   {{ feature.description[locale] }}
                 </p>
+                <p
+                  v-if="activeFeatureId === feature.id"
+                  class="mt-2.5 text-xs font-medium leading-relaxed text-[#02A3FE]"
+                >
+                  {{ feature.detail[locale] }}
+                </p>
               </div>
-            </article>
+            </button>
+          </div>
+
+          <!-- Multi-Platform Experience Summary -->
+          <div class="rounded-[28px] border border-zinc-900/[0.08] bg-white p-6 shadow-[0_12px_36px_rgba(24,24,27,0.05)] sm:p-7 dark:border-white/[0.08] dark:bg-[#1b1c20]">
+            <p class="text-xs font-semibold tracking-wide text-zinc-500 dark:text-zinc-400">
+              {{ copy.clientsHeading }}
+            </p>
+
+            <div class="mt-5 divide-y divide-zinc-900/[0.08] dark:divide-white/[0.08]">
+              <div
+                v-for="platform in PROMO_PLATFORMS"
+                :key="platform.id"
+                class="py-5 first:pt-0 last:pb-0"
+              >
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-2.5">
+                    <Laptop v-if="platform.id === 'windows'" class="h-4 w-4 text-[#02A3FE]" />
+                    <Smartphone v-else class="h-4 w-4 text-[#02A3FE]" />
+                    <h3 class="text-base font-bold text-zinc-950 dark:text-white">
+                      {{ platform.name[locale] }}
+                    </h3>
+                  </div>
+                  <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    {{ platform.tagline[locale] }}
+                  </span>
+                </div>
+
+                <ul class="mt-3 space-y-2">
+                  <li
+                    v-for="(item, idx) in platform.highlights"
+                    :key="idx"
+                    class="flex items-start gap-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300"
+                  >
+                    <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
+                    <span>{{ item[locale] }}</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Interactive Kubor Showcase (with Rounded-Corner Kubi Backdrop) -->
-      <section id="kubors" class="border-y border-zinc-900/[0.06] bg-white/55 py-20 dark:border-white/[0.08] dark:bg-[#16171b]">
+      <!-- Kubor World Panorama + Five Personal Agents -->
+      <section id="kubors" class="scroll-mt-16 border-y border-zinc-900/[0.06] bg-white/55 py-20 dark:border-white/[0.08] dark:bg-[#16171b]">
         <div class="mx-auto max-w-6xl px-5 sm:px-8">
           <div class="max-w-2xl">
-            <h2 class="text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
+            <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
+              {{ copy.kuborsEyebrow }}
+            </p>
+            <h2 class="mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
               {{ copy.kuborsTitle }}
             </h2>
             <p class="mt-2.5 text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-300">
@@ -428,6 +434,32 @@ onMounted(() => {
             </p>
           </div>
 
+          <!-- Full-Proportion 16:9 Kubo World Panorama -->
+          <figure class="mt-8 overflow-hidden rounded-[28px] border border-zinc-900/[0.08] bg-[#e9eff6] shadow-[0_18px_48px_rgba(24,24,27,0.08)] dark:border-white/[0.1] dark:bg-[#1b1c20]">
+            <div class="relative aspect-[16/9] w-full overflow-hidden">
+              <img
+                v-if="!bannerFailed"
+                :src="PROMO_BANNER_SRC"
+                :alt="copy.bannerCaption"
+                data-testid="promo-world-banner"
+                referrerpolicy="no-referrer"
+                class="h-full w-full object-contain object-center transition duration-300 dark:brightness-95 dark:contrast-105"
+                @error="bannerFailed = true"
+              />
+              <div
+                v-else
+                class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#02A3FE]/15 via-[#f5f5f2] to-[#8B5CF6]/15 p-8 text-center dark:from-[#02A3FE]/20 dark:via-[#1b1c20] dark:to-[#8B5CF6]/20"
+              >
+                <p class="text-lg font-bold text-zinc-900 dark:text-white">{{ copy.bannerFallbackTitle }}</p>
+                <p class="mt-2 text-xs text-zinc-600 dark:text-zinc-300">{{ copy.bannerCaption }}</p>
+              </div>
+            </div>
+            <figcaption class="border-t border-zinc-900/[0.06] bg-white/90 px-5 py-3 text-xs text-zinc-600 dark:border-white/[0.08] dark:bg-[#1b1c20]/95 dark:text-zinc-300">
+              {{ copy.bannerCaption }}
+            </figcaption>
+          </figure>
+
+          <!-- Interactive 5-Kubor Selector -->
           <div class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-5" role="tablist" aria-label="Kubor companions">
             <button
               v-for="item in PROMO_KUBORS"
@@ -467,7 +499,6 @@ onMounted(() => {
           >
             <div class="grid items-center gap-8 md:grid-cols-[240px_1fr]">
               <div class="relative mx-auto flex h-52 w-52 items-center justify-center rounded-[32px] bg-[#f5f5f2] dark:bg-[#111214]">
-                <!-- Geometric Silhouette Backdrop with Rounded Corners for Kubi -->
                 <svg viewBox="0 0 160 160" class="absolute inset-0 h-full w-full opacity-22" aria-hidden="true">
                   <ellipse v-if="activeKubor.shape === 'oval'" cx="80" cy="80" rx="58" ry="48" :fill="activeKubor.color" />
                   <path
@@ -491,7 +522,7 @@ onMounted(() => {
               </div>
 
               <div>
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-wrap items-baseline gap-3">
                   <h3 class="text-2xl font-extrabold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
                     {{ activeKubor.name }}
                   </h3>
@@ -531,29 +562,16 @@ onMounted(() => {
               </div>
             </div>
           </div>
-
-          <!-- Support & Help Waving Companions Family Showcase -->
-          <div class="mt-8 overflow-hidden rounded-[28px] border border-zinc-900/[0.08] bg-white px-6 pt-5 pb-4 text-center shadow-[0_10px_30px_rgba(24,24,27,0.04)] dark:border-white/[0.08]">
-            <p class="text-xs font-medium text-zinc-500">
-              {{ copy.familyCaption }}
-            </p>
-            <img
-              :src="helpSupportFamily"
-              alt="Kubo and Kubor companions waving"
-              class="mx-auto mt-2 h-36 w-full max-w-2xl object-cover object-[50%_68%] sm:h-48"
-            />
-          </div>
         </div>
       </section>
 
-      <!-- Pricing Section (Referenced from built-in KuboPricingPage.vue) -->
-      <section id="pricing" data-testid="promo-pricing-section" class="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+      <!-- Pricing Section (Grow your Kubo World) -->
+      <section id="pricing" data-testid="promo-pricing-section" class="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-8">
         <div class="mx-auto max-w-2xl text-center">
-          <div class="inline-flex items-center gap-1.5 rounded-full bg-[#02A3FE]/10 px-3 py-1 text-xs font-semibold text-[#02A3FE] dark:bg-[#02A3FE]/15">
-            <Sparkles class="h-3.5 w-3.5" />
-            <span>{{ copy.pricingEyebrow }}</span>
-          </div>
-          <h2 class="mt-4 text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
+          <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
+            {{ copy.pricingEyebrow }}
+          </p>
+          <h2 class="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
             {{ copy.pricingTitle }}
           </h2>
           <p class="mt-3 text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
@@ -574,7 +592,7 @@ onMounted(() => {
           >
             <span
               v-if="plan.featured"
-              class="absolute top-4 right-4 rounded-full bg-[#02A3FE] px-2.5 py-1 text-[10px] font-bold text-white"
+              class="absolute top-4 right-5 text-[11px] font-bold tracking-wide text-[#02A3FE]"
             >
               {{ copy.pricingPopular }}
             </span>
@@ -587,7 +605,7 @@ onMounted(() => {
               <h3 class="text-xl font-bold tracking-tight text-zinc-950 dark:text-white">
                 {{ plan.name }}
               </h3>
-              <div class="text-right">
+              <div class="text-right tabular-nums">
                 <span class="text-2xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ plan.price }}</span>
                 <span class="ml-1 text-xs text-zinc-400">{{ copy.pricingPerMonth }}</span>
               </div>
@@ -627,8 +645,8 @@ onMounted(() => {
         </p>
       </section>
 
-      <!-- Concise Download Showcase (Placeholder UI Only) -->
-      <section id="download" class="border-t border-zinc-900/[0.06] bg-white/55 py-16 dark:border-white/[0.08] dark:bg-[#16171b]">
+      <!-- Client Download Section (Placeholder Buttons Without External Links) -->
+      <section id="download" class="scroll-mt-16 border-t border-zinc-900/[0.06] bg-white/55 py-16 dark:border-white/[0.08] dark:bg-[#16171b]">
         <div class="mx-auto max-w-6xl px-5 sm:px-8">
           <div class="rounded-[32px] border border-zinc-900/[0.08] bg-white p-6 shadow-[0_18px_48px_rgba(24,24,27,0.06)] sm:p-10 dark:border-white/[0.08] dark:bg-[#1b1c20]">
             <div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
@@ -636,7 +654,7 @@ onMounted(() => {
                 <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
                   {{ copy.downloadEyebrow }}
                 </p>
-                <h2 class="mt-2 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
+                <h2 class="mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
                   {{ copy.downloadTitle }}
                 </h2>
                 <p class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
@@ -650,7 +668,7 @@ onMounted(() => {
                   :key="platform.id"
                   type="button"
                   :data-testid="`promo-download-${platform.id}`"
-                  class="inline-flex h-12 items-center gap-2.5 rounded-full px-6 text-sm font-semibold transition active:scale-[0.99]"
+                  class="inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-semibold transition active:scale-[0.99]"
                   :class="
                     platform.id === 'windows'
                       ? 'bg-zinc-950 text-white hover:bg-[#02A3FE] dark:bg-[#02A3FE] dark:hover:bg-[#0091e4]'
