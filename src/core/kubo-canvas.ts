@@ -43,6 +43,11 @@ import {
 } from './kubo-freeform'
 import { findGridDropTarget, packMobileGridCards } from './kubo-grid'
 import { normalizeKuboWorkspaceRegion } from './kubo-workspace'
+import {
+  buildHandwritingContextText,
+  createEmptyHandwritingData,
+  normalizeHandwritingData
+} from './handwriting'
 
 export {
   CARD_SIZE_PRESETS,
@@ -417,7 +422,8 @@ export function createCanvasCard(
     'note': { x: 408, y: 408, preset: 'sm', title: '随手笔记' },
     'link': { x: 720, y: 408, preset: 'sm', title: '链接' },
     'image': { x: 408, y: 720, preset: 'sm', title: '图片' },
-    'github': { x: 720, y: 120, preset: 'sm', title: 'GitHub' }
+    'github': { x: 720, y: 120, preset: 'sm', title: 'GitHub' },
+    'handwriting': { x: 408, y: 408, preset: 'md', title: '手写笔记' }
   }
   const meta = defaults[type]
   const preset = getCardSizePreset(overrides.sizePreset ?? meta.preset)
@@ -459,6 +465,9 @@ export function createCanvasCard(
     base.githubPullRequestCount ??= 0
     base.githubPullRequests ??= []
   }
+  if (type === 'handwriting') {
+    base.handwritingData = normalizeHandwritingData(overrides.handwritingData ?? createEmptyHandwritingData())
+  }
   return base
 }
 
@@ -476,6 +485,11 @@ export function filterCanvasCards(cards: CanvasCard[], query: string): CanvasCar
     ))) return true
     if (card.githubUsername?.toLowerCase().includes(q)) return true
     if (card.githubPullRequests?.some((item) => item.title.toLowerCase().includes(q))) return true
+    if (card.handwritingData?.excerpts.some((excerpt) => (
+      excerpt.text.toLowerCase().includes(q)
+      || (excerpt.originalText ?? '').toLowerCase().includes(q)
+      || (excerpt.translation ?? '').toLowerCase().includes(q)
+    ))) return true
     return false
   })
 }
@@ -548,6 +562,8 @@ export function buildCanvasContextSummary(
       lines.push(`- [图片] ${card.title}: ${card.summary ?? ''}`)
     } else if (card.type === 'github') {
       lines.push(`- [GitHub] @${card.githubUsername ?? ''}: ${card.githubContributionCount ?? 0} contributions, ${card.githubPullRequestCount ?? 0} pull requests`)
+    } else if (card.type === 'handwriting') {
+      lines.push(`- [手写笔记] ${card.title}: ${buildHandwritingContextText(card.handwritingData)}`)
     } else {
       lines.push(`- [时间与当前课程] ${card.title}`)
     }
@@ -710,7 +726,7 @@ export function extractHostname(rawUrl: string): string {
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
-const CANVAS_CARD_TYPES: readonly CanvasCardType[] = ['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github']
+const CANVAS_CARD_TYPES: readonly CanvasCardType[] = ['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github', 'handwriting']
 
 function isStoredCanvasCard(value: unknown): value is CanvasCard {
   if (!value || typeof value !== 'object') return false
@@ -736,13 +752,16 @@ export function loadKuboWorkspace(storage?: StorageLike): KuboWorkspaceState {
       showWindowsSearch: parsed.settings?.showWindowsSearch !== false
     }
     const cards = Array.isArray(parsed.cards)
-      ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard)).map((card) => (
-          normalizeScheduleCard(
+      ? normalizeFreeformCards(parsed.cards.filter(isStoredCanvasCard)).map((card) => {
+          const normalized = normalizeScheduleCard(
             card.type === 'image' && card.title === '卡片标题'
               ? { ...card, title: '图片' }
               : card
           )
-        ))
+          return normalized.type === 'handwriting'
+            ? { ...normalized, handwritingData: normalizeHandwritingData(normalized.handwritingData) }
+            : normalized
+        })
       : []
     return {
       cards,

@@ -105,6 +105,7 @@ import {
 } from './core/storage-keys'
 import type {
   AnalysisResult,
+  ImagePayload,
   JapaneseLevel,
   UserProfile,
 } from './core/types'
@@ -112,7 +113,7 @@ import type { FeedbackStatus, MobilePage, SettingsJumpSection } from './core/ui-
 
 const { t, locale } = useI18n()
 
-const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
+const AGENT_API_ORIGIN = String(import.meta.env.VITE_API_ORIGIN ?? '').trim()
 const GITHUB_SITE_ORIGIN = 'https://kubo-i68p2x8jx2u.qoder.zone'
 const AUTO_SCAN_INTERVAL_MS = 2 * 60 * 60 * 1000
 const VAPID_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim()
@@ -301,13 +302,11 @@ const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
   getToken: () => agentTokenStorage.get(),
-  credentials: import.meta.env.DEV ? 'include' : 'same-origin',
+  credentials: 'same-origin',
   timeoutMs: import.meta.env.DEV ? 90_000 : undefined,
   maxRequestBytes: 8 * 1024 * 1024
 })
-const githubClient = import.meta.env.DEV
-  ? new AgentClient({ baseUrl: GITHUB_SITE_ORIGIN, credentials: 'omit' })
-  : agentClient
+const githubClient = agentClient
 const account = useAccountController(
   agentState,
   agentClient,
@@ -528,9 +527,13 @@ function handleMobileAddCard(payload: { type: CanvasCardType; overrides?: Record
   canvasRef.value?.addCard(payload.type, payload.overrides as Partial<CanvasCard> | undefined)
 }
 
+async function analyzeHandwritingImage(image: ImagePayload): Promise<AnalysisResult> {
+  const { result: analysis } = await service.value.analyze(image, profile.value)
+  return analysis
+}
+
 function connectGitHub() {
-  const origin = import.meta.env.DEV ? GITHUB_SITE_ORIGIN : AGENT_API_ORIGIN
-  window.location.assign(`${origin}/functions/v1/app/github/oauth/start`)
+  window.location.assign(`${AGENT_API_ORIGIN}/functions/v1/app/github/oauth/start`)
 }
 
 async function refreshGitHub() {
@@ -1249,6 +1252,7 @@ onBeforeUnmount(() => {
         :swap-actions="workspace.settings.swapMobileActions"
         :active-page="mobilePage"
         :can-screen-capture="isAndroid"
+        :is-tablet="isTablet"
         @open-hub="handleMobileOpenHub"
         @open-pricing="openPricing"
         @open-chat="openAgent"
@@ -1279,8 +1283,12 @@ onBeforeUnmount(() => {
           :workspace-label="identity.agentName"
           :workspace-avatar-url="chatAgentAvatarUrl"
           :is-desktop="isDesktop"
+          :is-tablet="isTablet"
           :show-workspace-toggle="showWorkspaceToggle"
           :read-locked-card-ids="readingCardIds"
+          :agent-name="identity.agentName"
+          :agent-avatar-url="chatAgentAvatarUrl"
+          :analyze-handwriting-image="analyzeHandwritingImage"
           :search-query="canvasSearchQuery"
           :active-match-id="activeMatchId"
           :show-bottom-add-button="true"
@@ -1330,7 +1338,11 @@ onBeforeUnmount(() => {
               :kubor-workspace="workspace.kuborWorkspace"
               :workspace-label="identity.agentName"
               :workspace-avatar-url="chatAgentAvatarUrl"
+              :is-tablet="isTablet"
               :show-workspace-toggle="showWorkspaceToggle"
+              :agent-name="identity.agentName"
+              :agent-avatar-url="chatAgentAvatarUrl"
+              :analyze-handwriting-image="analyzeHandwritingImage"
               :search-query="canvasSearchQuery"
               :active-match-id="activeMatchId"
               :show-bottom-add-button="false"

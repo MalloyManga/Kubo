@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ExternalLink } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
+import { ExternalLink, PenTool } from 'lucide-vue-next'
 import type { CanvasCard, CardSizePresetId } from '../../core/kubo-canvas'
 import { getBookmarkPresentation } from '../../core/bookmark'
 import { renderMarkdown } from '../../core/markdown'
 
+const { t } = useI18n()
 const props = defineProps<{ card: CanvasCard; presetId: CardSizePresetId; isEditing: boolean }>()
 
 const isCompactRow = computed(() => props.presetId === 'xs' || props.presetId === 'strip')
 const markdownHtml = computed(() => renderMarkdown(props.card.noteText ?? ''))
 const bookmark = computed(() => getBookmarkPresentation(props.card.linkUrl))
 const bookmarkPreview = computed(() => props.card.bookmarkPreview ?? null)
+const handwritingThumbnail = computed(() => props.card.handwritingData?.thumbnailDataUrl ?? '')
+const handwritingExcerptCount = computed(() => props.card.handwritingData?.excerpts.length ?? 0)
 </script>
 
 <template>
@@ -23,6 +27,34 @@ const bookmarkPreview = computed(() => props.card.bookmarkPreview ?? null)
       :alt="card.title"
       class="h-full w-full object-contain"
     />
+  </div>
+
+  <div
+    v-else-if="card.type === 'handwriting'"
+    data-testid="handwriting-card-body"
+    class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-900/6 bg-[#fafaf7] dark:border-white/8 dark:bg-[#222328]"
+  >
+    <img
+      v-if="handwritingThumbnail"
+      :src="handwritingThumbnail"
+      :alt="card.title"
+      data-testid="handwriting-card-thumbnail"
+      class="h-full w-full object-contain"
+    />
+    <div
+      v-else
+      class="flex flex-col items-center justify-center gap-1.5 px-3 text-center text-zinc-400 dark:text-zinc-500"
+    >
+      <PenTool class="h-4 w-4" />
+      <span class="text-[11px] font-medium">{{ t('handwriting.emptyCard') }}</span>
+    </div>
+    <span
+      v-if="handwritingExcerptCount > 0"
+      data-testid="handwriting-card-excerpt-badge"
+      class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-[#0284C7] shadow-sm backdrop-blur-sm dark:bg-zinc-900/85 dark:text-[#52bcff]"
+    >
+      {{ t('handwriting.excerptCount', { count: handwritingExcerptCount }) }}
+    </span>
   </div>
 
   <div

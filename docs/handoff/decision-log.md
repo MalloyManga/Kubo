@@ -21,7 +21,7 @@ Updated: 2026-12-01
 
 ### D-002 Card types
 
-- Formal types: `schedule`, `clock-course`, `todo`, `note`, `link`, `image`, `github`.
+- Formal types: `schedule`, `clock-course`, `todo`, `note`, `link`, `image`, `github`, `handwriting` (see `D-030`; `handwriting` is Tablet-only).
 - No backward-compatibility migration for removed historical types.
 - Card previews and pickers must reuse production types and components.
 
@@ -190,6 +190,15 @@ Updated: 2026-12-01
 - No bottom-right message preview bubble is shown; the orb shows only its unread badge.
 - Opening the chat or the standalone Agent window marks Agent chat messages read, so the red dot clears after reading.
 - Chat streams contain conversation messages only; Inbox notifications are not rendered as cards inside the chat.
+
+### D-030 Tablet handwriting note card
+
+- Status: Locked on 2026-12-01.
+- Added formal card type `handwriting` alongside the existing seven types (`D-002`).
+- Creation and handwriting editing are exclusive to Tablet mode (`deviceKind === 'tablet'`); hidden from Widget Picker in Electron/Desktop and Phone modes.
+- V1 tools: ballpoint (default), fountain, pencil, eraser, undo/redo, camera/gallery image layer (editable underneath strokes: move, scale, crop), and rectangular marquee circle-select.
+- No manual pressure toggle or pen/finger mode toggle: stylus (`pen`) draws with palm rejection blocking `touch`, while `touch` pans/zooms (or 1-finger draws when no stylus is detected).
+- Marquee recognition composites image layers + strokes into PNG via the existing image analysis endpoint and displays a lightweight non-fullscreen Kubor overlay with `摘录保存` and `关闭` (never auto-overwriting strokes).
 
 ## Superseded Decisions
 

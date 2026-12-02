@@ -341,6 +341,7 @@
     "clockCard": "时间与当前课程",
     "todoCard": "待办",
     "noteCard": "随手笔记",
+    "handwritingCard": "手写笔记",
     "addLink": "放入链接",
     "addImage": "放入图片",
     "captureImage": "截取或识别图片",
@@ -363,6 +364,7 @@
     "imageMaterial": "图片材料",
     "webLink": "网页链接",
     "note": "随手笔记",
+    "handwriting": "手写笔记",
     "rename": "点击重命名",
     "editContent": "点击编辑卡片内容",
     "currentCourse": "当前课程",
@@ -434,7 +436,20 @@
     "stop": "停止",
     "send": "发送",
     "sendToAgent": "发送给 Kubor",
-    "removeLink": "移除链接"
+    "removeLink": "移除链接",
+    "voice": {
+      "holdHint": "长按语音输入",
+      "listening": "正在聆听… 松开填入输入框",
+      "releaseToCancel": "松开手取消语音输入",
+      "slideToCancel": "上滑取消",
+      "previewPlaceholder": "请说话，识别文字将实时填入输入框…",
+      "cancel": "取消",
+      "done": "完成",
+      "unavailableTitle": "当前环境未启用内置语音识别",
+      "unavailableBody": "Android 端已接入系统内置离线语音识别；当前浏览器未提供系统语音接口，你仍可直接键入内容。",
+      "permissionBody": "请允许 Kubo 使用麦克风权限后再试。",
+      "noMatchBody": "没有听清刚才的内容，再长按试一次吧。"
+    }
   },
   "feedback": {
     "processing": "Kubor 正在处理…",
@@ -470,5 +485,32 @@
     "analysisFailed": "分析失败。",
     "workspaceSaveFailed": "当前更改无法保存在此设备，请尝试更小的图片或清理浏览器存储。",
     "agentUnavailable": "Agent 暂时无法回复，请重试。"
+  },
+  "handwriting": {
+    "titlePlaceholder": "手写笔记标题",
+    "emptyCard": "点击展开手写画布",
+    "excerptCount": "{count} 条摘录",
+    "ballpoint": "圆珠笔",
+    "fountain": "钢笔",
+    "pencil": "铅笔",
+    "eraser": "橡皮",
+    "undo": "撤销",
+    "redo": "重做",
+    "insertImage": "插图",
+    "takePhoto": "拍照",
+    "pickPhoto": "相册图片",
+    "selectRecognize": "矩形圈选",
+    "adjustImage": "调整插图",
+    "crop": "裁剪",
+    "cropDone": "完成裁剪",
+    "layerDone": "完成调整",
+    "deleteLayer": "移除插图",
+    "recognizing": "Kubor 正在识别圈选区域…",
+    "saveExcerpt": "摘录保存",
+    "excerptSaved": "已保存摘录",
+    "excerptsTitle": "已保存摘录",
+    "noExcerpts": "圈选笔记后可保存摘录",
+    "recognizeFailed": "圈选识别失败，请稍后重试",
+    "tabletHint": "手写编辑仅在平板模式开放"
   }
 }

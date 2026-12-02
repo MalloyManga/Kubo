@@ -9,7 +9,8 @@ import {
   Github,
   Image as ImageIcon,
   Link2,
-  ListChecks
+  ListChecks,
+  PenTool
 } from 'lucide-vue-next'
 import { createCanvasCard, type CanvasCardType } from '../../core/kubo-canvas'
 import {
@@ -24,10 +25,12 @@ const props = withDefaults(defineProps<{
   open?: boolean
   showWorkspace?: boolean
   workspaceActive?: boolean
+  isTablet?: boolean
 }>(), {
   open: false,
   showWorkspace: false,
-  workspaceActive: false
+  workspaceActive: false,
+  isTablet: false
 })
 const emit = defineEmits<{
   close: []
@@ -45,7 +48,10 @@ const allTypes = computed(() => [
   { type: 'note' as const, label: t('canvas.noteCard'), icon: FileText },
   { type: 'link' as const, label: t('canvas.addLink'), icon: Link2 },
   { type: 'image' as const, label: t('canvas.addImage'), icon: ImageIcon },
-  { type: 'github' as const, label: 'GitHub', icon: Github }
+  { type: 'github' as const, label: 'GitHub', icon: Github },
+  ...(props.isTablet
+    ? [{ type: 'handwriting' as const, label: t('canvas.handwritingCard'), icon: PenTool }]
+    : [])
 ])
 
 const types = computed(() => {
@@ -75,6 +81,17 @@ function sampleCard(type: CanvasCardType, presetId?: CardSizePresetId, variant?:
     overrides.linkUrl = 'https://example.com'
   }
   if (type === 'image') overrides.title = '图片'
+  if (type === 'handwriting') {
+    overrides.title = t('card.handwriting')
+    overrides.handwritingData = {
+      version: 1,
+      width: 1200,
+      height: 840,
+      strokes: [],
+      imageLayers: [],
+      excerpts: []
+    }
+  }
   if (type === 'github') {
     overrides.title = 'GitHub'
     overrides.githubVariant = variant

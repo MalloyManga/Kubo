@@ -16,8 +16,7 @@ const LOCAL_MODEL = 'qwen/qwen3-vl-8b'
 const LOCAL_BASE_URL = 'http://127.0.0.1:1234/v1'
 const DEEPSEEK_MODEL = 'deepseek-flash'
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
-const LOCAL_FUNCTION_URL = 'http://127.0.0.1:8000/functions/v1/app'
-const HOSTED_API_URL = import.meta.env.DEV ? LOCAL_FUNCTION_URL : '/functions/v1/app'
+const HOSTED_API_URL = `${String(import.meta.env.VITE_API_ORIGIN ?? '').trim()}/functions/v1/app`
 
 function readPreference(key: string): string | null {
   try {

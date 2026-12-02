@@ -7,7 +7,8 @@
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "start": "vite preview --host 0.0.0.0 --port 3000",
     "build": "npm run typecheck && vite build",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
@@ -28,6 +29,7 @@
     "lottie-web": "^5.13.0",
     "lucide-vue-next": "^1.0.0",
     "marked": "^18.3.0",
+    "perfect-freehand": "^1.2.3",
     "vue": "^3.5.46",
     "vue-i18n": "^11.4.24",
     "zod": "^4.6.7"

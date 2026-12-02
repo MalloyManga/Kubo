@@ -9,7 +9,8 @@ const WIDGET_TYPES = new Set([
   'note',
   'link',
   'image',
-  'github'
+  'github',
+  'handwriting'
 ])
 const WIDGET_STATUSES = new Set(['draft', 'processing', 'ready', 'error', 'archived'])
 const BASE_KEYS = new Set([
@@ -127,6 +128,35 @@ function sanitizeContent(type, value) {
         })),
         ...(value.updatedAt === undefined ? {} : { updatedAt: value.updatedAt })
       }
+    case 'handwriting': {
+      const canvasWidth = integer(value.canvasWidth, 320, 4096) ? value.canvasWidth : 1200
+      const canvasHeight = integer(value.canvasHeight, 240, 4096) ? value.canvasHeight : 840
+      const strokes = Array.isArray(value.strokes) ? value.strokes.slice(0, 2000) : []
+      const imageLayers = Array.isArray(value.imageLayers)
+        ? value.imageLayers.slice(0, 20).filter((layer) => (
+            isRecord(layer)
+            && text(layer.id, 128)
+            && typeof layer.dataUrl === 'string'
+            && layer.dataUrl.startsWith('data:image/')
+          ))
+        : []
+      const excerpts = Array.isArray(value.excerpts)
+        ? value.excerpts.slice(0, 100).filter((item) => (
+            isRecord(item) && text(item.id, 128) && text(item.text, 4000)
+          ))
+        : []
+      const thumbnailDataUrl = typeof value.thumbnailDataUrl === 'string' && value.thumbnailDataUrl.startsWith('data:image/')
+        ? value.thumbnailDataUrl
+        : undefined
+      return {
+        canvasWidth,
+        canvasHeight,
+        strokes,
+        imageLayers,
+        excerpts,
+        ...(thumbnailDataUrl ? { thumbnailDataUrl } : {})
+      }
+    }
     default:
       throw new HttpError('invalid_payload', 400)
   }

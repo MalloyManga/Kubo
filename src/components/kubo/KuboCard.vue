@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Capacitor } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { Calendar, Clock, FileText, Github, GripHorizontal, Image as ImageIcon, Link2, ListChecks, Minus } from 'lucide-vue-next'
+import { Calendar, Clock, FileText, Github, GripHorizontal, Image as ImageIcon, Link2, ListChecks, Minus, PenTool } from 'lucide-vue-next'
 import { getCardSizePreset, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
 import {
   parseMinutes,
@@ -164,6 +164,8 @@ const typeMeta = computed(() => {
       return { label: t('card.webLink'), icon: Link2 }
     case 'image':
       return { label: t('card.imageMaterial'), icon: ImageIcon }
+    case 'handwriting':
+      return { label: t('card.handwriting'), icon: PenTool }
     case 'github':
       return { label: 'GitHub', icon: Github }
   }
@@ -499,7 +501,7 @@ function handleResizePointerDown(event: PointerEvent) {
       />
 
       <KuboContentWidget
-        v-else-if="card.type === 'note' || card.type === 'link' || card.type === 'image'"
+        v-else-if="card.type === 'note' || card.type === 'link' || card.type === 'image' || card.type === 'handwriting'"
         :card="card" :preset-id="presetId" :is-editing="isEditing"
       />
       </div>

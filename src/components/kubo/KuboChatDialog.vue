@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowUp, Camera as CameraIcon, FileText, ImagePlus, Link2, Plus, Square, X } from 'lucide-vue-next'
+import { ArrowUp, Camera as CameraIcon, FileText, ImagePlus, Link2, Mic, MicOff, Plus, Square, X } from 'lucide-vue-next'
 import type { AgentState, AgentToolEvent } from '../../core/agent-types'
 import { getNextRandomKuboActivityCopy, getRandomKuboActivityCopy, KUBO_ACTIVITY_ROTATE_MS } from '../../core/kubo-activity-copy'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import { renderMarkdown } from '../../core/markdown'
 import { getAvatarInitials } from '../../core/kubo-username'
+import { mergeTranscriptIntoDraft } from '../../core/voice-input'
 import { useChatAttachments } from '../../composables/use-chat-attachments'
+import { usePlatform } from '../../composables/use-platform'
+import { useVoiceInput } from '../../composables/use-voice-input'
 import KuboToolActivity from './KuboToolActivity.vue'
 import defaultKuborAvatar from '../../assets/kubor-avatar.png'
 
@@ -61,6 +64,41 @@ const activityText = ref('')
 let activityTimer: number | undefined
 const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
 const resolvedAgentAvatarUrl = computed(() => props.agentAvatarUrl || defaultKuborAvatar)
+const { isDesktop } = usePlatform()
+const voiceEnabled = computed(() => !props.standalone && !isDesktop.value)
+const voiceInput = useVoiceInput({
+  enabled: voiceEnabled,
+  locale,
+  onTranscript: (text) => {
+    draft.value = mergeTranscriptIntoDraft(draft.value, text)
+  },
+  onFocusInput: () => {
+    void nextTick(() => inputRef.value?.focus())
+  }
+})
+
+const voiceNoticeMessage = computed(() => {
+  switch (voiceInput.statusNotice.value) {
+    case 'permission':
+      return t('chat.voice.permissionBody')
+    case 'noMatch':
+      return t('chat.voice.noMatchBody')
+    case 'unavailable':
+      return t('chat.voice.unavailableBody')
+    default:
+      return ''
+  }
+})
+
+const voiceWaveBars = [0.42, 0.72, 1, 0.85, 0.64, 0.9, 0.48]
+
+watch(() => voiceInput.isOverlayOpen.value, (active) => {
+  if (active) {
+    showAttachMenu.value = false
+    showLinkComposer.value = false
+    inputRef.value?.blur()
+  }
+})
 
 const starterPrompts = [
   '帮我建一份本周课表',
@@ -149,7 +187,10 @@ function removeAttachment(id: string) {
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && !event.isComposing) {
     event.preventDefault()
-    if (showAttachMenu.value || showLinkComposer.value) {
+    if (voiceInput.isOverlayOpen.value || voiceInput.statusNotice.value) {
+      voiceInput.cancelSession()
+      voiceInput.dismissNotice()
+    } else if (showAttachMenu.value || showLinkComposer.value) {
       showAttachMenu.value = false
       showLinkComposer.value = false
     } else {
@@ -378,6 +419,120 @@ function formatTime(iso: string): string {
             <p v-if="attachmentError" class="mb-2 px-1 text-xs text-red-500" role="alert">
               {{ attachmentError }}
             </p>
+
+            <!-- Long-press Built-in Voice Input HUD (Mobile & Tablet) -->
+            <Transition
+              enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              enter-from-class="opacity-0 translate-y-2 scale-95"
+              enter-to-class="opacity-100 translate-y-0 scale-100"
+              leave-active-class="transition duration-120 ease-in"
+              leave-from-class="opacity-100 translate-y-0 scale-100"
+              leave-to-class="opacity-0 translate-y-2 scale-95"
+            >
+              <div
+                v-if="voiceInput.isOverlayOpen.value"
+                data-testid="chat-voice-hud"
+                role="status"
+                aria-live="polite"
+                class="kubo-glass mb-2.5 rounded-3xl px-4 py-3.5"
+                :class="voiceInput.phase.value === 'canceling' ? 'ring-1 ring-red-500/45' : ''"
+              >
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-2.5">
+                    <span
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white transition-colors"
+                      :class="
+                        voiceInput.phase.value === 'canceling'
+                          ? 'bg-red-500'
+                          : voiceInput.phase.value === 'unsupported'
+                            ? 'bg-zinc-500 dark:bg-zinc-600'
+                            : 'bg-[#02A3FE]'
+                      "
+                    >
+                      <MicOff v-if="voiceInput.phase.value === 'unsupported'" class="h-4 w-4" />
+                      <Mic v-else class="h-4 w-4" />
+                    </span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {{
+                          voiceInput.phase.value === 'canceling'
+                            ? t('chat.voice.releaseToCancel')
+                            : voiceInput.phase.value === 'unsupported'
+                              ? t('chat.voice.unavailableTitle')
+                              : t('chat.voice.listening')
+                        }}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    v-if="voiceInput.phase.value !== 'unsupported'"
+                    class="font-mono-tabular text-xs font-medium text-zinc-500 dark:text-zinc-400"
+                  >
+                    {{ voiceInput.formattedDuration.value }}
+                  </span>
+                </div>
+
+                <div v-if="voiceInput.phase.value === 'unsupported'" class="mt-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+                  {{ t('chat.voice.unavailableBody') }}
+                </div>
+
+                <template v-else>
+                  <div class="mt-3 flex h-7 items-center justify-center gap-1.5" aria-hidden="true">
+                    <span
+                      v-for="(weight, index) in voiceWaveBars"
+                      :key="index"
+                      class="w-1 rounded-full transition-all duration-150"
+                      :class="voiceInput.phase.value === 'canceling' ? 'bg-red-400' : 'bg-[#02A3FE]'"
+                      :style="{
+                        height: `${Math.max(6, Math.round((voiceInput.phase.value === 'canceling' ? 0.22 : voiceInput.audioLevel.value) * weight * 26))}px`
+                      }"
+                    ></span>
+                  </div>
+
+                  <p class="mt-2 min-h-[1.25rem] text-center text-xs text-zinc-700 dark:text-zinc-200">
+                    {{ voiceInput.liveTranscript.value || t('chat.voice.previewPlaceholder') }}
+                  </p>
+
+                  <p
+                    class="mt-2 text-center text-[11px] font-medium transition-colors"
+                    :class="voiceInput.phase.value === 'canceling' ? 'text-red-500' : 'text-zinc-400 dark:text-zinc-500'"
+                  >
+                    {{ t('chat.voice.slideToCancel') }}
+                  </p>
+                </template>
+              </div>
+            </Transition>
+
+            <!-- Built-in Speech Notice (Non-blocking fallback feedback) -->
+            <Transition
+              enter-active-class="transition duration-150 ease-out"
+              enter-from-class="opacity-0 translate-y-1.5"
+              enter-to-class="opacity-100 translate-y-0"
+              leave-active-class="transition duration-120 ease-in"
+              leave-from-class="opacity-100 translate-y-0"
+              leave-to-class="opacity-0 translate-y-1.5"
+            >
+              <div
+                v-if="!voiceInput.isOverlayOpen.value && voiceNoticeMessage"
+                data-testid="chat-voice-notice"
+                role="status"
+                class="kubo-glass mb-2 flex items-start justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 text-xs text-zinc-700 dark:text-zinc-200"
+              >
+                <div class="flex items-start gap-2">
+                  <MicOff class="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                  <span class="leading-relaxed">{{ voiceNoticeMessage }}</span>
+                </div>
+                <button
+                  type="button"
+                  :aria-label="t('common.close')"
+                  class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-900/10 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+                  @click="voiceInput.dismissNotice()"
+                >
+                  <X class="h-3 w-3" />
+                </button>
+              </div>
+            </Transition>
+
             <Transition
               enter-active-class="transition duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]"
               enter-from-class="opacity-0 translate-y-2 scale-95"
@@ -431,7 +586,8 @@ function formatTime(iso: string): string {
             </Transition>
 
             <form
-              class="kubo-glass flex h-12 items-center gap-2 rounded-full pr-1.5 pl-2"
+              class="kubo-glass flex h-12 items-center gap-2 rounded-full pr-1.5 pl-2 transition-shadow duration-150"
+              :class="voiceInput.isOverlayOpen.value ? 'ring-2 ring-[#02A3FE]/45' : ''"
               @submit.prevent="submitMessage()"
             >
               <button
@@ -445,13 +601,30 @@ function formatTime(iso: string): string {
               >
                 <Plus class="h-4.5 w-4.5 transition-transform duration-150" :class="showAttachMenu ? 'rotate-45' : ''" />
               </button>
-              <input
-                ref="inputRef"
-                v-model="draft"
-                type="text"
-                :placeholder="t('chat.ask', { name: agentName })"
-                class="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              />
+              <div
+                data-testid="chat-input-hold-zone"
+                class="relative flex min-w-0 flex-1 items-center"
+                :class="voiceInput.phase.value === 'pressing' || voiceInput.isOverlayOpen.value ? 'select-none' : ''"
+                @pointerdown="voiceInput.handlePointerDown"
+                @contextmenu="voiceInput.handleContextMenu"
+              >
+                <input
+                  ref="inputRef"
+                  v-model="draft"
+                  type="text"
+                  data-testid="chat-message-input"
+                  :placeholder="t('chat.ask', { name: agentName })"
+                  :aria-description="voiceEnabled ? t('chat.voice.holdHint') : undefined"
+                  class="min-w-0 flex-1 bg-transparent pr-6 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  :class="voiceInput.phase.value === 'pressing' || voiceInput.isOverlayOpen.value ? 'select-none' : ''"
+                />
+                <Mic
+                  v-if="voiceEnabled && !draft.trim()"
+                  aria-hidden="true"
+                  class="pointer-events-none absolute right-1 h-4 w-4 transition-colors"
+                  :class="voiceInput.isOverlayOpen.value ? 'text-[#02A3FE]' : 'text-zinc-400/80 dark:text-zinc-500'"
+                />
+              </div>
               <button
                 v-if="sending"
                 type="button"

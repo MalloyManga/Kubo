@@ -22,7 +22,7 @@ import { REMOTE_SNAPSHOT_STORAGE_KEY } from '../core/storage-keys'
 import { useAgentAccount } from './use-agent-account'
 import { usePushNotifications } from './use-push-notifications'
 
-const AGENT_API_ORIGIN = import.meta.env.DEV ? 'http://127.0.0.1:8000' : ''
+const AGENT_API_ORIGIN = String(import.meta.env.VITE_API_ORIGIN ?? '').trim()
 const AGENT_STATE_EVENT = 'kubo:agent-state'
 const AUTO_SCAN_INTERVAL_MS = 2 * 60 * 60 * 1000
 
@@ -57,7 +57,7 @@ export function useAgent(
   const agentClient = new AgentClient({
     baseUrl: AGENT_API_ORIGIN,
     getToken: () => agentTokenStorage.get(),
-    credentials: import.meta.env.DEV ? 'include' : 'same-origin'
+    credentials: 'same-origin'
   })
   const account = useAgentAccount(agentState, agentClient, agentTokenStorage, (state) => {
     for (const notification of state.notifications) notifiedNotificationIds.add(notification.id)

@@ -4,7 +4,61 @@ import type { LanguagePreference } from './locale'
 
 export type { LanguagePreference } from './locale'
 
-export type CanvasCardType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github'
+export type CanvasCardType = 'schedule' | 'clock-course' | 'todo' | 'note' | 'link' | 'image' | 'github' | 'handwriting'
+
+export type HandwritingPenType = 'ballpoint' | 'fountain' | 'pencil'
+export type HandwritingToolType = HandwritingPenType | 'eraser' | 'select'
+
+export interface HandwritingPoint {
+  x: number
+  y: number
+  p?: number
+  t?: number
+}
+
+export interface HandwritingStroke {
+  id: string
+  tool: HandwritingPenType
+  color: string
+  size: number
+  points: HandwritingPoint[]
+}
+
+export interface HandwritingImageCrop {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface HandwritingImageLayer {
+  id: string
+  dataUrl: string
+  naturalWidth: number
+  naturalHeight: number
+  x: number
+  y: number
+  width: number
+  height: number
+  crop?: HandwritingImageCrop
+}
+
+export interface HandwritingExcerpt {
+  id: string
+  text: string
+  originalText?: string
+  translation?: string
+  createdAt: string
+}
+
+export interface HandwritingData {
+  canvasWidth: number
+  canvasHeight: number
+  strokes: HandwritingStroke[]
+  imageLayers: HandwritingImageLayer[]
+  excerpts: HandwritingExcerpt[]
+  thumbnailDataUrl?: string
+}
 export type GitHubWidgetVariant =
   | 'contributions-small'
   | 'contributions-large'
@@ -113,6 +167,7 @@ export interface CanvasCard {
   githubPullRequestCount?: number
   githubPullRequests?: GitHubPullRequest[]
   githubUpdatedAt?: string
+  handwritingData?: HandwritingData
 }
 
 export interface CanvasSettings {

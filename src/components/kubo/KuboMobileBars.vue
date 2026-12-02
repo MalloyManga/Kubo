@@ -44,6 +44,7 @@ const props = withDefaults(defineProps<{
   swapActions: boolean
   activePage: MobilePage
   canScreenCapture?: boolean
+  isTablet?: boolean
 }>(), {
   agentName: 'Kubor',
   agentAvatarUrl: undefined,
@@ -52,7 +53,8 @@ const props = withDefaults(defineProps<{
   operateDirty: false,
   paletteCloseSignal: 0,
   resizeDockOpen: false,
-  canScreenCapture: false
+  canScreenCapture: false,
+  isTablet: false
 })
 
 const emit = defineEmits<{
@@ -237,6 +239,7 @@ onBeforeUnmount(() => {
     class="pointer-events-none fixed bottom-0 inset-x-0 z-30 flex flex-col gap-2.5 px-4 pb-4 pt-2">
       <KuboWidgetPickerSheet
         :open="addSheetOpen"
+        :is-tablet="isTablet"
         @close="addSheetOpen = false"
         @select="handlePickerSelect"
       />

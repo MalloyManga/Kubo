@@ -90,7 +90,7 @@ function setup(repository) {
   return { handler, calls }
 }
 
-test('workspace accepts exactly the seven canonical widget types', () => {
+test('workspace accepts the canonical widget types including handwriting', () => {
   const contentByType = {
     schedule: { entries: [] },
     'clock-course': {},
@@ -106,6 +106,13 @@ test('workspace accepts exactly the seven canonical widget types', () => {
       contributionCount: 0,
       pullRequestCount: 0,
       pullRequests: []
+    },
+    handwriting: {
+      canvasWidth: 1200,
+      canvasHeight: 840,
+      strokes: [],
+      imageLayers: [],
+      excerpts: []
     }
   }
   const widgets = Object.entries(contentByType).map(([type, content]) => ({

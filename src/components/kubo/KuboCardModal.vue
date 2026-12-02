@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, GripVertical, Plus, Trash2, X } from 'lucide-vue-next'
+import { Check, GripVertical, PenTool, Plus, Trash2, X } from 'lucide-vue-next'
 import { renderMarkdown } from '../../core/markdown'
 import { createCardId, type CanvasCard, type ScheduleEntry, type TodoItem } from '../../core/kubo-canvas'
 import type { SchedulePeriod } from '../../core/kubo-canvas-types'
@@ -193,10 +193,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
           />
         </template>
 
-        <section
+          <section
           v-else
           class="flex h-[86dvh] w-full flex-col overflow-hidden rounded-[28px] bg-[#f8f8f6] text-zinc-900 shadow-[0_28px_80px_rgba(24,24,27,0.25)] dark:bg-[#1b1c20] dark:text-zinc-100"
-          :class="card.type === 'schedule' ? 'max-w-[1200px]' : card.type === 'note' ? 'max-w-5xl' : 'max-w-2xl'"
+          :class="card.type === 'schedule' ? 'max-w-[1200px]' : card.type === 'note' || card.type === 'handwriting' ? 'max-w-5xl' : 'max-w-2xl'"
         >
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-3.5 dark:border-white/10">
             <input
@@ -225,6 +225,54 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
               @input="updateNote(($event.target as HTMLTextAreaElement).value)"
             ></textarea>
             <div class="chat-markdown min-h-0 overflow-y-auto p-5 text-sm leading-7" v-html="renderMarkdown(noteText)"></div>
+          </div>
+
+          <div
+            v-else-if="card.type === 'handwriting'"
+            data-testid="handwriting-readonly-modal"
+            class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+          >
+            <div class="flex min-h-[260px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-900/8 bg-[#fafaf7] p-3 dark:border-white/10 dark:bg-[#222328]">
+              <img
+                v-if="card.handwritingData?.thumbnailDataUrl"
+                :src="card.handwritingData.thumbnailDataUrl"
+                :alt="card.title"
+                class="max-h-full max-w-full rounded-xl object-contain"
+              />
+              <div v-else class="flex flex-col items-center gap-2 text-zinc-400 dark:text-zinc-500">
+                <PenTool class="h-6 w-6" />
+                <span class="text-xs">{{ t('handwriting.tabletHint') }}</span>
+              </div>
+            </div>
+
+            <div class="flex min-h-0 flex-col gap-3 rounded-2xl bg-white p-4 dark:bg-[#23252b]">
+              <div class="flex items-center justify-between gap-2 border-b border-zinc-900/6 pb-2 dark:border-white/10">
+                <h3 class="text-xs font-bold text-zinc-800 dark:text-zinc-100">{{ t('handwriting.excerptsTitle') }}</h3>
+                <span class="text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('handwriting.tabletHint') }}</span>
+              </div>
+
+              <ul
+                v-if="(card.handwritingData?.excerpts.length ?? 0) > 0"
+                class="min-h-0 flex-1 space-y-2.5 overflow-y-auto"
+              >
+                <li
+                  v-for="excerpt in card.handwritingData?.excerpts ?? []"
+                  :key="excerpt.id"
+                  class="rounded-xl bg-[#f7f7f5] p-3 text-xs leading-relaxed text-zinc-700 dark:bg-[#1b1c20] dark:text-zinc-200"
+                >
+                  <p>{{ excerpt.text }}</p>
+                  <p
+                    v-if="excerpt.translation && excerpt.translation !== excerpt.text"
+                    class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400"
+                  >
+                    {{ excerpt.translation }}
+                  </p>
+                </li>
+              </ul>
+              <p v-else class="py-6 text-center text-xs text-zinc-400 dark:text-zinc-500">
+                {{ t('handwriting.noExcerpts') }}
+              </p>
+            </div>
           </div>
 
           <div v-else-if="card.type === 'todo'" class="min-h-0 flex-1 overflow-y-auto p-5">

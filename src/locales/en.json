@@ -341,6 +341,7 @@
     "clockCard": "Time & current class",
     "todoCard": "Todo",
     "noteCard": "Quick note",
+    "handwritingCard": "Handwriting",
     "addLink": "Add link",
     "addImage": "Add image",
     "captureImage": "Capture or recognize an image",
@@ -363,6 +364,7 @@
     "imageMaterial": "Image material",
     "webLink": "Web link",
     "note": "Quick note",
+    "handwriting": "Handwriting",
     "rename": "Click to rename",
     "editContent": "Click to edit card content",
     "currentCourse": "Current class",
@@ -434,7 +436,20 @@
     "stop": "Stop",
     "send": "Send",
     "sendToAgent": "Send to Kubor",
-    "removeLink": "Remove link"
+    "removeLink": "Remove link",
+    "voice": {
+      "holdHint": "Hold to speak",
+      "listening": "Listening… release to insert",
+      "releaseToCancel": "Release to cancel voice input",
+      "slideToCancel": "Slide up to cancel",
+      "previewPlaceholder": "Speak now—recognized text fills into the box…",
+      "cancel": "Cancel",
+      "done": "Done",
+      "unavailableTitle": "Built-in speech engine unavailable here",
+      "unavailableBody": "Android builds use the system on-device SpeechRecognizer; this browser lacks a built-in speech API, so you can keep typing normally.",
+      "permissionBody": "Allow microphone access for Kubo and try again.",
+      "noMatchBody": "Didn’t catch any speech—hold the input box to try again."
+    }
   },
   "feedback": {
     "processing": "Kubor is working…",
@@ -470,5 +485,32 @@
     "analysisFailed": "Analysis failed.",
     "workspaceSaveFailed": "Could not save this change on the device. Try a smaller image or free up browser storage.",
     "agentUnavailable": "The agent is unavailable. Try again."
+  },
+  "handwriting": {
+    "titlePlaceholder": "Handwriting note title",
+    "emptyCard": "Tap to start writing",
+    "excerptCount": "{count} excerpts",
+    "ballpoint": "Ballpoint",
+    "fountain": "Fountain",
+    "pencil": "Pencil",
+    "eraser": "Eraser",
+    "undo": "Undo",
+    "redo": "Redo",
+    "insertImage": "Image",
+    "takePhoto": "Camera",
+    "pickPhoto": "Photo Library",
+    "selectRecognize": "Circle Select",
+    "adjustImage": "Adjust Image",
+    "crop": "Crop",
+    "cropDone": "Done Crop",
+    "layerDone": "Done",
+    "deleteLayer": "Remove Image",
+    "recognizing": "Kubor is reading your selection…",
+    "saveExcerpt": "Save Excerpt",
+    "excerptSaved": "Excerpt saved",
+    "excerptsTitle": "Saved Excerpts",
+    "noExcerpts": "Circle-select notes to save excerpts",
+    "recognizeFailed": "Recognition failed. Please try again.",
+    "tabletHint": "Handwriting editing is available on Tablet mode only."
   }
 }

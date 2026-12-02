@@ -1,7 +1,7 @@
 import { HttpError, isRecord } from './agent-handler.mjs'
 
 const STORAGE_PATH = 'demo/workspace.json'
-const CARD_TYPES = new Set(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github'])
+const CARD_TYPES = new Set(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github', 'handwriting'])
 const SIZE_PRESETS = new Set(['xs', 'sm', 'strip', 'md', 'tall', 'lg'])
 const GITHUB_VARIANTS = new Set(['contributions-small', 'contributions-large', 'pr-count', 'pr-list-medium', 'pr-list-large'])
 const CARD_KEYS = new Set([
@@ -9,7 +9,7 @@ const CARD_KEYS = new Set([
   'createdAt', 'updatedAt', 'scheduleEntries', 'todoNote', 'todoItems', 'noteText', 'linkUrl',
   'bookmarkPreview', 'imageDataUrl', 'summary', 'monitoringRequested', 'monitoringActive', 'githubVariant',
   'githubUsername', 'githubConnected', 'githubContributionDays', 'githubContributionCount',
-  'githubPullRequestCount', 'githubPullRequests', 'githubUpdatedAt'
+  'githubPullRequestCount', 'githubPullRequests', 'githubUpdatedAt', 'handwritingData'
 ])
 
 function finiteNumber(value) {

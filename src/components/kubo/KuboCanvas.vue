@@ -25,9 +25,11 @@ import { GITHUB_WIDGET_VARIANTS, getCardSizePreset, getGitHubWidgetVariant } fro
 import { optimizeImageFile } from '../../core/image-upload'
 import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
 import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
+import type { AnalysisResult, ImagePayload } from '../../core/types'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
 import KuboCardModal from './KuboCardModal.vue'
+import KuboHandwritingModal from './KuboHandwritingModal.vue'
 import KuboWorkspaceRegionOverlay from './KuboWorkspaceRegion.vue'
 import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 import KuboCanvasResizeDock from './KuboCanvasResizeDock.vue'
@@ -51,8 +53,12 @@ const props = withDefaults(defineProps<{
   workspaceLabel?: string
   workspaceAvatarUrl?: string
   isDesktop?: boolean
+  isTablet?: boolean
   showWorkspaceToggle?: boolean
   readLockedCardIds?: ReadonlySet<string>
+  agentName?: string
+  agentAvatarUrl?: string
+  analyzeHandwritingImage?: (image: ImagePayload) => Promise<AnalysisResult>
 }>(), {
   canScreenCapture: false,
   isEditing: false,
@@ -65,8 +71,12 @@ const props = withDefaults(defineProps<{
   workspaceLabel: '',
   workspaceAvatarUrl: '',
   isDesktop: false,
+  isTablet: false,
   showWorkspaceToggle: false,
-  readLockedCardIds: undefined
+  readLockedCardIds: undefined,
+  agentName: 'Kubor',
+  agentAvatarUrl: '',
+  analyzeHandwritingImage: undefined
 })
 
 const emit = defineEmits<{
@@ -97,6 +107,7 @@ const linkUrlDraft = ref('')
 const selectedEditCardId = ref<string | null>(null)
 const editingDetailCardId = ref<string | null>(null)
 const detailModalCardId = ref<string | null>(null)
+const handwritingStudioCardId = ref<string | null>(null)
 const gridContainerWidth = ref(358)
 const showResizeDock = ref(false)
 const enteringCardId = ref<string | null>(null)
@@ -154,6 +165,11 @@ const editingDetailCard = computed(() => (
 ))
 const detailModalCard = computed(() => (
   detailModalCardId.value ? props.cards.find((c) => c.id === detailModalCardId.value) ?? null : null
+))
+const handwritingStudioCard = computed(() => (
+  props.isTablet && handwritingStudioCardId.value
+    ? props.cards.find((c) => c.id === handwritingStudioCardId.value) ?? null
+    : null
 ))
 
 const activePresetId = computed<CardSizePresetId | null>(() => {
@@ -218,6 +234,13 @@ watch(() => props.cards.length, () => {
   if (detailModalCardId.value && !props.cards.some((c) => c.id === detailModalCardId.value)) {
     detailModalCardId.value = null
   }
+  if (handwritingStudioCardId.value && !props.cards.some((c) => c.id === handwritingStudioCardId.value)) {
+    handwritingStudioCardId.value = null
+  }
+})
+
+watch(() => props.isTablet, (tablet) => {
+  if (!tablet) handwritingStudioCardId.value = null
 })
 
 watch(() => props.activeMatchId, (matchId) => {
@@ -282,6 +305,11 @@ function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
   }, 360)
   emit('saved-feedback', t('canvas.addedCard', { title: card.title }))
   showAddMenu.value = false
+  if (card.type === 'handwriting' && props.isTablet) {
+    editingDetailCardId.value = null
+    detailModalCardId.value = null
+    handwritingStudioCardId.value = card.id
+  }
 }
 
 function triggerLinkInput() {
@@ -382,6 +410,17 @@ const detailModalTypes = new Set<CanvasCard['type']>(['image', 'note', 'todo', '
 function openCardDetails(cardId: string) {
   const card = props.cards.find((item) => item.id === cardId)
   if (!card) return
+  if (card.type === 'handwriting') {
+    editingDetailCardId.value = null
+    if (props.isTablet) {
+      detailModalCardId.value = null
+      handwritingStudioCardId.value = cardId
+    } else {
+      handwritingStudioCardId.value = null
+      detailModalCardId.value = cardId
+    }
+    return
+  }
   if (props.isDesktop && detailModalTypes.has(card.type)) {
     editingDetailCardId.value = null
     detailModalCardId.value = cardId
@@ -391,6 +430,19 @@ function openCardDetails(cardId: string) {
     detailModalCardId.value = null
     editingDetailCardId.value = cardId
   }
+}
+
+function saveHandwritingCard(updated: CanvasCard) {
+  updateCard(updated)
+  handwritingStudioCardId.value = null
+  emit('saved-feedback', t('canvas.cardSaved'))
+}
+
+async function analyzeHandwritingRegion(image: ImagePayload): Promise<AnalysisResult> {
+  if (!props.analyzeHandwritingImage) {
+    throw new Error(t('handwriting.recognizeFailed'))
+  }
+  return props.analyzeHandwritingImage(image)
 }
 
 function applyCardModalUpdate(updated: CanvasCard) {
@@ -924,6 +976,7 @@ onBeforeUnmount(() => {
         :open="showAddMenu"
         :show-workspace="showWorkspaceToggle"
         :workspace-active="Boolean(kuborWorkspace)"
+        :is-tablet="isTablet"
         @close="showAddMenu = false"
         @select="addCard($event.type, $event.overrides)"
         @toggle-workspace="toggleWorkspace"
@@ -952,6 +1005,16 @@ onBeforeUnmount(() => {
       :card="detailModalCard"
       @close="detailModalCardId = null"
       @update="applyCardModalUpdate"
+    />
+
+    <KuboHandwritingModal
+      v-if="isTablet"
+      :card="handwritingStudioCard"
+      :agent-name="agentName"
+      :agent-avatar-url="agentAvatarUrl"
+      :analyze-image="analyzeHandwritingRegion"
+      @close="handwritingStudioCardId = null"
+      @save="saveHandwritingCard"
     />
 
     <input

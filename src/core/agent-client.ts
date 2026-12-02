@@ -152,7 +152,7 @@ const contextSchema = z.object({
 
 const canvasCardSchema = z.object({
   id: z.string().trim().min(1).max(128),
-  type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github']),
+  type: z.enum(['schedule', 'clock-course', 'todo', 'note', 'link', 'image', 'github', 'handwriting']),
   title: z.string().max(500),
   x: z.number().finite(),
   y: z.number().finite(),
