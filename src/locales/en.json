@@ -484,6 +484,8 @@
     "captureFailed": "Screen capture failed.",
     "analysisFailed": "Analysis failed.",
     "workspaceSaveFailed": "Could not save this change on the device. Try a smaller image or free up browser storage.",
+    "workspaceConflict": "Canvas changed on another device. Your local cards were kept.",
+    "workspaceTooLarge": "This canvas is too large to sync. Local use is unaffected.",
     "agentUnavailable": "The agent is unavailable. Try again."
   },
   "handwriting": {

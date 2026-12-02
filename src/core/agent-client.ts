@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { agentStateSchema } from './agent-store'
-import type { CanvasCardType, DesktopChatMode, ThemeMode } from './kubo-canvas-types'
 import type { AppLocale } from './locale'
 import type { BookmarkPreview, KuboWorkspaceState } from './kubo-canvas-types'
 import type {
@@ -13,33 +12,7 @@ import type {
   WebPushSubscriptionInput
 } from './agent-types'
 
-export interface WorkspaceWidget {
-  id: string
-  type: CanvasCardType
-  title: string
-  cols: 2 | 4
-  rows: 1 | 2 | 4
-  wide: { colStart: number; rowStart: number }
-  compact: { colStart: number; rowStart: number }
-  createdAt: string
-  updatedAt: string
-  status: 'draft' | 'processing' | 'ready' | 'error' | 'archived'
-  creator: 'user' | 'agent'
-  pinned: boolean
-  content: Record<string, unknown>
-}
-
-export interface WorkspaceState {
-  widgets: WorkspaceWidget[]
-  settings: {
-    themeMode: ThemeMode
-    desktopChatMode: DesktopChatMode
-    onboardingDismissed: boolean
-    swapMobileActions: boolean
-    language: AppLocale
-    sidebarWidth: number
-  }
-}
+export type WorkspaceState = KuboWorkspaceState
 
 const API_BASE_PATH = '/functions/v1/app'
 const DEFAULT_MAX_REQUEST_BYTES = 64 * 1024
@@ -162,14 +135,37 @@ const canvasCardSchema = z.object({
   updatedAt: z.string().max(100)
 }).passthrough()
 
-const workspaceSchema = z.object({
+const workspaceRegionSchema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  width: z.number().positive(),
+  height: z.number().positive()
+})
+
+const workspaceSettingsSchema = z.object({
+  gridSnap: z.boolean(),
+  layoutMode: z.enum(['auto', 'freeform', 'grid']),
+  zoom: z.number().finite(),
+  panX: z.number().finite(),
+  panY: z.number().finite(),
+  onboardingDismissed: z.boolean(),
+  swapMobileActions: z.boolean(),
+  showWindowsSearch: z.boolean(),
+  desktopChatMode: z.enum(['sidebar', 'floating', 'fullscreen']),
+  themeMode: z.enum(['light', 'dark', 'system']),
+  language: z.enum(['auto', 'en', 'zh']),
+  personality: z.object({ energy: z.number() }).passthrough()
+}).passthrough()
+
+const agentWorkspaceSchema = z.object({
   cards: z.array(canvasCardSchema).max(500),
-  region: z.object({
-    x: z.number().finite(),
-    y: z.number().finite(),
-    width: z.number().positive(),
-    height: z.number().positive()
-  }).nullable()
+  region: workspaceRegionSchema.nullable()
+})
+
+const storedWorkspaceSchema = z.object({
+  cards: z.array(canvasCardSchema).max(500),
+  settings: workspaceSettingsSchema,
+  kuborWorkspace: workspaceRegionSchema.nullable()
 })
 
 const githubIntegrationSchema = z.object({
@@ -203,7 +199,7 @@ const agentChatSchema = z.object({
   goals: z.array(z.string().trim().min(1).max(200)).max(50),
   memories: z.array(z.string().trim().min(1).max(1_000)).max(100),
   tasks: z.array(taskInputSchema).max(100),
-  workspace: workspaceSchema.optional(),
+  workspace: agentWorkspaceSchema.optional(),
   locale: z.enum(['en', 'zh']).optional()
 })
 
@@ -552,16 +548,18 @@ export class AgentClient {
 
   async getWorkspace(): Promise<RemoteWorkspace> {
     const response = await getApiJson('/workspace', remoteWorkspaceResponseSchema, this.config)
-    return { workspace: (response.workspace as WorkspaceState | null) ?? null, revision: response.revision }
+    const parsed = storedWorkspaceSchema.safeParse(response.workspace)
+    return { workspace: parsed.success ? parsed.data : null, revision: response.revision }
   }
 
   async saveWorkspace(workspace: WorkspaceState, revision: number): Promise<SaveWorkspaceResult> {
-    if (!revisionSchema.safeParse(revision).success) throw new AgentApiError('invalid_input')
+    const parsed = storedWorkspaceSchema.safeParse(workspace)
+    if (!parsed.success || !revisionSchema.safeParse(revision).success) throw new AgentApiError('invalid_input')
     const response = await putApiJson(
       '/workspace',
-      { workspace, revision },
+      { workspace: parsed.data, revision },
       saveWorkspaceResponseSchema,
-      { ...this.config, maxRequestBytes: 2 * 1024 * 1024 }
+      { ...this.config, maxRequestBytes: 8 * 1024 * 1024 }
     )
     return response.result
   }

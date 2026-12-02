@@ -5,65 +5,45 @@ import { HttpError } from '../functions/agent-handler.mjs'
 import { createWorkspaceRepository, sanitizeWorkspace } from '../functions/workspace-handler.mjs'
 
 const createdAt = '2026-11-27T08:00:00.000Z'
+
+function card(id, type, extra = {}) {
+  return {
+    id,
+    type,
+    title: id,
+    x: 24,
+    y: 24,
+    width: 288,
+    height: 264,
+    colSpan: 1,
+    sizePreset: 'sm',
+    createdAt,
+    updatedAt: createdAt,
+    ...extra
+  }
+}
+
 const workspace = {
-  widgets: [
-    {
-      id: 'widget-note-1',
-      type: 'note',
-      title: 'Reading note',
-      cols: 2,
-      rows: 2,
-      wide: { colStart: 3, rowStart: 1 },
-      compact: { colStart: 1, rowStart: 1 },
-      createdAt,
-      updatedAt: createdAt,
-      status: 'ready',
-      creator: 'user',
-      pinned: false,
-      content: { text: 'Remember the main idea.' }
-    },
-    {
-      id: 'widget-time-1',
-      type: 'clock-course',
-      title: 'Time',
-      cols: 4,
-      rows: 1,
-      wide: { colStart: 1, rowStart: 3 },
-      compact: { colStart: 1, rowStart: 3 },
-      createdAt,
-      updatedAt: createdAt,
-      status: 'ready',
-      creator: 'agent',
-      pinned: false,
-      content: {}
-    },
-    {
-      id: 'widget-todo-1',
-      type: 'todo',
-      title: 'Weekly todo',
-      cols: 2,
-      rows: 2,
-      wide: { colStart: 1, rowStart: 4 },
-      compact: { colStart: 1, rowStart: 4 },
-      createdAt,
-      updatedAt: createdAt,
-      status: 'ready',
-      creator: 'agent',
-      pinned: false,
-      content: {
-        note: 'Finish the review',
-        items: [{ id: 'step-1', text: 'Read chapter 4', done: false, dueAt: '2026-12-01T08:00:00.000Z' }]
-      }
-    }
+  cards: [
+    card('card-note-1', 'note', { noteText: 'Remember the main idea.' }),
+    card('card-time-1', 'clock-course'),
+    card('card-todo-1', 'todo', { todoItems: [{ id: 'step-1', text: 'Read chapter 4', done: false }] })
   ],
   settings: {
-    themeMode: 'system',
-    desktopChatMode: 'floating',
+    gridSnap: true,
+    layoutMode: 'auto',
+    zoom: 1,
+    panX: 0,
+    panY: 0,
     onboardingDismissed: true,
     swapMobileActions: false,
+    showWindowsSearch: true,
+    desktopChatMode: 'floating',
+    themeMode: 'system',
     language: 'en',
-    sidebarWidth: 390
-  }
+    personality: { energy: 1 }
+  },
+  kuborWorkspace: { x: 0, y: 0, width: 600, height: 400 }
 }
 
 const authRepository = { authenticate: async () => ({ id: 'owner-1', email: 'owner@example.com' }) }
@@ -90,49 +70,38 @@ function setup(repository) {
   return { handler, calls }
 }
 
-test('workspace accepts the canonical widget types including handwriting', () => {
-  const contentByType = {
-    schedule: { entries: [] },
-    'clock-course': {},
-    todo: { items: [] },
-    note: { text: '' },
-    link: { url: 'https://example.com' },
-    image: { imageDataUrl: 'data:image/png;base64,abc' },
-    github: {
-      variant: 'contributions-small',
-      username: 'MalloyManga',
-      connected: false,
-      contributionDays: [],
-      contributionCount: 0,
-      pullRequestCount: 0,
-      pullRequests: []
-    },
-    handwriting: {
-      canvasWidth: 1200,
-      canvasHeight: 840,
-      strokes: [],
-      imageLayers: [],
-      excerpts: []
-    }
-  }
-  const widgets = Object.entries(contentByType).map(([type, content]) => ({
-    id: `widget-${type}`,
-    type,
-    title: type,
-    cols: 2,
-    rows: 2,
-    wide: { colStart: 1, rowStart: 1 },
-    compact: { colStart: 1, rowStart: 1 },
-    createdAt,
-    updatedAt: createdAt,
-    status: 'ready',
-    creator: 'agent',
-    pinned: false,
-    content
-  }))
+test('workspace accepts every canonical card type including handwriting', () => {
+  const cards = [
+    card('schedule', 'schedule', { scheduleEntries: [], schedulePeriods: [] }),
+    card('clock-course', 'clock-course'),
+    card('todo', 'todo', { todoItems: [] }),
+    card('note', 'note', { noteText: '' }),
+    card('link', 'link', { linkUrl: 'https://example.com' }),
+    card('image', 'image', { imageDataUrl: 'data:image/png;base64,abc' }),
+    card('github', 'github', {
+      githubVariant: 'contributions-small',
+      githubUsername: 'MalloyManga',
+      githubConnected: false,
+      githubContributionDays: [],
+      githubContributionCount: 0,
+      githubPullRequestCount: 0,
+      githubPullRequests: []
+    }),
+    card('handwriting', 'handwriting', {
+      handwritingData: {
+        canvasWidth: 1200,
+        canvasHeight: 840,
+        strokes: [],
+        imageLayers: [],
+        excerpts: []
+      }
+    })
+  ]
 
-  const sanitized = sanitizeWorkspace({ widgets, settings: workspace.settings })
-  assert.deepEqual(sanitized.widgets.map((widget) => widget.type), Object.keys(contentByType))
+  const sanitized = sanitizeWorkspace({ ...workspace, cards })
+  assert.deepEqual(sanitized.cards.map((item) => item.type), cards.map((item) => item.type))
+  assert.deepEqual(sanitized.cards[0].schedulePeriods, [])
+  assert.equal(sanitized.cards[7].handwritingData.canvasWidth, 1200)
 })
 
 test('GET /workspace returns the owner workspace and revision', async () => {
@@ -160,15 +129,13 @@ test('POST /workspace is an authenticated alias for PUT /workspace', async () =>
   assert.equal(response.status, 200)
 })
 
-test('workspace validation rejects pixel fields, invalid spans, positions, and types', async () => {
+test('workspace validation rejects malformed cards, duplicates, and unknown types', async () => {
   const { handler, calls } = setup()
   const invalid = [
-    { ...workspace, widgets: [{ ...workspace.widgets[0], x: 10 }] },
-    { ...workspace, widgets: [{ ...workspace.widgets[0], cols: 3 }] },
-    { ...workspace, widgets: [{ ...workspace.widgets[0], rows: 3 }] },
-    { ...workspace, widgets: [{ ...workspace.widgets[0], wide: { colStart: 6, rowStart: 1 } }] },
-    { ...workspace, widgets: [{ ...workspace.widgets[0], compact: { colStart: 4, rowStart: 1 } }] },
-    { ...workspace, widgets: [{ ...workspace.widgets[0], type: 'unknown-card' }] }
+    { ...workspace, cards: [{ ...workspace.cards[0], x: 'ten' }] },
+    { ...workspace, cards: [{ ...workspace.cards[0], width: 0 }] },
+    { ...workspace, cards: [{ ...workspace.cards[0], type: 'unknown-card' }] },
+    { ...workspace, cards: [workspace.cards[0], { ...workspace.cards[0] }] }
   ]
   for (const value of invalid) {
     const response = await handler(request('PUT', { workspace: value, revision: 4 }, { Authorization: bearer }))

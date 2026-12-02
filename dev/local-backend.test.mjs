@@ -84,15 +84,34 @@ test('local auth, state, workspace, and notification routes share one in-memory 
   assert.equal((await saveState.json()).result.revision, 1)
 
   const workspace = {
-    widgets: [],
+    cards: [{
+      id: 'local-note-1',
+      type: 'note',
+      title: 'Local note',
+      x: 24,
+      y: 24,
+      width: 288,
+      height: 264,
+      sizePreset: 'sm',
+      noteText: 'Local workspace',
+      createdAt: '2026-11-29T08:00:00.000Z',
+      updatedAt: '2026-11-29T08:00:00.000Z'
+    }],
     settings: {
-      themeMode: 'system',
-      desktopChatMode: 'sidebar',
+      gridSnap: true,
+      layoutMode: 'auto',
+      zoom: 1,
+      panX: 0,
+      panY: 0,
       onboardingDismissed: true,
       swapMobileActions: false,
+      showWindowsSearch: true,
+      desktopChatMode: 'floating',
+      themeMode: 'system',
       language: 'zh',
-      sidebarWidth: 360
-    }
+      personality: { energy: 1 }
+    },
+    kuborWorkspace: null
   }
   const saveWorkspace = await handler(request('/workspace', {
     method: 'PUT',

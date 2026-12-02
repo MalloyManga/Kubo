@@ -6,6 +6,7 @@ import { renderMarkdown } from '../../core/markdown'
 import { createCardId, type CanvasCard, type ScheduleEntry, type TodoItem } from '../../core/kubo-canvas'
 import type { SchedulePeriod } from '../../core/kubo-canvas-types'
 import { scheduleEntryTimes, syncScheduleEntryTimes, normalizeScheduleCard } from '../../core/kubo-schedule'
+import KuboHandwritingPreview from './KuboHandwritingPreview.vue'
 
 const props = defineProps<{
   card: CanvasCard | null
@@ -233,11 +234,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
             class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
           >
             <div class="flex min-h-[260px] items-center justify-center overflow-hidden rounded-2xl border border-zinc-900/8 bg-[#fafaf7] p-3 dark:border-white/10 dark:bg-[#222328]">
-              <img
-                v-if="card.handwritingData?.thumbnailDataUrl"
-                :src="card.handwritingData.thumbnailDataUrl"
-                :alt="card.title"
-                class="max-h-full max-w-full rounded-xl object-contain"
+              <KuboHandwritingPreview
+                v-if="card.handwritingData"
+                :data="card.handwritingData"
               />
               <div v-else class="flex flex-col items-center gap-2 text-zinc-400 dark:text-zinc-500">
                 <PenTool class="h-6 w-6" />

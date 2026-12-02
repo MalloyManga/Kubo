@@ -30,15 +30,33 @@ const remoteState: AgentState = {
 }
 
 const workspace: WorkspaceState = {
-  widgets: [],
+  cards: [{
+    id: 'card-note-1',
+    type: 'note',
+    title: 'Reading note',
+    x: 24,
+    y: 24,
+    width: 288,
+    height: 264,
+    createdAt: '2026-11-27T08:00:00.000Z',
+    updatedAt: '2026-11-27T08:00:00.000Z',
+    noteText: 'Remember the main idea.'
+  }],
   settings: {
-    themeMode: 'light',
-    desktopChatMode: 'floating',
+    gridSnap: true,
+    layoutMode: 'auto',
+    zoom: 1,
+    panX: 0,
+    panY: 0,
     onboardingDismissed: false,
     swapMobileActions: false,
+    showWindowsSearch: true,
+    desktopChatMode: 'floating',
+    themeMode: 'light',
     language: 'en',
-    sidebarWidth: 360
-  }
+    personality: { energy: 1 }
+  },
+  kuborWorkspace: null
 }
 
 function stateWithMessageContent(length: number): AgentState {

@@ -1040,12 +1040,12 @@ onBeforeUnmount(() => {
 
             <button
               type="button"
-              data-testid="handwriting-save-btn"
+              data-testid="handwriting-done-btn"
               class="flex h-9 items-center gap-1.5 rounded-full bg-[#02A3FE] px-4 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(2,163,254,0.3)] transition hover:bg-[#0090e3] active:scale-95"
               @click="saveAndClose"
             >
               <Check class="h-3.5 w-3.5" />
-              <span>{{ t('common.save') }}</span>
+              <span>{{ t('canvas.finish') }}</span>
             </button>
           </div>
         </header>

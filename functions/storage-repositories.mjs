@@ -1,7 +1,6 @@
 import { HttpError } from './agent-handler.mjs'
 import {
-  createLocalNotificationRepository,
-  createLocalWorkspaceRepository
+  createLocalNotificationRepository
 } from './demo-repositories.mjs'
 import { createStorageAuthRepository } from './storage-auth-repository.mjs'
 
@@ -21,15 +20,24 @@ function objectPath(ownerId) {
   return `agent-state/${safeOwner}.json`
 }
 
-async function readDocument(storage, ownerId) {
+function workspacePath(ownerId) {
+  const safeOwner = ownerId.replace(/[^a-zA-Z0-9_-]/g, '_')
+  return `workspace/${safeOwner}.json`
+}
+
+async function readPath(storage, path) {
   try {
-    const response = await storage.download(objectPath(ownerId))
+    const response = await storage.download(path)
     const value = JSON.parse(await response.text())
     return value && typeof value === 'object' ? value : null
   } catch (error) {
     if (error?.status === 404 || error?.response?.status === 404) return null
     throw error
   }
+}
+
+async function readDocument(storage, ownerId) {
+  return readPath(storage, objectPath(ownerId))
 }
 
 export function createStorageStateRepository(storage) {
@@ -182,12 +190,47 @@ export function createStorageScanRepository(storage, stateRepository) {
   }
 }
 
+export function createStorageWorkspaceRepository(storage) {
+  return {
+    async get(ownerId) {
+      const document = await readPath(storage, workspacePath(ownerId))
+      return document
+        ? { workspace: clone(document.workspace), revision: document.revision }
+        : { workspace: null, revision: 0 }
+    },
+
+    async put(ownerId, workspace, baseRevision, now) {
+      const current = await readPath(storage, workspacePath(ownerId))
+      const currentRevision = current?.revision ?? 0
+      if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new HttpError('invalid_payload', 400)
+      if ((baseRevision === 0 && current) || (baseRevision > 0 && currentRevision !== baseRevision)) {
+        throw new HttpError('workspace_conflict', 409)
+      }
+      const updatedAt = iso(now)
+      const revision = baseRevision + 1
+      try {
+        await storage.upload(workspacePath(ownerId), new TextEncoder().encode(JSON.stringify({
+          workspace,
+          revision,
+          updatedAt
+        })), {
+          contentType: 'application/json; charset=utf-8',
+          upsert: true
+        })
+      } catch {
+        throw new HttpError('storage_unavailable', 503)
+      }
+      return { updatedAt, revision }
+    }
+  }
+}
+
 export function createStorageDemoRepositories(storage) {
   const stateRepository = createStorageStateRepository(storage)
   return {
     authRepository: createStorageAuthRepository(storage),
     stateRepository,
-    workspaceRepository: createLocalWorkspaceRepository(),
+    workspaceRepository: createStorageWorkspaceRepository(storage),
     scanRepository: createStorageScanRepository(storage, stateRepository),
     notificationRepository: createLocalNotificationRepository()
   }

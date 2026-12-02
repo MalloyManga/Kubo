@@ -8,6 +8,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AgentNotificationsPlugin.class);
         registerPlugin(SpeechInputPlugin.class);
+        registerPlugin(KuboHttpPlugin.class);
+        registerPlugin(KuboHandwritingPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

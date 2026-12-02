@@ -7,6 +7,7 @@ import { useTheme } from './composables/use-theme'
 import { useAccountController } from './composables/use-account-controller'
 import { useProviderPreferences } from './composables/use-provider-preferences'
 import { useCaptureController } from './composables/use-capture-controller'
+import { useWorkspaceSync } from './composables/use-workspace-sync'
 import CaptureOverlay from './components/CaptureOverlay.vue'
 import ImageCropOverlay from './components/ImageCropOverlay.vue'
 import ResultPanel from './components/ResultPanel.vue'
@@ -28,7 +29,8 @@ import KuboWindowsSearch from './components/kubo/KuboWindowsSearch.vue'
 import KuboWindowControls from './components/kubo/KuboWindowControls.vue'
 import { getKuboWorkspaceCardIds } from './core/kubo-workspace'
 import { loadKuboLocalSession, type KuboLocalSession } from './core/kubo-demo-auth'
-import { AgentClient } from './core/agent-client'
+import { AgentApiError, AgentClient } from './core/agent-client'
+import { createKuboApiFetch } from './core/native-http'
 import { createSessionTokenStorage } from './core/auth-client'
 import {
   addAgentSource as addAgentSourceToState,
@@ -276,11 +278,15 @@ watch(matchedCardIds, (ids) => {
   }
 })
 
-const effectiveLayout = computed(() => (
-  deviceKind.value === 'desktop'
-    ? resolveEffectiveLayout(workspace.value.settings.layoutMode, viewportWidth.value)
-    : 'grid'
-))
+const effectiveLayout = computed(() => {
+  if (deviceKind.value === 'desktop') {
+    return resolveEffectiveLayout(workspace.value.settings.layoutMode, viewportWidth.value)
+  }
+  if (deviceKind.value === 'tablet') {
+    return workspace.value.settings.layoutMode === 'grid' ? 'grid' : 'freeform'
+  }
+  return 'grid'
+})
 
 // Agent state & sync
 const agentState = ref<AgentState>(loadAgentState())
@@ -301,6 +307,7 @@ const agentUnreadMessageCount = computed(() => getUnreadAgentMessages(agentState
 const agentTokenStorage = createSessionTokenStorage()
 const agentClient = new AgentClient({
   baseUrl: AGENT_API_ORIGIN,
+  fetch: createKuboApiFetch(AGENT_API_ORIGIN),
   getToken: () => agentTokenStorage.get(),
   credentials: 'same-origin',
   timeoutMs: import.meta.env.DEV ? 90_000 : undefined,
@@ -318,10 +325,28 @@ const account = useAccountController(
 )
 const {
   accountBusy, accountCode, accountCodeSending, accountEmail, accountError, accountNotice,
-  accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing,
+  accountRestoring, accountSigningIn, accountSigningOut, accountSyncStatus, accountSyncing, accountToken,
   cancelRemoteSave, isAuthenticated, refreshRemoteState,
   restoreSession, sendAccountCode, signInWithCode, signOut, syncAgentState
 } = account
+const { refreshWorkspace } = useWorkspaceSync({
+  workspace,
+  agentClient,
+  accountToken,
+  localWorkspaceExisted: hasLocalWorkspace,
+  enabled: import.meta.env.VITE_DEMO_AUTH !== 'true',
+  onError: (error) => {
+    showSavedFeedback(
+      error instanceof AgentApiError && error.code === 'payload_too_large'
+        ? t('errors.workspaceTooLarge')
+        : t('errors.refreshFailed'),
+      false
+    )
+  },
+  onConflict: () => {
+    showSavedFeedback(t('errors.workspaceConflict'), false)
+  }
+})
 const pushEnabled = ref(false)
 const pushBusy = ref(false)
 const canConfigurePush = computed(() => isAndroid.value || (isWebPushSupported() && Boolean(VAPID_PUBLIC_KEY)))
@@ -378,6 +403,7 @@ const orbMood = computed<KuboOrbState>(() => resolveKuboOrbState({
 
 function handleOnline() {
   isOffline.value = false
+  void refreshWorkspace()
 }
 
 function handleOffline() {
@@ -481,7 +507,7 @@ async function loadDemoWorkspace() {
   if (hasLocalWorkspace) return
   try {
     const demo = await agentClient.getDemoWorkspace()
-    if (demo) {
+    if (demo && workspace.value.cards.length === 0) {
       workspace.value = demo
       presetNeedsFit = true
       await nextTick()
@@ -658,7 +684,7 @@ function handleMobileOpenHub(section?: SettingsJumpSection) {
 function onMobileTouchStart(event: TouchEvent) {
   mobileSwipeActive.value = false
   mobileSwipeOffset.value = 0
-  if (isDesktop.value || isEditingCards.value || isAgentOpen.value || isHubOpen.value || isSupportOpen.value) {
+  if (isTablet.value || isDesktop.value || isEditingCards.value || isAgentOpen.value || isHubOpen.value || isSupportOpen.value) {
     mobileTouchStart = null
     return
   }
@@ -723,6 +749,7 @@ function closeAgent() {
 
 function handleWindowFocus() {
   if (!agentSending.value) void refreshRemoteState()
+  void refreshWorkspace()
 }
 
 function waitForReplyDelay(delayMs: number): Promise<void> {

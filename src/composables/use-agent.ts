@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import { AgentClient } from '../core/agent-client'
+import { createKuboApiFetch } from '../core/native-http'
 import type { AppLocale } from '../core/locale'
 import {
   addAgentSource as addAgentSourceToState,
@@ -56,6 +57,7 @@ export function useAgent(
   const agentTokenStorage = createSessionTokenStorage()
   const agentClient = new AgentClient({
     baseUrl: AGENT_API_ORIGIN,
+    fetch: createKuboApiFetch(AGENT_API_ORIGIN),
     getToken: () => agentTokenStorage.get(),
     credentials: 'same-origin'
   })

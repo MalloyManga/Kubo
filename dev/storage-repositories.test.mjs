@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { createFunctionHandler } from '../functions/source-index.ts'
 import {
   createStorageScanRepository,
-  createStorageStateRepository
+  createStorageStateRepository,
+  createStorageWorkspaceRepository
 } from '../functions/storage-repositories.mjs'
 
 function createStorageFake() {
@@ -60,8 +61,23 @@ test('storage state repository persists revisions and rejects stale writes', asy
   )
 })
 
-test('storage scan repository uses a two-hour due interval and persists notifications', async () => {
+test('storage workspace repository survives cold starts and rejects stale writes', async () => {
   const storage = createStorageFake()
+  const workspace = { cards: [], settings: { language: 'zh' }, kuborWorkspace: null }
+  const first = createStorageWorkspaceRepository(storage)
+  assert.deepEqual(await first.get('public-demo-user'), { workspace: null, revision: 0 })
+  const saved = await first.put('public-demo-user', workspace, 0, new Date('2026-11-30T00:00:00Z'))
+  assert.equal(saved.revision, 1)
+
+  const coldStart = createStorageWorkspaceRepository(storage)
+  assert.deepEqual(await coldStart.get('public-demo-user'), { workspace, revision: 1 })
+  await assert.rejects(
+    coldStart.put('public-demo-user', workspace, 0, new Date('2026-11-30T00:01:00Z')),
+    (error) => error.code === 'workspace_conflict' && error.status === 409
+  )
+})
+
+test('storage scan repository uses a two-hour due interval and persists notifications', async () => {  const storage = createStorageFake()
   const stateRepository = createStorageStateRepository(storage)
   const repository = createStorageScanRepository(storage, stateRepository)
   const state = createState()

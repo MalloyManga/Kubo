@@ -24,7 +24,10 @@ import { createKuboWorkspaceRegion, getKuboWorkspaceMinimumSize, isCardFullyInsi
 import { GITHUB_WIDGET_VARIANTS, getCardSizePreset, getGitHubWidgetVariant } from '../../core/kubo-card-presets'
 import { optimizeImageFile } from '../../core/image-upload'
 import { KUBO_TEST_IDS, kuboTestIdSelector } from '../../core/kubo-test-ids'
-import type { GitHubWidgetVariant } from '../../core/kubo-canvas-types'
+import { createEmptyHandwritingData } from '../../core/handwriting'
+import { preloadHandwritingImages, renderHandwritingThumbnail } from '../../core/handwriting-renderer'
+import { NativeHandwriting } from '../../core/native-handwriting'
+import type { GitHubWidgetVariant, HandwritingData } from '../../core/kubo-canvas-types'
 import type { AnalysisResult, ImagePayload } from '../../core/types'
 import KuboCard from './KuboCard.vue'
 import KuboCardEditorModal from './KuboCardEditorModal.vue'
@@ -34,7 +37,7 @@ import KuboWorkspaceRegionOverlay from './KuboWorkspaceRegion.vue'
 import KuboWidgetPickerSheet from './KuboWidgetPickerSheet.vue'
 import KuboCanvasResizeDock from './KuboCanvasResizeDock.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = withDefaults(defineProps<{
   cards: CanvasCard[]
@@ -251,6 +254,39 @@ watch(() => props.activeMatchId, (matchId) => {
   }
 })
 
+async function withHandwritingThumbnail(data: HandwritingData): Promise<HandwritingData> {
+  const images = new Map<string, HTMLImageElement>()
+  await preloadHandwritingImages(data.imageLayers, images)
+  const thumbnailDataUrl = renderHandwritingThumbnail(data, images)
+  return thumbnailDataUrl ? { ...data, thumbnailDataUrl } : { ...data, thumbnailDataUrl: undefined }
+}
+
+async function openNativeHandwritingEditor(card: CanvasCard, isNew: boolean): Promise<boolean> {
+  if (!props.isTablet || !NativeHandwriting.isAvailable()) return false
+  try {
+    const result = await NativeHandwriting.open(
+      card.handwritingData ?? createEmptyHandwritingData(),
+      card.title,
+      locale.value.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+    )
+    if (result.status === 'cancelled') {
+      if (isNew) emit('update:cards', props.cards.filter((item) => item.id !== card.id))
+      return true
+    }
+    if (!result.data) return false
+    updateCard({
+      ...card,
+      title: result.title?.trim() || t('card.handwriting'),
+      handwritingData: await withHandwritingThumbnail(result.data),
+      updatedAt: new Date().toISOString()
+    })
+    emit('saved-feedback', t('canvas.cardSaved'))
+    return true
+  } catch {
+    return false
+  }
+}
+
 function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
   const draft = createCanvasCard(type, { ...overrides, x: 0, y: 0 })
   const rect = viewportRef.value?.getBoundingClientRect()
@@ -308,7 +344,9 @@ function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
   if (card.type === 'handwriting' && props.isTablet) {
     editingDetailCardId.value = null
     detailModalCardId.value = null
-    handwritingStudioCardId.value = card.id
+    void openNativeHandwritingEditor(card, true).then((handled) => {
+      if (!handled) handwritingStudioCardId.value = card.id
+    })
   }
 }
 
@@ -414,7 +452,9 @@ function openCardDetails(cardId: string) {
     editingDetailCardId.value = null
     if (props.isTablet) {
       detailModalCardId.value = null
-      handwritingStudioCardId.value = cardId
+      void openNativeHandwritingEditor(card, false).then((handled) => {
+        if (!handled) handwritingStudioCardId.value = cardId
+      })
     } else {
       handwritingStudioCardId.value = null
       detailModalCardId.value = cardId

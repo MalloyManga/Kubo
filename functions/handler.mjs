@@ -46,6 +46,9 @@ const MAX_IMAGE_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 128
 const RATE_LIMIT = 20
 const RATE_WINDOW_MS = 60_000
 const LOCAL_CORS_ORIGINS = new Set([
+  'http://localhost',
+  'https://localhost',
+  'capacitor://localhost',
   'http://localhost:5173',
   'https://localhost:5173',
   'http://127.0.0.1:5173',

@@ -5,6 +5,7 @@ import { ExternalLink, PenTool } from 'lucide-vue-next'
 import type { CanvasCard, CardSizePresetId } from '../../core/kubo-canvas'
 import { getBookmarkPresentation } from '../../core/bookmark'
 import { renderMarkdown } from '../../core/markdown'
+import KuboHandwritingPreview from './KuboHandwritingPreview.vue'
 
 const { t } = useI18n()
 const props = defineProps<{ card: CanvasCard; presetId: CardSizePresetId; isEditing: boolean }>()
@@ -13,7 +14,6 @@ const isCompactRow = computed(() => props.presetId === 'xs' || props.presetId ==
 const markdownHtml = computed(() => renderMarkdown(props.card.noteText ?? ''))
 const bookmark = computed(() => getBookmarkPresentation(props.card.linkUrl))
 const bookmarkPreview = computed(() => props.card.bookmarkPreview ?? null)
-const handwritingThumbnail = computed(() => props.card.handwritingData?.thumbnailDataUrl ?? '')
 const handwritingExcerptCount = computed(() => props.card.handwritingData?.excerpts.length ?? 0)
 </script>
 
@@ -34,12 +34,9 @@ const handwritingExcerptCount = computed(() => props.card.handwritingData?.excer
     data-testid="handwriting-card-body"
     class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-900/6 bg-[#fafaf7] dark:border-white/8 dark:bg-[#222328]"
   >
-    <img
-      v-if="handwritingThumbnail"
-      :src="handwritingThumbnail"
-      :alt="card.title"
-      data-testid="handwriting-card-thumbnail"
-      class="h-full w-full object-contain"
+    <KuboHandwritingPreview
+      v-if="card.handwritingData"
+      :data="card.handwritingData"
     />
     <div
       v-else
