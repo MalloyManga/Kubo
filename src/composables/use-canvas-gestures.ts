@@ -163,6 +163,8 @@ export function useCanvasGestures(
   }
 
   function handlePointerMove(event: PointerEvent) {
+    // Touch drags are handled by touchmove because pointer capture is unreliable in embedded Android webviews.
+    if (event.pointerType === 'touch') return
     if (workspaceReturningCardId.value) return
     if (resizingCardId.value) {
       const zoom = props.layout === 'freeform' ? (props.settings.zoom || 1) : 1
@@ -184,7 +186,8 @@ export function useCanvasGestures(
       }
       const clamped = clampCardDimensions(rawW, rawH)
       resizePreviewRect.value = { cardId: resizingCardId.value, width: clamped.width, height: clamped.height ?? 264, presetId: findNearestCardSizePreset(clamped.width, clamped.height).id }
-      freeformPreviewCards.value = reflowFreeformCardsAfterResizePreview(props.cards, resizingCardId.value, clamped.width, clamped.height ?? 264, 24, props.settings.gridSnap)
+      const resizedPreview = reflowFreeformCardsAfterResizePreview(props.cards, resizingCardId.value, clamped.width, clamped.height ?? 264, 24, props.settings.gridSnap)
+      freeformPreviewCards.value = resizedPreview === props.cards ? null : resizedPreview
       return
     }
 
@@ -275,7 +278,11 @@ export function useCanvasGestures(
         workspaceRejected.value = false
         dragSnapTarget.value = { x: finalCard.x, y: finalCard.y }
       }
-      freeformPreviewCards.value = originalCard ? resolved.map((card) => card.id === draggingCardId.value ? { ...card, x: originalCard.x, y: originalCard.y, updatedAt: originalCard.updatedAt } : card) : resolved
+      if (resolved === props.cards) {
+        freeformPreviewCards.value = null
+      } else {
+        freeformPreviewCards.value = originalCard ? resolved.map((card) => card.id === draggingCardId.value ? { ...card, x: originalCard.x, y: originalCard.y, updatedAt: originalCard.updatedAt } : card) : resolved
+      }
       return
     }
 

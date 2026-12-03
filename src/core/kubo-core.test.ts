@@ -499,13 +499,27 @@ describe('kubo-canvas', () => {
     })
   })
 
+  it('keeps freeform previews stable when a dragged card has no neighbours', () => {
+    const moved = createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })
+    const other = createCanvasCard('todo', { x: 600, y: 600, width: 240, height: 168 })
+    const cards = [moved, other]
+
+    expect(reflowFreeformCardsAfterMove(cards, moved.id, 300, 300, 24, true, false)).toBe(cards)
+    expect(reflowFreeformCardsAfterResizePreview(cards, moved.id, 432, 168)).toBe(cards)
+
+    const committed = reflowFreeformCardsAfterMove(cards, moved.id, 300, 300)
+    expect(committed[0]).toMatchObject({ x: 312, y: 312 })
+    expect(committed[1]).toBe(other)
+  })
+
   it('reflows overlapping freeform cards during move and resize previews', () => {
     const moved = createCanvasCard('note', { x: 0, y: 0, width: 240, height: 168 })
     const other = createCanvasCard('todo', { x: 240, y: 0, width: 240, height: 168 })
     const cards = [moved, other]
 
     const movePreview = reflowFreeformCardsAfterMove(cards, moved.id, 240, 0, 24, true, false)
-    expect(movePreview[0].x).toBe(0)
+    expect(movePreview[0]).toBe(moved)
+    expect(movePreview[1]).not.toBe(other)
     expect(movePreview[1].x !== 240 || movePreview[1].y !== 0).toBe(true)
 
     const resizePreview = reflowFreeformCardsAfterResizePreview(cards, moved.id, 432, 168)

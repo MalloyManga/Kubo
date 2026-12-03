@@ -41,6 +41,16 @@ function reflowFreeformCardsForBox(
   const movedCard = cards.find((card) => card.id === movedCardId)
   if (!movedCard) return cards
 
+  const snappedX = snapCoordinate(movedBox.x, gridSnap)
+  const snappedY = snapCoordinate(movedBox.y, gridSnap)
+  const snappedBox = { ...movedBox, x: snappedX, y: snappedY }
+  const hasOverlap = cards.some((card) => card.id !== movedCardId && freeformBoxesOverlap(snappedBox, getFreeformCardBox(card), gap))
+  if (!hasOverlap) {
+    if (!commitMovedCard) return cards
+    const now = new Date().toISOString()
+    return cards.map((card) => card.id === movedCardId ? { ...card, x: snappedX, y: snappedY, updatedAt: now } : card)
+  }
+
   const next = cards.map((card) => ({ ...card }))
   const boxes = new Map(next.map((card) => [card.id, getFreeformCardBox(card)]))
   const queue: string[] = [movedCardId]
@@ -125,7 +135,12 @@ function reflowFreeformCardsForBox(
     if (!resolved) break
   }
 
-  return next
+  const changed = next.some((card, index) => card.x !== cards[index].x || card.y !== cards[index].y || card.updatedAt !== cards[index].updatedAt)
+  if (!changed) return cards
+  return next.map((card, index) => {
+    const original = cards[index]
+    return card.x === original.x && card.y === original.y && card.updatedAt === original.updatedAt ? original : card
+  })
 }
 
 export function reflowFreeformCardsAfterMove(

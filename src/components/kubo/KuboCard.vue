@@ -39,6 +39,7 @@ const props = withDefaults(defineProps<{
   isDeleting?: boolean
   suppressTransition?: boolean
   isEditing?: boolean
+  longPressDragInEdit?: boolean
   isSelected?: boolean
   isSearchMatch?: boolean
   isActiveSearchMatch?: boolean
@@ -55,6 +56,7 @@ const props = withDefaults(defineProps<{
   isDeleting: false,
   suppressTransition: false,
   isEditing: false,
+  longPressDragInEdit: false,
   isSelected: false,
   isSearchMatch: false,
   isActiveSearchMatch: false,
@@ -173,17 +175,16 @@ const typeMeta = computed(() => {
 
 const cardInlineStyle = computed(() => {
   if (props.layout === 'freeform') {
-    const liveX = props.card.x + (props.isDragging ? props.dragDeltaX : 0)
-    const liveY = props.card.y + (props.isDragging ? props.dragDeltaY : 0)
     const w = props.isResizing && props.resizeWidth ? props.resizeWidth : preset.value.width
     const h = props.isResizing && props.resizeHeight ? props.resizeHeight : preset.value.height
     return {
-      left: `${liveX}px`,
-      top: `${liveY}px`,
+      left: `${props.card.x}px`,
+      top: `${props.card.y}px`,
       width: `${w}px`,
       height: `${h}px`,
-      touchAction: props.isEditing ? 'none' : 'auto',
-      transform: props.isDragging ? 'scale(1.02)' : undefined
+      touchAction: props.isEditing && !props.longPressDragInEdit ? 'none' : 'auto',
+      transform: props.isDragging ? `translate3d(${props.dragDeltaX}px, ${props.dragDeltaY}px, 0) scale(1.02)` : undefined,
+      willChange: props.isDragging ? 'transform' : undefined
     }
   }
   const slot = props.gridSlot
@@ -198,7 +199,7 @@ const cardInlineStyle = computed(() => {
     top: '0px',
     width: `${slotW}px`,
     height: `${slotH}px`,
-    touchAction: props.isEditing ? 'none' : 'auto',
+    touchAction: props.isEditing && !props.longPressDragInEdit ? 'none' : 'auto',
     transform: props.isDragging
       ? `translate3d(${tx}px, ${ty}px, 0) scale(1.03)`
       : `translate3d(${tx}px, ${ty}px, 0)`
@@ -259,8 +260,16 @@ function handleCardPointerDown(event: PointerEvent) {
   const target = event.target
   if (isInteractiveCardTarget(target)) return
   const currentTarget = event.currentTarget as HTMLElement | null
+  const isMouse = event.pointerType === 'mouse'
+  const longPressInEdit = props.isEditing && props.longPressDragInEdit && !isMouse
 
-  if (props.isEditing || event.pointerType === 'mouse') {
+  if (props.isEditing && !longPressInEdit) {
+    emit('select-card', props.card.id)
+    beginCardDrag(event, currentTarget)
+    return
+  }
+
+  if (isMouse) {
     if (props.isEditing) emit('select-card', props.card.id)
     beginCardDrag(event, currentTarget)
     return
@@ -281,6 +290,7 @@ function handleCardPointerDown(event: PointerEvent) {
     window.removeEventListener('pointermove', handleDragPressMove)
     window.removeEventListener('pointerup', handleDragPressEnd)
     window.removeEventListener('pointercancel', handleDragPressEnd)
+    if (props.isEditing) emit('select-card', props.card.id)
     void vibrateForDragPress()
     beginCardDrag(pressEvent, pressTarget)
   }, 320)
@@ -384,7 +394,7 @@ function handleResizePointerDown(event: PointerEvent) {
         class="flex shrink-0 items-center justify-between gap-2 cursor-grab active:cursor-grabbing"
         :class="[
           isCompactRow ? 'px-3.5 pt-2.5 pb-1' : 'px-4 pt-3.5 pb-2',
-          isEditing ? 'pointer-events-none' : ''
+          isEditing && !longPressDragInEdit ? 'pointer-events-none' : ''
         ]"
       >
         <div class="flex min-w-0 items-center gap-1.5">
