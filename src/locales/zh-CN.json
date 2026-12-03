@@ -446,7 +446,7 @@
       "cancel": "取消",
       "done": "完成",
       "unavailableTitle": "当前环境未启用内置语音识别",
-      "unavailableBody": "Android 端已接入系统内置离线语音识别；当前浏览器未提供系统语音接口，你仍可直接键入内容。",
+      "unavailableBody": "当前设备没有可用的系统语音识别服务，暂时无法使用语音输入；你仍可直接键入内容。",
       "permissionBody": "请允许 Kubo 使用麦克风权限后再试。",
       "noMatchBody": "没有听清刚才的内容，再长按试一次吧。"
     }

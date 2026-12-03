@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import type { PluginListenerHandle } from '@capacitor/core'
 import { NativeSpeech } from '../core/native-speech'
@@ -82,6 +82,7 @@ export interface UseVoiceInputOptions {
 export function useVoiceInput(options: UseVoiceInputOptions) {
   const phase = ref<VoiceSessionPhase>('idle')
   const engine = ref<VoiceEngineKind>('unavailable')
+  const isSupported = ref(false)
   const liveTranscript = ref('')
   const statusNotice = ref('')
   const audioLevel = ref(0.18)
@@ -184,7 +185,12 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       hasWebSpeech: getBrowserSpeechConstructor() !== null
     })
     engine.value = resolved
+    isSupported.value = resolved !== 'unavailable'
     return resolved
+  }
+
+  async function refreshAvailability() {
+    await detectEngine()
   }
 
   function commitCapturedTranscript(rawText: string) {
@@ -404,7 +410,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
   }
 
   function handlePointerDown(event: PointerEvent) {
-    if (!options.enabled.value || event.button === 2) return
+    if (!options.enabled.value || !isSupported.value || event.button === 2) return
     clearTimers()
     activePointerId = event.pointerId
     isPointerHolding.value = true
@@ -512,6 +518,10 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
     }
   }
 
+  onMounted(() => {
+    void refreshAvailability()
+  })
+
   onBeforeUnmount(() => {
     clearTimers()
     clearNoticeTimer()
@@ -529,6 +539,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
     handleContextMenu,
     handlePointerDown,
     isOverlayOpen,
+    isSupported,
     liveTranscript,
     phase,
     statusNotice

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -40,9 +41,10 @@ class SpeechInputPlugin : Plugin() {
             false
         }
         val systemAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+        val usable = !usesStubRecognizer() && (onDeviceAvailable || systemAvailable)
         call.resolve(
             JSObject()
-                .put("available", onDeviceAvailable || systemAvailable)
+                .put("available", usable)
                 .put("onDeviceAvailable", onDeviceAvailable)
         )
     }
@@ -66,6 +68,10 @@ class SpeechInputPlugin : Plugin() {
     fun start(call: PluginCall) {
         if (!hasRecordAudioPermission()) {
             call.reject("Microphone permission denied")
+            return
+        }
+        if (usesStubRecognizer()) {
+            call.reject("Built-in speech recognition is unavailable on this device")
             return
         }
 
@@ -146,6 +152,15 @@ class SpeechInputPlugin : Plugin() {
     private fun hasRecordAudioPermission(): Boolean {
         return ActivityCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun usesStubRecognizer(): Boolean {
+        val service = Settings.Secure.getString(
+            context.contentResolver,
+            "voice_recognition_service"
+        ).orEmpty()
+        return service.contains("FakeRecognitionService", ignoreCase = true) ||
+            service.startsWith("com.google.android.tts/", ignoreCase = true)
     }
 
     private fun destroyRecognizerOnMainThread() {

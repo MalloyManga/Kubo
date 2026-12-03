@@ -65,9 +65,9 @@ let activityTimer: number | undefined
 const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
 const resolvedAgentAvatarUrl = computed(() => props.agentAvatarUrl || defaultKuborAvatar)
 const { isDesktop } = usePlatform()
-const voiceEnabled = computed(() => !props.standalone && !isDesktop.value)
+const voiceEntryEnabled = computed(() => !props.standalone && !isDesktop.value)
 const voiceInput = useVoiceInput({
-  enabled: voiceEnabled,
+  enabled: voiceEntryEnabled,
   locale,
   onTranscript: (text) => {
     draft.value = mergeTranscriptIntoDraft(draft.value, text)
@@ -76,6 +76,7 @@ const voiceInput = useVoiceInput({
     void nextTick(() => inputRef.value?.focus())
   }
 })
+const voiceEnabled = computed(() => voiceEntryEnabled.value && voiceInput.isSupported.value)
 
 const voiceNoticeMessage = computed(() => {
   switch (voiceInput.statusNotice.value) {

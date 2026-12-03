@@ -19,7 +19,7 @@ export interface VoiceAvailabilityProbe {
 }
 
 export function detectVoiceEngineAvailability(probe: VoiceAvailabilityProbe): VoiceEngineKind {
-  if (probe.isAndroidNative && probe.hasNativePlugin) return 'native-android'
+  if (probe.isAndroidNative) return probe.hasNativePlugin ? 'native-android' : 'unavailable'
   if (probe.hasWebSpeech) return 'web-speech'
   return 'unavailable'
 }

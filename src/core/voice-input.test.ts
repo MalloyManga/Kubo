@@ -16,6 +16,9 @@ describe('voice-input core helpers', () => {
       detectVoiceEngineAvailability({ isAndroidNative: true, hasNativePlugin: true, hasWebSpeech: true })
     ).toBe('native-android')
     expect(
+      detectVoiceEngineAvailability({ isAndroidNative: true, hasNativePlugin: false, hasWebSpeech: true })
+    ).toBe('unavailable')
+    expect(
       detectVoiceEngineAvailability({ isAndroidNative: false, hasNativePlugin: true, hasWebSpeech: true })
     ).toBe('web-speech')
     expect(

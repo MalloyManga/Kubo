@@ -446,7 +446,7 @@
       "cancel": "Cancel",
       "done": "Done",
       "unavailableTitle": "Built-in speech engine unavailable here",
-      "unavailableBody": "Android builds use the system on-device SpeechRecognizer; this browser lacks a built-in speech API, so you can keep typing normally.",
+      "unavailableBody": "No system speech recognition service is available on this device, so voice input is unavailable. You can keep typing normally.",
       "permissionBody": "Allow microphone access for Kubo and try again.",
       "noMatchBody": "Didn’t catch any speech—hold the input box to try again."
     }
