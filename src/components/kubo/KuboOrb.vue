@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import lottie, { type AnimationItem } from 'lottie-web'
 import {
@@ -98,24 +99,25 @@ onBeforeUnmount(() => {
   animation?.destroy()
   animation = null
 })
+const { t } = useI18n()
 </script>
 
 <template>
   <component
     :is="interactive ? 'button' : 'div'"
     :type="interactive ? 'button' : undefined"
-    :aria-label="interactive ? (open ? '收起 Kubor 对话' : '打开 Kubor 对话') : undefined"
+    :aria-label="interactive ? (open ? t('orb.collapse') : t('orb.open')) : undefined"
     :aria-expanded="interactive ? open : undefined"
     :data-testid="interactive ? 'kubo-orb-button' : 'kubo-orb-avatar'"
     class="relative inline-flex items-center justify-center rounded-full select-none transition-transform duration-200"
     :class="[
-      frameless ? 'bg-transparent ring-0 shadow-none' : 'bg-[#f8f8f6] ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:ring-white/10',
+      frameless ? 'bg-transparent ring-0 shadow-none' : 'bg-kubo-surface-raised ring-1 ring-zinc-900/6 dark:bg-kubo-surface-raised dark:ring-white/10',
       size === 'sm'
         ? 'h-9 w-9'
         : frameless
           ? 'h-14 w-14 sm:h-16 sm:w-16'
           : 'h-14 w-14 sm:h-16 sm:w-16 shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.45)]',
-      interactive ? 'cursor-pointer hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35' : ''
+      interactive ? 'cursor-pointer hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-kubo-accent/35' : ''
     ]"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
@@ -123,7 +125,7 @@ onBeforeUnmount(() => {
   >
     <div
       class="relative h-full w-full overflow-hidden rounded-full"
-      :class="frameless ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#23252b]'"
+      :class="frameless ? 'bg-transparent' : 'bg-kubo-surface-raised'"
     >
       <div
         v-if="!loadFailed"
@@ -135,7 +137,7 @@ onBeforeUnmount(() => {
       <div
         v-else
         class="flex h-full w-full items-center justify-center"
-        :class="frameless ? 'bg-transparent' : 'bg-[#f8f8f6] dark:bg-[#23252b]'"
+        :class="frameless ? 'bg-transparent' : 'bg-kubo-surface-raised'"
         aria-hidden="true"
       >
         <KuboOrbShellIcon />
@@ -144,7 +146,7 @@ onBeforeUnmount(() => {
 
     <span
       v-if="interactive && unreadCount > 0"
-      class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 dark:bg-white px-1.5 text-[11px] font-semibold text-white dark:text-zinc-900 ring-2 ring-[#f5f5f2] dark:ring-[#111214] tabular-nums"
+      class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 dark:bg-white px-1.5 text-[11px] font-semibold text-white dark:text-zinc-900 ring-2 ring-kubo-bg tabular-nums"
     >
       {{ unreadCount > 9 ? '9+' : unreadCount }}
     </span>

@@ -6,7 +6,7 @@ import { KUBO_TEST_IDS } from '../../core/kubo-test-ids'
 
 export interface CanvasResizeDockItem {
   id: CardSizePresetId | GitHubWidgetVariant
-  label: string
+  labelKey: string
   width: number
   height: number
 }
@@ -63,7 +63,7 @@ function presetIconSize(id: string, width: number, height: number) {
             <span
               aria-hidden="true"
               data-testid="preset-sliding-pill"
-              class="pointer-events-none absolute top-2 left-2 h-11 w-11 rounded-2xl bg-[#02A3FE] shadow-[0_6px_16px_rgba(2,163,254,0.35)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              class="pointer-events-none absolute top-2 left-2 h-11 w-11 rounded-2xl bg-kubo-accent shadow-[0_6px_16px_rgba(2,163,254,0.35)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               :style="{ transform: `translateX(${activeIndex * 48}px)` }"
             ></span>
 
@@ -72,8 +72,8 @@ function presetIconSize(id: string, width: number, height: number) {
               :key="item.id"
               type="button"
               :data-testid="`size-preset-${item.id}`"
-              :title="item.label"
-              :aria-label="t('canvas.presetSize', { label: item.label })"
+              :title="t(item.labelKey)"
+              :aria-label="t('canvas.presetSize', { label: t(item.labelKey) })"
               :aria-pressed="activeId === item.id"
               class="relative z-10 mr-1 last:mr-0 flex h-11 w-11 items-center justify-center rounded-2xl transition-colors duration-200 hover:scale-105 active:scale-95"
               :class="activeId === item.id ? 'text-white' : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white'"
@@ -85,7 +85,7 @@ function presetIconSize(id: string, width: number, height: number) {
                 :style="presetIconSize(item.id, item.width, item.height)"
               >
                 <span class="h-[2px] w-2/3 rounded-full" :class="activeId === item.id ? 'bg-white' : 'bg-zinc-500/60 dark:bg-zinc-300/70'"></span>
-                <span class="h-[2px] w-1/2 rounded-full" :class="activeId === item.id ? 'bg-white/80' : 'bg-zinc-400/50 dark:bg-zinc-400/50'"></span>
+                <span class="h-[2px] w-1/2 rounded-full" :class="activeId === item.id ? 'bg-white/80' : 'bg-zinc-400/50'"></span>
               </span>
             </button>
           </div>

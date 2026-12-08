@@ -108,7 +108,7 @@ function level(count: number) {
           <p class="text-xs text-zinc-500 dark:text-zinc-400">
             <span class="font-semibold text-zinc-900 dark:text-white">{{ card.githubContributionCount ?? 0 }}</span> contributions
           </p>
-          <div class="mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-zinc-50 p-2 dark:bg-[#27282e]">
+          <div class="mt-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-zinc-50 p-2 dark:bg-kubo-inset">
             <div
               class="grid w-max grid-flow-col"
               :style="{

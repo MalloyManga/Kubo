@@ -28,7 +28,7 @@ const capsuleStateClass = computed(() => {
     return 'text-zinc-500 ring-1 ring-zinc-300/80 dark:text-zinc-400 dark:ring-white/15'
   }
   if (expanded.value || hasQuery.value) {
-    return 'text-zinc-900 ring-2 ring-[#02A3FE]/45 dark:text-white'
+    return 'text-zinc-900 ring-2 ring-kubo-accent/45 dark:text-white'
   }
   return 'text-zinc-700 dark:text-zinc-200'
 })
@@ -97,7 +97,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick)
         <Search class="h-4.5 w-4.5" />
         <span
           v-if="hasQuery"
-          class="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-[#02A3FE]"
+          class="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-kubo-accent"
           aria-hidden="true"
         />
       </button>

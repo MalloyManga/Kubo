@@ -95,7 +95,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
         v-if="open"
         data-testid="kubo-pricing-page"
         :aria-label="t('nav.pricing')"
-        class="fixed inset-0 z-50 overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
+        class="fixed inset-0 z-50 overflow-y-auto bg-kubo-bg text-zinc-900 dark:text-zinc-100"
       >
         <header class="sticky top-0 z-10 flex items-center justify-between px-5 py-4">
           <button
@@ -113,7 +113,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 
         <div class="mx-auto max-w-7xl px-5 pt-6 pb-20 sm:px-8">
           <div class="mx-auto max-w-2xl text-center">
-            <div class="inline-flex items-center gap-1.5 rounded-full bg-[#02A3FE]/10 px-3 py-1 text-xs font-semibold text-[#02A3FE] dark:bg-[#02A3FE]/15">
+            <div class="inline-flex items-center gap-1.5 rounded-full bg-kubo-accent/10 px-3 py-1 text-xs font-semibold text-kubo-accent-ink dark:bg-kubo-accent/15">
               <Sparkles class="h-3.5 w-3.5" />
               {{ t('pricing.eyebrow') }}
             </div>
@@ -130,15 +130,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
               v-for="plan in plans"
               :key="plan.id"
               :data-testid="`pricing-plan-${plan.id}`"
-              class="relative flex flex-col overflow-hidden rounded-[28px] border bg-white p-5 shadow-[0_2px_12px_rgba(24,24,27,0.05)] transition duration-200 dark:bg-[#1b1c20]"
+              class="relative flex flex-col overflow-hidden rounded-[28px] border bg-kubo-surface p-5 shadow-[0_2px_12px_rgba(24,24,27,0.05)] transition duration-200"
               :class="selectedPlan === plan.id
-                ? 'border-[#02A3FE] ring-2 ring-[#02A3FE]/25'
+                ? 'border-kubo-accent ring-2 ring-kubo-accent/25'
                 : 'border-zinc-900/8 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(24,24,27,0.10)] dark:border-white/10'"
               @click="selectedPlan = plan.id"
             >
               <span
                 v-if="plan.featured"
-                class="absolute top-4 right-4 rounded-full bg-[#02A3FE] px-2.5 py-1 text-[10px] font-bold text-white"
+                class="absolute top-4 right-4 rounded-full bg-kubo-accent-solid px-2.5 py-1 text-[10px] font-bold text-white"
               >
                 {{ t('pricing.popular') }}
               </span>
@@ -159,7 +159,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 
               <ul class="mt-5 flex-1 space-y-2.5">
                 <li v-for="feature in plan.features" :key="feature" class="flex items-start gap-2 text-xs text-zinc-700 dark:text-zinc-300">
-                  <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
+                  <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-kubo-accent-ink" />
                   <span>{{ feature }}</span>
                 </li>
               </ul>
@@ -169,7 +169,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                 :data-testid="`pricing-select-${plan.id}`"
                 class="mt-6 flex h-10 w-full items-center justify-center rounded-full text-xs font-semibold transition active:scale-[0.98]"
                 :class="selectedPlan === plan.id
-                  ? 'bg-[#02A3FE] text-white'
+                  ? 'bg-kubo-accent text-white'
                   : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15'"
                 @click.stop="selectedPlan = plan.id"
               >

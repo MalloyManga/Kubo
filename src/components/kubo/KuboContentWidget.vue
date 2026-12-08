@@ -20,7 +20,7 @@ const handwritingExcerptCount = computed(() => props.card.handwritingData?.excer
 <template>
   <div
     v-if="card.type === 'image' && card.imageDataUrl"
-    class="min-h-0 flex-1 overflow-hidden rounded-xl bg-zinc-50 dark:bg-[#27282e]"
+    class="min-h-0 flex-1 overflow-hidden rounded-xl bg-zinc-50 dark:bg-kubo-inset"
   >
     <img
       :src="card.imageDataUrl"
@@ -32,7 +32,7 @@ const handwritingExcerptCount = computed(() => props.card.handwritingData?.excer
   <div
     v-else-if="card.type === 'handwriting'"
     data-testid="handwriting-card-body"
-    class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-900/6 bg-[#fafaf7] dark:border-white/8 dark:bg-[#222328]"
+    class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-900/6 bg-kubo-bg dark:border-white/8 dark:bg-kubo-inset"
   >
     <KuboHandwritingPreview
       v-if="card.handwritingData"
@@ -48,7 +48,7 @@ const handwritingExcerptCount = computed(() => props.card.handwritingData?.excer
     <span
       v-if="handwritingExcerptCount > 0"
       data-testid="handwriting-card-excerpt-badge"
-      class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-[#0284C7] shadow-sm backdrop-blur-sm dark:bg-zinc-900/85 dark:text-[#52bcff]"
+      class="pointer-events-none absolute right-2 bottom-2 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-kubo-accent-ink shadow-sm backdrop-blur-sm dark:bg-zinc-900/85"
     >
       {{ t('handwriting.excerptCount', { count: handwritingExcerptCount }) }}
     </span>
@@ -65,7 +65,7 @@ const handwritingExcerptCount = computed(() => props.card.handwritingData?.excer
     :href="bookmark.url"
     target="_blank"
     rel="noreferrer"
-    class="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-hidden rounded-xl transition hover:bg-[#f7f7f5] dark:hover:bg-[#27282e]"
+    class="flex min-h-0 flex-1 flex-col justify-center gap-2 overflow-hidden rounded-xl transition hover:bg-kubo-inset dark:hover:bg-kubo-inset"
     :class="isCompactRow ? 'flex-row items-center' : 'p-2'"
   >
     <img
@@ -78,7 +78,7 @@ const handwritingExcerptCount = computed(() => props.card.handwritingData?.excer
       @error="($event.target as HTMLImageElement).style.display = 'none'"
     />
     <div class="flex min-w-0 flex-1 items-center gap-2.5">
-      <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#f7f7f5] text-[#02A3FE] dark:bg-[#27282e]">
+      <div class="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-kubo-inset text-kubo-accent-ink">
         <ExternalLink class="h-4 w-4" />
         <img
           :src="bookmarkPreview?.faviconUrl || bookmark.faviconUrl"

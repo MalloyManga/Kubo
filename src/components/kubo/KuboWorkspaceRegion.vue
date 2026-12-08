@@ -129,7 +129,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div :data-testid="KUBO_TEST_IDS.workspaceRegion" data-no-pan
-    class="pointer-events-auto absolute cursor-grab rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)] active:cursor-grabbing"
+    class="pointer-events-auto absolute cursor-grab rounded-[20px] border-2 border-kubo-accent/70 bg-kubo-accent/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)] active:cursor-grabbing"
     :style="{
       left: `${region.x}px`,
       top: `${region.y}px`,
@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
       height: `${region.height}px`
     }" @pointerdown="startMove">
     <div v-if="label"
-      class="pointer-events-none absolute -top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full bg-[#02A3FE] px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+      class="pointer-events-none absolute -top-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded-full bg-kubo-accent-solid px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
       {{ label }}</div>
     <div data-testid="kubo-workspace-move-top" data-no-pan
       class="pointer-events-auto absolute -top-1.5 right-0 left-0 h-3 cursor-grab active:cursor-grabbing"

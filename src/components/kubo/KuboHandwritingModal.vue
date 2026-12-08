@@ -965,10 +965,10 @@ onBeforeUnmount(() => {
       <div
         v-if="card"
         data-testid="handwriting-studio-modal"
-        class="fixed inset-0 z-[90] flex flex-col bg-[#f3f3ef] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
+        class="fixed inset-0 z-[90] flex flex-col bg-kubo-bg text-zinc-900 dark:text-zinc-100"
       >
         <!-- Compact Studio Top Bar -->
-        <header class="z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900/8 bg-white/75 px-4 py-2.5 backdrop-blur-xl dark:border-white/10 dark:bg-[#1b1c20]/85">
+        <header class="z-20 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900/8 bg-white/75 px-4 py-2.5 backdrop-blur-xl dark:border-white/10 dark:bg-kubo-surface/85">
           <div class="flex min-w-0 flex-1 items-center gap-2.5">
             <button
               type="button"
@@ -983,7 +983,7 @@ onBeforeUnmount(() => {
               type="text"
               data-testid="handwriting-title-input"
               :placeholder="t('handwriting.titlePlaceholder')"
-              class="min-w-0 max-w-sm flex-1 rounded-xl bg-zinc-900/5 px-3 py-1.5 text-sm font-semibold text-zinc-900 outline-none focus:ring-2 focus:ring-[#02A3FE]/35 dark:bg-white/8 dark:text-white"
+              class="min-w-0 max-w-sm flex-1 rounded-xl bg-zinc-900/5 px-3 py-1.5 text-sm font-semibold text-zinc-900 outline-none focus:ring-2 focus:ring-kubo-accent/35 dark:bg-white/8 dark:text-white"
             />
           </div>
 
@@ -993,7 +993,7 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 data-testid="handwriting-excerpts-toggle"
-                class="flex h-9 items-center gap-1.5 rounded-full bg-[#02A3FE]/10 px-3 text-xs font-semibold text-[#0284C7] transition hover:bg-[#02A3FE]/15 dark:text-[#52bcff]"
+                class="flex h-9 items-center gap-1.5 rounded-full bg-kubo-accent/10 px-3 text-xs font-semibold text-kubo-accent-ink transition hover:bg-kubo-accent/15"
                 @click="showExcerptsPopover = !showExcerptsPopover"
               >
                 <span>{{ t('handwriting.excerptCount', { count: excerpts.length }) }}</span>
@@ -1041,7 +1041,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               data-testid="handwriting-done-btn"
-              class="flex h-9 items-center gap-1.5 rounded-full bg-[#02A3FE] px-4 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(2,163,254,0.3)] transition hover:bg-[#0090e3] active:scale-95"
+              class="flex h-9 items-center gap-1.5 rounded-full bg-kubo-accent-solid px-4 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(2,163,254,0.3)] transition hover:bg-kubo-accent-hover active:scale-95"
               @click="saveAndClose"
             >
               <Check class="h-3.5 w-3.5" />
@@ -1083,7 +1083,7 @@ onBeforeUnmount(() => {
           <div
             v-if="activeTool === 'eraser' && eraserCursor"
             data-testid="handwriting-eraser-cursor"
-            class="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[#02A3FE] bg-[#02A3FE]/10"
+            class="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-kubo-accent bg-kubo-accent/10"
             :style="{
               left: `${eraserCursor.left}px`,
               top: `${eraserCursor.top}px`,
@@ -1096,7 +1096,7 @@ onBeforeUnmount(() => {
           <div
             v-if="selectedLayer"
             data-testid="handwriting-layer-overlay"
-            class="absolute z-20 border-2 border-[#02A3FE] bg-[#02A3FE]/[0.04]"
+            class="absolute z-20 border-2 border-kubo-accent bg-kubo-accent/[0.04]"
             :style="getSelectedLayerOverlayStyle()"
             @pointerdown="startLayerDrag('move', $event)"
             @pointermove="handleLayerPointerMove"
@@ -1115,7 +1115,7 @@ onBeforeUnmount(() => {
                 type="button"
                 data-testid="handwriting-layer-crop-btn"
                 class="flex items-center gap-1 rounded-full px-2 py-1 transition"
-                :class="isCroppingLayer ? 'bg-[#02A3FE] text-white' : 'hover:bg-white/15'"
+                :class="isCroppingLayer ? 'bg-kubo-accent text-white' : 'hover:bg-white/15'"
                 @click="isCroppingLayer = !isCroppingLayer"
               >
                 <Crop class="h-3 w-3" />
@@ -1145,7 +1145,7 @@ onBeforeUnmount(() => {
               v-if="!isCroppingLayer"
               type="button"
               data-testid="handwriting-layer-resize-handle"
-              class="absolute -right-2.5 -bottom-2.5 h-5 w-5 rounded-full border-2 border-white bg-[#02A3FE] shadow-md cursor-nwse-resize"
+              class="absolute -right-2.5 -bottom-2.5 h-5 w-5 rounded-full border-2 border-white bg-kubo-accent shadow-md cursor-nwse-resize"
               @pointerdown.stop="startLayerDrag('resize', $event)"
             />
 
@@ -1154,25 +1154,25 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 data-testid="handwriting-crop-left"
-                class="absolute top-1/2 -left-2 h-7 w-3 -translate-y-1/2 rounded-full border border-white bg-[#02A3FE] shadow cursor-ew-resize"
+                class="absolute top-1/2 -left-2 h-7 w-3 -translate-y-1/2 rounded-full border border-white bg-kubo-accent shadow cursor-ew-resize"
                 @pointerdown.stop="startLayerDrag('crop-left', $event)"
               />
               <button
                 type="button"
                 data-testid="handwriting-crop-right"
-                class="absolute top-1/2 -right-2 h-7 w-3 -translate-y-1/2 rounded-full border border-white bg-[#02A3FE] shadow cursor-ew-resize"
+                class="absolute top-1/2 -right-2 h-7 w-3 -translate-y-1/2 rounded-full border border-white bg-kubo-accent shadow cursor-ew-resize"
                 @pointerdown.stop="startLayerDrag('crop-right', $event)"
               />
               <button
                 type="button"
                 data-testid="handwriting-crop-top"
-                class="absolute -top-2 left-1/2 h-3 w-7 -translate-x-1/2 rounded-full border border-white bg-[#02A3FE] shadow cursor-ns-resize"
+                class="absolute -top-2 left-1/2 h-3 w-7 -translate-x-1/2 rounded-full border border-white bg-kubo-accent shadow cursor-ns-resize"
                 @pointerdown.stop="startLayerDrag('crop-top', $event)"
               />
               <button
                 type="button"
                 data-testid="handwriting-crop-bottom"
-                class="absolute -bottom-2 left-1/2 h-3 w-7 -translate-x-1/2 rounded-full border border-white bg-[#02A3FE] shadow cursor-ns-resize"
+                class="absolute -bottom-2 left-1/2 h-3 w-7 -translate-x-1/2 rounded-full border border-white bg-kubo-accent shadow cursor-ns-resize"
                 @pointerdown.stop="startLayerDrag('crop-bottom', $event)"
               />
             </template>
@@ -1197,7 +1197,7 @@ onBeforeUnmount(() => {
                 <img
                   :src="effectiveAgentAvatar"
                   :alt="agentName"
-                  class="h-9 w-9 shrink-0 rounded-full bg-white object-cover ring-1 ring-zinc-900/10 dark:bg-[#23252b] dark:ring-white/15"
+                  class="h-9 w-9 shrink-0 rounded-full bg-white object-cover ring-1 ring-zinc-900/10 dark:bg-kubo-surface-raised dark:ring-white/15"
                 />
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
@@ -1250,7 +1250,7 @@ onBeforeUnmount(() => {
                   class="flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold transition"
                   :class="kuborOverlay.saved
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-[#02A3FE] text-white hover:bg-[#0090e3] active:scale-95'"
+                    : 'bg-kubo-accent text-white hover:bg-kubo-accent-hover active:scale-95'"
                   @click="saveExcerptFromOverlay"
                 >
                   <BookmarkPlus class="h-3.5 w-3.5" />
@@ -1275,7 +1275,7 @@ onBeforeUnmount(() => {
                 data-testid="handwriting-tool-ballpoint"
                 :aria-pressed="activeTool === 'ballpoint'"
                 class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
-                :class="activeTool === 'ballpoint' ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                :class="activeTool === 'ballpoint' ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
                 @click="selectTool('ballpoint')"
               >
                 <PenTool class="h-3.5 w-3.5" />
@@ -1288,7 +1288,7 @@ onBeforeUnmount(() => {
                 data-testid="handwriting-tool-fountain"
                 :aria-pressed="activeTool === 'fountain'"
                 class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
-                :class="activeTool === 'fountain' ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                :class="activeTool === 'fountain' ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
                 @click="selectTool('fountain')"
               >
                 <Feather class="h-3.5 w-3.5" />
@@ -1301,7 +1301,7 @@ onBeforeUnmount(() => {
                 data-testid="handwriting-tool-pencil"
                 :aria-pressed="activeTool === 'pencil'"
                 class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
-                :class="activeTool === 'pencil' ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                :class="activeTool === 'pencil' ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
                 @click="selectTool('pencil')"
               >
                 <Pencil class="h-3.5 w-3.5" />
@@ -1316,7 +1316,7 @@ onBeforeUnmount(() => {
                   type="button"
                   :data-testid="`handwriting-color-${color}`"
                   class="h-4.5 w-4.5 rounded-full transition-transform"
-                  :class="activeColor === color ? 'scale-115 ring-2 ring-[#02A3FE] ring-offset-2 dark:ring-offset-[#1b1c20]' : 'opacity-80 hover:opacity-100'"
+                  :class="activeColor === color ? 'scale-115 ring-2 ring-kubo-accent ring-offset-2 dark:ring-offset-kubo-surface' : 'opacity-80 hover:opacity-100'"
                   :style="{ backgroundColor: color }"
                   @click="activeColor = color"
                 />
@@ -1328,7 +1328,7 @@ onBeforeUnmount(() => {
                 data-testid="handwriting-tool-eraser"
                 :aria-pressed="activeTool === 'eraser'"
                 class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
-                :class="activeTool === 'eraser' ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                :class="activeTool === 'eraser' ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
                 @click="selectTool('eraser')"
               >
                 <Eraser class="h-3.5 w-3.5" />
@@ -1363,7 +1363,7 @@ onBeforeUnmount(() => {
                   type="button"
                   data-testid="handwriting-insert-image-btn"
                   class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
-                  :class="isImageEditMode ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                  :class="isImageEditMode ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
                   @click="toggleImageMenu"
                 >
                   <ImagePlus class="h-3.5 w-3.5" />
@@ -1381,7 +1381,7 @@ onBeforeUnmount(() => {
                     class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-white/80 dark:text-zinc-200 dark:hover:bg-white/10"
                     @click="triggerTakePhoto"
                   >
-                    <CameraIcon class="h-3.5 w-3.5 text-[#02A3FE]" />
+                    <CameraIcon class="h-3.5 w-3.5 text-kubo-accent-ink" />
                     <span>{{ t('handwriting.takePhoto') }}</span>
                   </button>
                   <button
@@ -1390,7 +1390,7 @@ onBeforeUnmount(() => {
                     class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-white/80 dark:text-zinc-200 dark:hover:bg-white/10"
                     @click="triggerPickGalleryPhoto"
                   >
-                    <ImageIcon class="h-3.5 w-3.5 text-[#02A3FE]" />
+                    <ImageIcon class="h-3.5 w-3.5 text-kubo-accent-ink" />
                     <span>{{ t('handwriting.pickPhoto') }}</span>
                   </button>
                 </div>
@@ -1402,7 +1402,7 @@ onBeforeUnmount(() => {
                 data-testid="handwriting-tool-select"
                 :aria-pressed="activeTool === 'select'"
                 class="flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition"
-                :class="activeTool === 'select' ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
+                :class="activeTool === 'select' ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-zinc-900/6 dark:text-zinc-300 dark:hover:bg-white/10'"
                 @click="selectTool('select')"
               >
                 <Scan class="h-3.5 w-3.5" />

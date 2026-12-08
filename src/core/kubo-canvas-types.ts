@@ -111,7 +111,7 @@ export type CardSizePresetId = 'xs' | 'sm' | 'strip' | 'md' | 'tall' | 'lg'
 
 export interface CardSizePreset {
   id: CardSizePresetId
-  label: string
+  labelKey: string
   width: number
   height: number
   colSpan: 1 | 2

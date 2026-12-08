@@ -1,19 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Check, Loader2, Wrench } from 'lucide-vue-next'
 import type { AgentToolEvent } from '../../core/agent-types'
+
+const { t } = useI18n()
 
 defineProps<{
   events: AgentToolEvent[]
 }>()
 
-const labels: Record<AgentToolEvent['name'], string> = {
-  get_workspace_card_ids: '读取工作区',
-  read_card_content: '读取卡片',
-  read_card_image: '读取图片',
-  monitor_link: '盯梢链接',
-  create_card: '创建卡片',
-  update_card: '编辑卡片'
-}
+const labels = computed<Record<AgentToolEvent['name'], string>>(() => ({
+  get_workspace_card_ids: t('tools.get_workspace_card_ids'),
+  read_card_content: t('tools.read_card_content'),
+  read_card_image: t('tools.read_card_image'),
+  monitor_link: t('tools.monitor_link'),
+  create_card: t('tools.create_card'),
+  update_card: t('tools.update_card')
+}))
 </script>
 
 <template>
@@ -21,11 +25,11 @@ const labels: Record<AgentToolEvent['name'], string> = {
     <div
       v-for="(event, index) in events"
       :key="event.id"
-      class="tool-activity-item flex items-start gap-2 rounded-xl bg-[#02A3FE]/[0.06] px-3 py-2 text-xs dark:bg-[#02A3FE]/10"
+      class="tool-activity-item flex items-start gap-2 rounded-xl bg-kubo-accent/[0.06] px-3 py-2 text-xs dark:bg-kubo-accent/10"
       :style="{ animationDelay: `${index * 45}ms` }"
     >
-      <Loader2 v-if="event.status === 'running'" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[#02A3FE]" />
-      <Check v-else class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
+      <Loader2 v-if="event.status === 'running'" class="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-kubo-accent-ink" />
+      <Check v-else class="mt-0.5 h-3.5 w-3.5 shrink-0 text-kubo-accent-ink" />
       <div class="min-w-0 flex-1">
         <p class="font-semibold text-zinc-700 dark:text-zinc-200">{{ labels[event.name] }}</p>
         <p class="mt-0.5 leading-relaxed text-zinc-500 dark:text-zinc-400">{{ event.summary }}</p>

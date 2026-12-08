@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { onMounted, ref, watch } from 'vue'
 
 export interface InlineLinkAttachment {
@@ -94,7 +95,7 @@ function createToken(link: InlineLinkAttachment): HTMLElement {
   const token = document.createElement('span')
   token.dataset.linkToken = link.id
   token.contentEditable = 'false'
-  token.className = 'inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#02A3FE]/25 bg-[#02A3FE]/10 px-2.5 py-1 align-middle text-sm text-[#02A3FE]'
+  token.className = 'inline-flex max-w-full items-center gap-1.5 rounded-full border border-kubo-accent/25 bg-kubo-accent/10 px-2.5 py-1 align-middle text-sm text-kubo-accent-ink'
 
   const label = document.createElement('span')
   label.className = 'truncate'
@@ -103,8 +104,8 @@ function createToken(link: InlineLinkAttachment): HTMLElement {
   const remove = document.createElement('button')
   remove.type = 'button'
   remove.dataset.removeLink = link.id
-  remove.setAttribute('aria-label', '移除链接')
-  remove.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[#02A3FE]/70 hover:bg-[#02A3FE]/15 hover:text-[#02A3FE]'
+  remove.setAttribute('aria-label', t('link.remove'))
+  remove.className = 'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-kubo-accent-ink/70 hover:bg-kubo-accent/15 hover:text-kubo-accent-ink'
   remove.textContent = '×'
 
   token.append(label, remove)
@@ -270,6 +271,7 @@ onMounted(() => {
 })
 
 defineExpose({ clear, focus, insertLink, insertText })
+const { t } = useI18n()
 </script>
 
 <template>

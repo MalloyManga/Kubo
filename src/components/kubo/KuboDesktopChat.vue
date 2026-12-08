@@ -80,7 +80,7 @@ const attachments = useChatAttachments(t)
 const { pendingAttachments, attachmentError } = attachments
 const activityText = ref('')
 let activityTimer: number | undefined
-const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
+const userInitials = computed(() => getAvatarInitials(props.userName || t('common.me')))
 const linkAttachments = computed(() => pendingAttachments.value.flatMap((attachment) => (
   attachment.kind === 'link' && attachment.url
     ? [{ id: attachment.id, url: attachment.url, name: attachment.name }]
@@ -88,12 +88,12 @@ const linkAttachments = computed(() => pendingAttachments.value.flatMap((attachm
 )))
 const stackedAttachments = computed(() => pendingAttachments.value.filter((attachment) => attachment.kind !== 'link'))
 
-const quickActions = [
-  { label: '整理画布上的对象', icon: ListChecks },
-  { label: '根据课表规划今日学习', icon: Sparkles },
-  { label: '添加目标：完成本周核心复盘', icon: Plus },
-  { label: '总结画布里的学习材料', icon: FileText }
-] as const
+const quickActions = computed(() => [
+  { label: t('chat.suggestOrganize'), icon: ListChecks },
+  { label: t('chat.suggestPlan'), icon: Sparkles },
+  { label: t('chat.suggestGoal'), icon: Plus },
+  { label: t('chat.suggestSummarize'), icon: FileText }
+])
 
 async function scrollBottom(smooth = false) {
   await nextTick()
@@ -292,13 +292,13 @@ function formatTime(iso: string): string {
       :aria-label="t('chat.desktopRegion')"
       data-testid="kubo-desktop-chat"
       :data-chat-mode="mode"
-      class="flex flex-col overflow-hidden bg-white text-zinc-900 transition-shadow duration-200 dark:bg-[#1b1c20] dark:text-zinc-100"
+      class="flex flex-col overflow-hidden bg-kubo-surface text-zinc-900 transition-shadow duration-200 dark:text-zinc-100"
       :class="[
         mode === 'sidebar'
           ? 'fixed top-0 right-0 z-30 h-dvh w-[390px] shadow-[-10px_0_30px_rgba(24,24,27,0.06)] dark:shadow-[-10px_0_30px_rgba(0,0,0,0.45)]'
           : mode === 'floating'
             ? 'fixed right-6 bottom-6 z-40 h-[560px] max-h-[82dvh] w-[400px] rounded-2xl shadow-[0_24px_64px_rgba(24,24,27,0.16)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.6)]'
-            : 'fixed inset-0 z-40 h-dvh w-full bg-[#f9f9f7] dark:bg-[#111214]'
+            : 'fixed inset-0 z-40 h-dvh w-full bg-kubo-bg'
       ]"
     >
       <!-- Clean Borderless Header -->
@@ -353,7 +353,7 @@ function formatTime(iso: string): string {
                   @click="setMode('sidebar')"
                 >
                   <span class="inline-flex items-center gap-2"><PanelRight class="h-3.5 w-3.5" /> {{ t('chat.sidebar') }}</span>
-                  <Check v-if="mode === 'sidebar'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+                  <Check v-if="mode === 'sidebar'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
                 </button>
                 <button
                   type="button"
@@ -363,7 +363,7 @@ function formatTime(iso: string): string {
                   @click="setMode('floating')"
                 >
                   <span class="inline-flex items-center gap-2"><PictureInPicture2 class="h-3.5 w-3.5" /> {{ t('chat.floating') }}</span>
-                  <Check v-if="mode === 'floating'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+                  <Check v-if="mode === 'floating'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
                 </button>
                 <button
                   type="button"
@@ -373,7 +373,7 @@ function formatTime(iso: string): string {
                   @click="setMode('fullscreen')"
                 >
                   <span class="inline-flex items-center gap-2"><Maximize2 class="h-3.5 w-3.5" /> {{ t('chat.fullscreen') }}</span>
-                  <Check v-if="mode === 'fullscreen'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+                  <Check v-if="mode === 'fullscreen'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
                 </button>
               </div>
             </Transition>
@@ -418,7 +418,7 @@ function formatTime(iso: string): string {
           <img
             :src="resolvedAgentAvatarUrl"
             :alt="agentName"
-            class="h-9 w-9 rounded-full bg-white object-cover ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:ring-white/10"
+            class="h-9 w-9 rounded-full bg-white object-cover ring-1 ring-zinc-900/6 dark:bg-kubo-surface-raised dark:ring-white/10"
           />
           <h3 class="mt-3 text-base font-semibold tracking-tight text-zinc-900 sm:text-lg dark:text-white">
             {{ t('chat.welcome') }}
@@ -435,7 +435,7 @@ function formatTime(iso: string): string {
               v-for="item in quickActions"
               :key="item.label"
               type="button"
-              class="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-zinc-700 transition hover:bg-[#f5f5f2] hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-[#27282e] dark:hover:text-white"
+              class="flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-zinc-700 transition hover:bg-kubo-bg hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-kubo-inset dark:hover:text-white"
               @click="applyQuickAction(item.label)"
             >
               <component :is="item.icon" class="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
@@ -456,7 +456,7 @@ function formatTime(iso: string): string {
                 msg.content.length > 60 ? 'chat-message-long' : ''
               ]"
             >
-              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-kubo-surface-raised">
                 <img
                   v-if="msg.role === 'user' && userAvatarUrl"
                   :src="userAvatarUrl"
@@ -483,12 +483,12 @@ function formatTime(iso: string): string {
               >
                 <div
                   v-if="msg.role === 'agent'"
-                  class="chat-markdown min-w-0 max-w-full break-words rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:bg-[#27282e] dark:text-zinc-100"
+                  class="chat-markdown min-w-0 max-w-full break-words rounded-2xl bg-kubo-bg px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:bg-kubo-inset dark:text-zinc-100"
                   v-html="renderMarkdown(msg.content)"
                 ></div>
                 <div
                   v-else
-                  class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-[#02A3FE]"
+                  class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-kubo-accent-solid"
                 >
                   {{ msg.content }}
                 </div>
@@ -503,14 +503,14 @@ function formatTime(iso: string): string {
 
           <Transition name="chat-status">
             <div v-if="sending" class="flex items-start gap-2.5">
-              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-kubo-surface-raised">
                 <img
                   :src="resolvedAgentAvatarUrl"
                   :alt="agentName"
                   class="h-full w-full object-cover"
                 />
               </div>
-              <div class="rounded-2xl bg-[#f5f5f2] px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-[#27282e] dark:text-zinc-400">
+              <div class="rounded-2xl bg-kubo-bg px-3.5 py-2.5 text-xs text-zinc-500 dark:bg-kubo-inset dark:text-zinc-400">
                 <span :key="activityText || 'thinking'" class="chat-status-text inline-block">
                   {{ activityText || t('chat.thinking', { name: agentName }) }}
                 </span>
@@ -540,7 +540,7 @@ function formatTime(iso: string): string {
               :alt="attachment.name"
               class="h-7 w-7 rounded-lg object-cover"
             />
-            <Link2 v-else-if="attachment.kind === 'link'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+            <Link2 v-else-if="attachment.kind === 'link'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
             <FileText v-else class="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
             <span class="max-w-[140px] truncate font-medium">{{ attachment.name }}</span>
             <button
@@ -567,7 +567,7 @@ function formatTime(iso: string): string {
             data-testid="chat-link-attachment-box"
             class="kubo-glass mb-2 flex items-center gap-1.5 rounded-full py-1.5 pr-1.5 pl-3.5"
           >
-            <Link2 class="h-4 w-4 shrink-0 text-[#02A3FE]" />
+            <Link2 class="h-4 w-4 shrink-0 text-kubo-accent-ink" />
             <input
               v-model="linkDraft"
               type="url"
@@ -577,7 +577,7 @@ function formatTime(iso: string): string {
             />
             <button
               type="button"
-              class="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-[#02A3FE]"
+              class="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-kubo-accent-solid"
               @click="addLinkAttachment"
             >
               {{ t('common.add') }}
@@ -608,7 +608,7 @@ function formatTime(iso: string): string {
                 class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
                 @click="imageInputRef?.click(); showAttachMenu = false"
               >
-                <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
+                <ImagePlus class="h-4 w-4 text-kubo-accent-ink" />
                 <span>{{ t('chat.gallery') }}</span>
               </button>
               <button
@@ -633,7 +633,7 @@ function formatTime(iso: string): string {
           </Transition>
 
           <form
-            class="w-full rounded-2xl bg-[#f5f5f2] p-2.5 transition focus-within:bg-[#efefeb] dark:bg-[#27282e] dark:focus-within:bg-[#2e3038]"
+            class="w-full rounded-2xl bg-kubo-bg p-2.5 transition focus-within:bg-kubo-inset-strong dark:bg-kubo-inset dark:focus-within:bg-kubo-inset-strong"
             @submit.prevent="submitMessage()"
           >
             <KuboInlineLinkEditor
@@ -653,7 +653,7 @@ function formatTime(iso: string): string {
                   :aria-label="t('chat.attachment')"
                   :aria-expanded="showAttachMenu"
                   class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
-                  :class="showAttachMenu ? 'bg-white text-[#02A3FE] dark:bg-white/15' : ''"
+                  :class="showAttachMenu ? 'bg-white text-kubo-accent-ink dark:bg-white/15' : ''"
                   @click="showAttachMenu = !showAttachMenu; showLinkComposer = false"
                 >
                   <Plus class="h-4 w-4 transition-transform duration-150" :class="showAttachMenu ? 'rotate-45' : ''" />
@@ -667,7 +667,7 @@ function formatTime(iso: string): string {
                   type="button"
                   data-testid="desktop-chat-stop"
                   :aria-label="t('chat.stop')"
-                  class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
+                  class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-kubo-accent-solid dark:hover:bg-red-500"
                   @click="emit('stop')"
                 >
                   <Square class="h-3 w-3 fill-current" />
@@ -678,7 +678,7 @@ function formatTime(iso: string): string {
                   data-testid="desktop-chat-send"
                   :aria-label="t('chat.sendToAgent')"
                   :disabled="!draft.trim() && pendingAttachments.length === 0"
-                  class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 disabled:text-white dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
+                  class="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-kubo-accent-solid disabled:bg-zinc-300 disabled:text-white dark:bg-kubo-accent-solid dark:disabled:bg-zinc-700"
                 >
                   <ArrowUp class="h-3.5 w-3.5" />
                 </button>

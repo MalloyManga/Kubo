@@ -115,7 +115,7 @@ const borderState = computed(() => resolveKuboCardBorderState({
 }))
 const waveMode = computed<WaveBorderMode>(() => borderState.value === 'agent' ? 'agent' : 'idle')
 const searchBorderClass = computed(() => {
-  if (borderState.value === 'active-search') return 'ring-2 ring-[#398bff]'
+  if (borderState.value === 'active-search') return 'ring-2 ring-kubo-accent'
   if (borderState.value === 'search') return 'ring-2 ring-[#9299a3]'
   return ''
 })
@@ -355,7 +355,7 @@ function handleResizePointerDown(event: PointerEvent) {
 
     <!-- Opaque Rounded Card Surface Layer (sits above Wave Border inner edge, masks Wave inner band cleanly) -->
     <div
-      class="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white transition-shadow duration-200 dark:bg-[#1b1c20]"
+      class="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-kubo-surface transition-shadow duration-200"
       :class="[
         searchBorderClass,
         isDragging
@@ -363,7 +363,7 @@ function handleResizePointerDown(event: PointerEvent) {
           : isResizing
             ? 'shadow-[0_22px_48px_rgba(24,24,27,0.18)] dark:shadow-[0_22px_48px_rgba(0,0,0,0.6)]'
             : isEditing && isSelected && borderState === 'idle'
-              ? 'ring-2 ring-[#02A3FE]/75 shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
+              ? 'ring-2 ring-kubo-accent/75 shadow-[0_12px_32px_rgba(2,163,254,0.14)]'
               : 'shadow-[0_2px_12px_rgba(24,24,27,0.06)] hover:shadow-[0_10px_28px_rgba(24,24,27,0.10)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.32)] dark:hover:shadow-[0_12px_28px_rgba(0,0,0,0.48)]',
         props.isNew ? 'kubo-card-enter' : '',
         props.isDeleting ? 'kubo-card-leave' : ''
@@ -382,7 +382,7 @@ function handleResizePointerDown(event: PointerEvent) {
           v-if="showFrostCurtain"
           data-testid="card-frost-veil"
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 z-25 rounded-[20px] bg-white/80 backdrop-blur-xl dark:bg-[#1b1c20]/80"
+          class="pointer-events-none absolute inset-0 z-25 rounded-[20px] bg-white/80 backdrop-blur-xl dark:bg-kubo-surface/80"
         ></div>
       </Transition>
 
@@ -445,9 +445,9 @@ function handleResizePointerDown(event: PointerEvent) {
               <span class="font-mono-tabular text-xl font-bold tracking-tight text-zinc-950 dark:text-white">{{ timeText }}</span>
               <p class="mt-0.5 text-[10px] text-zinc-400">{{ dateText }}</p>
             </div>
-            <div class="min-w-0 flex-1 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]">
+            <div class="min-w-0 flex-1 rounded-xl bg-kubo-inset px-2.5 py-1.5">
               <template v-if="courseState.current || courseState.next">
-                <p class="truncate text-[10px] font-medium" :class="courseState.status === 'in-class' ? 'text-[#02A3FE]' : 'text-zinc-500 dark:text-zinc-400'">
+                <p class="truncate text-[10px] font-medium" :class="courseState.status === 'in-class' ? 'text-kubo-accent-ink' : 'text-zinc-500 dark:text-zinc-400'">
                   {{ courseState.status === 'in-class' ? t('card.inProgress') : t('card.nextClass') }}
                   · {{ courseState.current?.endTime || courseState.next?.startTime }}
                 </p>
@@ -478,12 +478,12 @@ function handleResizePointerDown(event: PointerEvent) {
           </div>
 
           <div class="space-y-1.5">
-            <div v-if="courseState.current || courseState.next" class="rounded-xl bg-[#f7f7f5] dark:bg-[#27282e]" :class="presetId === 'sm' ? 'p-2' : 'p-2.5'">
+            <div v-if="courseState.current || courseState.next" class="rounded-xl bg-kubo-inset" :class="presetId === 'sm' ? 'p-2' : 'p-2.5'">
               <template v-if="courseState.status === 'in-class' && courseState.current">
-                <p class="truncate text-[10px] font-medium text-[#02A3FE]">{{ courseState.current.endTime }}</p>
+                <p class="truncate text-[10px] font-medium text-kubo-accent-ink">{{ courseState.current.endTime }}</p>
                 <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ courseState.current.title }}</p>
                 <div v-if="isTallOrLarge" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
-                  <div class="h-full rounded-full bg-[#02A3FE]" :style="{ width: `${clockProgressPct}%` }"></div>
+                  <div class="h-full rounded-full bg-kubo-accent" :style="{ width: `${clockProgressPct}%` }"></div>
                 </div>
                 <p v-if="courseState.current.location && presetId !== 'sm'" class="mt-1 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                   {{ courseState.current.location }}
@@ -538,7 +538,7 @@ function handleResizePointerDown(event: PointerEvent) {
       :aria-label="t('card.resizeCard')"
       style="touch-action: none"
       class="absolute right-0 bottom-0 z-30 flex h-10 w-10 cursor-nwse-resize touch-none items-end justify-end p-0.5 transition-transform select-none hover:scale-110"
-      :class="isSelected || isResizing ? 'text-[#02A3FE]' : 'text-zinc-500 hover:text-[#02A3FE] dark:text-zinc-400'"
+      :class="isSelected || isResizing ? 'text-kubo-accent-ink' : 'text-zinc-500 hover:text-kubo-accent-ink dark:text-zinc-400'"
       @pointerdown="handleResizePointerDown"
     >
       <KuboResizeArcIcon />

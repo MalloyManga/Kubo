@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Check, Inbox } from 'lucide-vue-next'
 import type { AgentNotification } from '../../core/agent-types'
@@ -49,6 +50,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', handleDocumentClick)
   window.removeEventListener('keydown', handleEscape)
 })
+const { t } = useI18n()
 </script>
 
 <template>
@@ -56,7 +58,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       data-testid="desktop-inbox-trigger"
-      aria-label="打开收件箱"
+      :aria-label="t('inbox.open')"
       :aria-expanded="open"
       class="kubo-glass relative flex h-[42px] w-[42px] items-center justify-center rounded-full text-zinc-700 transition hover:scale-[1.04] hover:text-zinc-950 active:scale-95 dark:text-zinc-200 dark:hover:text-white"
       @click="open = !open"
@@ -64,7 +66,7 @@ onBeforeUnmount(() => {
       <Inbox class="h-4.5 w-4.5" />
       <span
         v-if="unreadCount > 0"
-        class="absolute -top-0.5 -right-0.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-[#02A3FE] px-1 text-[10px] font-bold text-white tabular-nums"
+        class="absolute -top-0.5 -right-0.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-kubo-accent-solid px-1 text-[10px] font-bold text-white tabular-nums"
       >
         {{ unreadCount > 9 ? '9+' : unreadCount }}
       </span>
@@ -86,22 +88,22 @@ onBeforeUnmount(() => {
         <div class="flex items-center justify-between pb-3 border-b border-zinc-900/6 dark:border-white/10">
           <div>
             <h3 class="text-sm font-semibold text-zinc-900 dark:text-white">Inbox</h3>
-            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">Kubor 主动提醒与持续关注动态</p>
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">{{ t('inbox.desktopSubtitle') }}</p>
           </div>
           <button
             v-if="unreadCount > 0"
             type="button"
-            class="text-xs font-medium text-[#02A3FE] hover:underline"
+            class="text-xs font-medium text-kubo-accent-ink hover:underline"
             @click="emit('mark-all-read')"
           >
-            全部已读
+            {{ t('inbox.markAllRead') }}
           </button>
         </div>
 
         <div v-if="sortedNotifications.length === 0" class="py-10 text-center">
           <Inbox class="mx-auto h-6 w-6 text-zinc-300 dark:text-zinc-600" />
-          <p class="mt-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">暂无主动提醒</p>
-          <p class="mt-0.5 text-[11px] text-zinc-400">添加课表或关注网页后，更新会同步到这里</p>
+          <p class="mt-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ t('inbox.desktopEmpty') }}</p>
+          <p class="mt-0.5 text-[11px] text-zinc-400">{{ t('inbox.desktopEmptyHint') }}</p>
         </div>
 
         <div v-else class="max-h-72 overflow-y-auto divide-y divide-zinc-900/6 dark:divide-white/8">
@@ -114,7 +116,7 @@ onBeforeUnmount(() => {
           >
             <div class="flex items-start justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
-                <span v-if="!note.read" class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#02A3FE]"></span>
+                <span v-if="!note.read" class="h-1.5 w-1.5 shrink-0 rounded-full bg-kubo-accent"></span>
                 <h4 class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ note.title }}</h4>
               </div>
               <time class="shrink-0 font-mono-tabular text-[10px] text-zinc-400">
@@ -123,7 +125,7 @@ onBeforeUnmount(() => {
             </div>
             <p class="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{{ note.body }}</p>
             <div v-if="note.read" class="mt-1 inline-flex items-center gap-1 text-[10px] text-zinc-400">
-              <Check class="h-3 w-3" /> 已读
+              <Check class="h-3 w-3" /> {{ t('inbox.read') }}
             </div>
           </article>
         </div>

@@ -18,7 +18,8 @@
     "auto": "自动",
     "system": "系统",
     "language": "语言",
-    "appearance": "外观"
+    "appearance": "外观",
+    "me": "我"
   },
   "nav": {
     "home": "首页",
@@ -298,26 +299,16 @@
     "sync": "同步",
     "signOut": "退出",
     "signingOut": "退出中…",
-    "analysisDepth": "截图与图片理解深度",
-    "basic": "基础",
-    "standard": "标准",
-    "advanced": "进阶",
     "notifications": "后台推送通知",
     "enableNotifications": "开启通知",
     "previewDisabled": "预览未启用",
-    "modelConnection": "大模型服务连接",
-    "modelDescription": "配置本地 LM Studio 或云端 DeepSeek 模型参数",
-    "modelSource": "模型来源",
-    "deepseekCloud": "DeepSeek（云端）",
-    "lmstudioLocal": "LM Studio（本地）",
-    "modelId": "模型 ID",
-    "baseUrl": "服务地址",
-    "apiKey": "API Key（当前会话）",
     "localSpace": "本地空间 · {count} 张卡片",
     "cloudSynced": "已同步云端",
     "accountConnected": "账号已连接",
     "identityFallback": "Personal Learning Agent · 住在画布里的个人学习伙伴",
-    "soulFallback": "直接、克制、像朋友一样自然沟通，尊重你的画布留白。"
+    "soulFallback": "直接、克制、像朋友一样自然沟通，尊重你的画布留白。",
+    "cancel": "取消",
+    "workspaceNamePlaceholder": "{name} 的 Workspace"
   },
   "canvas": {
     "label": "Kubo 学习画布",
@@ -344,7 +335,6 @@
     "handwritingCard": "手写笔记",
     "addLink": "放入链接",
     "addImage": "放入图片",
-    "captureImage": "截取或识别图片",
     "adjustCards": "调整卡片大小与删除",
     "exitAdjust": "退出调整卡片",
     "createWorkspace": "创建工作区",
@@ -355,7 +345,8 @@
     "followTitle": "已持续关注 {title}",
     "operateAdd": "添加对象或调整卡片",
     "operateSaveExit": "保存并退出 Operate Widgets",
-    "operateExit": "退出 Operate Widgets"
+    "operateExit": "退出 Operate Widgets",
+    "cardTitle": "卡片标题"
   },
   "card": {
     "schedule": "课表",
@@ -396,6 +387,71 @@
     "follow": "加入持续关注",
     "deleteCard": "删除 {title}",
     "resizeCard": "选择或调整卡片预设尺寸"
+  },
+  "editor": {
+    "heading": "卡片详情",
+    "dialogLabel": "编辑卡片详情",
+    "close": "关闭编辑",
+    "title": "标题",
+    "displayVariant": "显示形态",
+    "contributionsSmall": "贡献绿墙 · 小",
+    "contributionsLarge": "贡献绿墙 · 大",
+    "prCount": "PR 数量",
+    "prListMedium": "PR 列表 · 中",
+    "prListLarge": "PR 列表 · 大",
+    "courseList": "课程列表（{count}）",
+    "addCourse": "添加课程",
+    "noCourses": "暂无课程，点击右上角添加。",
+    "courseNamePlaceholder": "课程名称",
+    "removeCourse": "删除该课程",
+    "locationPlaceholder": "地点 / 教室（可选）",
+    "newCourse": "新课程",
+    "untitledCourse": "未命名课程",
+    "todoNote": "备注 / 截止说明",
+    "todoNotePlaceholder": "例如：本周五前完成 3 章精读",
+    "todoList": "待办事项（{count}）",
+    "addTodo": "添加待办",
+    "removeTodo": "删除待办",
+    "newTodo": "新的待办",
+    "noteBody": "笔记正文",
+    "notePlaceholder": "写下重点、想法或课堂速记…",
+    "linkUrl": "链接地址",
+    "linkDescription": "链接说明（可选）",
+    "linkDescriptionPlaceholder": "写下这个链接的重点…",
+    "image": "图片",
+    "uploadImage": "上传图片",
+    "replaceImage": "更换图片",
+    "remove": "移除",
+    "imageDescription": "图片说明（可选）",
+    "imageDescriptionPlaceholder": "写下图片的重点…",
+    "cancel": "取消",
+    "save": "保存内容"
+  },
+  "picker": {
+    "cardTypes": "卡片类型",
+    "searchTypes": "搜索卡片类型",
+    "search": "搜索",
+    "sampleNoteText": "记录今天最重要的概念。",
+    "sampleImageTitle": "图片",
+    "contributionsSmall": "绿墙 · 小",
+    "contributionsLarge": "绿墙 · 大",
+    "prCount": "PR 数量",
+    "prListMedium": "PR 列表 · 中",
+    "prListLarge": "PR 列表 · 大",
+    "sampleLinkTitle": "学习链接"
+  },
+  "cardModal": {
+    "titlePlaceholder": "标题",
+    "close": "关闭",
+    "markdownPlaceholder": "用 Markdown 写下笔记…",
+    "addTodo": "添加待办",
+    "periodTime": "节次 / 时间",
+    "courseNamePlaceholder": "课程名称",
+    "classroomPlaceholder": "教室",
+    "periodFrom": "第",
+    "periodTo": "到",
+    "periodUnit": "节",
+    "delete": "删除"
   },
   "weekday": {
     "1": "周一",
@@ -449,13 +505,18 @@
       "unavailableBody": "当前设备没有可用的系统语音识别服务，暂时无法使用语音输入；你仍可直接键入内容。",
       "permissionBody": "请允许 Kubo 使用麦克风权限后再试。",
       "noMatchBody": "没有听清刚才的内容，再长按试一次吧。"
-    }
+    },
+    "suggestOrganize": "整理画布上的对象",
+    "suggestPlan": "根据课表规划今日学习",
+    "suggestGoal": "添加目标：完成本周核心复盘",
+    "suggestSummarize": "总结画布里的学习材料",
+    "promptSchedule": "帮我建一份本周课表",
+    "promptReading": "添加目标：完成本周核心阅读",
+    "promptOrganize": "整理一下我现在的画布"
   },
   "feedback": {
     "processing": "Kubor 正在处理…",
-    "organizing": "Kubor 正在整理…",
-    "understanding": "Kubor 正在理解图片…",
-    "parsed": "已解析并加入画布"
+    "organizing": "Kubor 正在整理…"
   },
   "help": {
     "back": "返回",
@@ -480,9 +541,6 @@
     "addSourceFailed": "无法添加来源。",
     "scanFailed": "来源检查失败，请稍后重试。",
     "allRead": "已全部标为已读",
-    "captureStartFailed": "无法启动屏幕截取。",
-    "captureFailed": "屏幕截取失败。",
-    "analysisFailed": "分析失败。",
     "workspaceSaveFailed": "当前更改无法保存在此设备，请尝试更小的图片或清理浏览器存储。",
     "workspaceConflict": "画布已在其他设备更新，本地卡片已保留。",
     "workspaceTooLarge": "画布内容过大，无法同步；本地使用不受影响。",
@@ -514,5 +572,56 @@
     "noExcerpts": "圈选笔记后可保存摘录",
     "recognizeFailed": "圈选识别失败，请稍后重试",
     "tabletHint": "手写编辑仅在平板模式开放"
+  },
+  "inbox": {
+    "label": "Kubor 收件箱",
+    "open": "打开收件箱",
+    "mobileSubtitle": "Kubor 的主动学习提醒与关注更新，左右滑动可切换回画布",
+    "desktopSubtitle": "Kubor 主动提醒与持续关注动态",
+    "markAllRead": "全部已读",
+    "mobileEmpty": "暂无 Kubor 主动消息",
+    "mobileEmptyHint": "添加课表或在画布上持续关注网页后，更新会出现在这里。",
+    "desktopEmpty": "暂无主动提醒",
+    "desktopEmptyHint": "添加课表或关注网页后，更新会同步到这里",
+    "read": "已读"
+  },
+  "tools": {
+    "get_workspace_card_ids": "读取工作区",
+    "read_card_content": "读取卡片",
+    "read_card_image": "读取图片",
+    "monitor_link": "盯梢链接",
+    "create_card": "创建卡片",
+    "update_card": "编辑卡片"
+  },
+  "window": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭"
+  },
+  "orb": {
+    "open": "打开 Kubor 对话",
+    "collapse": "收起 Kubor 对话"
+  },
+  "link": {
+    "remove": "移除链接"
+  },
+  "preset": {
+    "xs": "2×1 小卡",
+    "sm": "2×2 方卡",
+    "strip": "4×1 横条",
+    "md": "4×2 宽卡",
+    "tall": "2×3 竖卡",
+    "lg": "4×4 大卡"
+  },
+  "cardDefault": {
+    "schedule": "本周课表",
+    "clockCourse": "时间与当前课程",
+    "todo": "待办",
+    "note": "随手笔记",
+    "link": "链接",
+    "image": "图片",
+    "github": "GitHub",
+    "handwriting": "手写笔记"
   }
 }

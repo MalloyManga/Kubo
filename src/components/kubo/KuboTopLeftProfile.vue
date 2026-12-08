@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
           class="flex min-h-[40px] w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
           @click="menuOpen = false; emit('openPricing')"
         >
-          <Sparkles class="h-4 w-4 text-[#02A3FE]" />
+          <Sparkles class="h-4 w-4 text-kubo-accent-ink" />
           <span>{{ t('nav.pricing') }}</span>
         </button>
         <button

@@ -53,7 +53,7 @@ onBeforeUnmount(() => {
       leave-active-class="transition duration-160 ease-in" leave-from-class="opacity-100 translate-y-0 scale-100"
       leave-to-class="opacity-0 translate-y-3 scale-[0.98]">
       <section v-if="open" data-testid="kubo-help-support-page" :aria-label="t('help.title')"
-        class="fixed inset-0 z-50 overflow-y-auto bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100">
+        class="fixed inset-0 z-50 overflow-y-auto bg-kubo-bg text-zinc-900 dark:text-zinc-100">
         <!-- Top-Left Return Button -->
         <header class="sticky top-0 z-10 flex items-center justify-between px-5 py-4">
           <button type="button" data-testid="support-back-button" :aria-label="t('help.back')"
@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
         <div class="mx-auto max-w-2xl px-6 pt-4 pb-16">
           <!-- Help Hero -->
           <div class="pb-8 border-b border-zinc-900/8 dark:border-white/10">
-            <p class="text-xs font-medium tracking-wide text-[#02A3FE]">Kubo</p>
+            <p class="text-xs font-medium tracking-wide text-kubo-accent-ink">Kubo</p>
             <h1 class="mt-2 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
               {{ t('help.title') }}
             </h1>
@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
           <div class="divide-y divide-zinc-900/8 dark:divide-white/10">
             <div class="flex items-start gap-4 py-6">
               <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-kubo-accent/10 text-kubo-accent-ink dark:bg-kubo-accent/15">
                 <Layers class="h-5 w-5" />
               </div>
               <div>
@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
 
             <div class="flex items-start gap-4 py-6">
               <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-kubo-accent/10 text-kubo-accent-ink dark:bg-kubo-accent/15">
                 <Sparkles class="h-5 w-5" />
               </div>
               <div>
@@ -113,20 +113,20 @@ onBeforeUnmount(() => {
             <div class="flex items-center justify-between py-2 text-xs">
               <span class="text-zinc-500 dark:text-zinc-400">User ID</span>
               <button type="button"
-                class="inline-flex items-center gap-2 font-mono-tabular font-medium text-zinc-800 hover:text-[#02A3FE] dark:text-zinc-200"
+                class="inline-flex items-center gap-2 font-mono-tabular font-medium text-zinc-800 hover:text-kubo-accent-ink dark:text-zinc-200"
                 @click="copyValue('userId', userId)">
                 <span>{{ userId }}</span>
-                <Check v-if="copied === 'userId'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+                <Check v-if="copied === 'userId'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
                 <Copy v-else class="h-3.5 w-3.5 text-zinc-400" />
               </button>
             </div>
             <div class="flex items-center justify-between py-2 text-xs">
               <span class="text-zinc-500 dark:text-zinc-400">Workspace ID</span>
               <button type="button"
-                class="inline-flex items-center gap-2 font-mono-tabular font-medium text-zinc-800 hover:text-[#02A3FE] dark:text-zinc-200"
+                class="inline-flex items-center gap-2 font-mono-tabular font-medium text-zinc-800 hover:text-kubo-accent-ink dark:text-zinc-200"
                 @click="copyValue('spaceId', spaceId)">
                 <span>{{ spaceId }}</span>
-                <Check v-if="copied === 'spaceId'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+                <Check v-if="copied === 'spaceId'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
                 <Copy v-else class="h-3.5 w-3.5 text-zinc-400" />
               </button>
             </div>

@@ -18,7 +18,8 @@
     "auto": "Auto",
     "system": "System",
     "language": "Language",
-    "appearance": "Appearance"
+    "appearance": "Appearance",
+    "me": "Me"
   },
   "nav": {
     "home": "Home",
@@ -298,26 +299,16 @@
     "sync": "Sync",
     "signOut": "Sign out",
     "signingOut": "Signing out…",
-    "analysisDepth": "Screenshot & image understanding",
-    "basic": "Basic",
-    "standard": "Standard",
-    "advanced": "Advanced",
     "notifications": "Background notifications",
     "enableNotifications": "Enable notifications",
     "previewDisabled": "Preview unavailable",
-    "modelConnection": "Model connection",
-    "modelDescription": "Configure local LM Studio or cloud DeepSeek parameters.",
-    "modelSource": "Model provider",
-    "deepseekCloud": "DeepSeek (cloud)",
-    "lmstudioLocal": "LM Studio (local)",
-    "modelId": "Model ID",
-    "baseUrl": "Service URL",
-    "apiKey": "API key (current session)",
     "localSpace": "Local space · {count} cards",
     "cloudSynced": "Synced to cloud",
     "accountConnected": "Account connected",
     "identityFallback": "Personal Learning Agent · a learning companion that lives on your canvas",
-    "soulFallback": "Direct, restrained, and natural like a friend, with respect for the space on your canvas."
+    "soulFallback": "Direct, restrained, and natural like a friend, with respect for the space on your canvas.",
+    "cancel": "Cancel",
+    "workspaceNamePlaceholder": "{name}'s Workspace"
   },
   "canvas": {
     "label": "Kubo learning canvas",
@@ -344,7 +335,6 @@
     "handwritingCard": "Handwriting",
     "addLink": "Add link",
     "addImage": "Add image",
-    "captureImage": "Capture or recognize an image",
     "adjustCards": "Adjust card size and delete",
     "exitAdjust": "Exit card adjustment",
     "createWorkspace": "Create workspace",
@@ -355,7 +345,8 @@
     "followTitle": "Following {title}",
     "operateAdd": "Add objects or adjust cards",
     "operateSaveExit": "Save and exit Operate Widgets",
-    "operateExit": "Exit Operate Widgets"
+    "operateExit": "Exit Operate Widgets",
+    "cardTitle": "Card title"
   },
   "card": {
     "schedule": "Schedule",
@@ -396,6 +387,71 @@
     "follow": "Follow updates",
     "deleteCard": "Delete {title}",
     "resizeCard": "Choose or adjust card size presets"
+  },
+  "editor": {
+    "heading": "CARD DETAILS",
+    "dialogLabel": "Edit card details",
+    "close": "Close editor",
+    "title": "Title",
+    "displayVariant": "Display variant",
+    "contributionsSmall": "Contributions · Small",
+    "contributionsLarge": "Contributions · Large",
+    "prCount": "PR count",
+    "prListMedium": "PR list · Medium",
+    "prListLarge": "PR list · Large",
+    "courseList": "Classes ({count})",
+    "addCourse": "Add class",
+    "noCourses": "No classes yet. Add one with the button above.",
+    "courseNamePlaceholder": "Class name",
+    "removeCourse": "Remove this class",
+    "locationPlaceholder": "Location / room (optional)",
+    "newCourse": "New class",
+    "untitledCourse": "Untitled class",
+    "todoNote": "Note / due description",
+    "todoNotePlaceholder": "e.g. Finish 3 chapters before Friday",
+    "todoList": "Todo items ({count})",
+    "addTodo": "Add item",
+    "removeTodo": "Remove item",
+    "newTodo": "New todo",
+    "noteBody": "Note body",
+    "notePlaceholder": "Write key points, ideas, or class notes…",
+    "linkUrl": "Link URL",
+    "linkDescription": "Link description (optional)",
+    "linkDescriptionPlaceholder": "Write what matters about this link…",
+    "image": "Image",
+    "uploadImage": "Upload image",
+    "replaceImage": "Replace image",
+    "remove": "Remove",
+    "imageDescription": "Image description (optional)",
+    "imageDescriptionPlaceholder": "Write what matters about this image…",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "picker": {
+    "cardTypes": "Card types",
+    "searchTypes": "Search card types",
+    "search": "Search",
+    "sampleNoteText": "Note the most important concept of the day.",
+    "sampleImageTitle": "Image",
+    "contributionsSmall": "Contributions · Small",
+    "contributionsLarge": "Contributions · Large",
+    "prCount": "PR count",
+    "prListMedium": "PR list · Medium",
+    "prListLarge": "PR list · Large",
+    "sampleLinkTitle": "Study link"
+  },
+  "cardModal": {
+    "titlePlaceholder": "Title",
+    "close": "Close",
+    "markdownPlaceholder": "Write your note in Markdown…",
+    "addTodo": "Add item",
+    "periodTime": "Period / time",
+    "courseNamePlaceholder": "Class name",
+    "classroomPlaceholder": "Classroom",
+    "periodFrom": "Period",
+    "periodTo": "to",
+    "periodUnit": "",
+    "delete": "Delete"
   },
   "weekday": {
     "1": "Mon",
@@ -449,13 +505,18 @@
       "unavailableBody": "No system speech recognition service is available on this device, so voice input is unavailable. You can keep typing normally.",
       "permissionBody": "Allow microphone access for Kubo and try again.",
       "noMatchBody": "Didn’t catch any speech—hold the input box to try again."
-    }
+    },
+    "suggestOrganize": "Organize objects on the canvas",
+    "suggestPlan": "Plan today from my schedule",
+    "suggestGoal": "Add goal: finish this week's core review",
+    "suggestSummarize": "Summarize the study materials on the canvas",
+    "promptSchedule": "Build my schedule for this week",
+    "promptReading": "Add goal: finish this week's core reading",
+    "promptOrganize": "Tidy up my current canvas"
   },
   "feedback": {
     "processing": "Kubor is working…",
-    "organizing": "Kubor is organizing…",
-    "understanding": "Kubor is understanding the image…",
-    "parsed": "Parsed and added to the canvas"
+    "organizing": "Kubor is organizing…"
   },
   "help": {
     "back": "Back",
@@ -480,9 +541,6 @@
     "addSourceFailed": "Could not add the source.",
     "scanFailed": "Could not check sources. Try again later.",
     "allRead": "All notifications marked as read",
-    "captureStartFailed": "Could not start screen capture.",
-    "captureFailed": "Screen capture failed.",
-    "analysisFailed": "Analysis failed.",
     "workspaceSaveFailed": "Could not save this change on the device. Try a smaller image or free up browser storage.",
     "workspaceConflict": "Canvas changed on another device. Your local cards were kept.",
     "workspaceTooLarge": "This canvas is too large to sync. Local use is unaffected.",
@@ -514,5 +572,56 @@
     "noExcerpts": "Circle-select notes to save excerpts",
     "recognizeFailed": "Recognition failed. Please try again.",
     "tabletHint": "Handwriting editing is available on Tablet mode only."
+  },
+  "inbox": {
+    "label": "Kubor inbox",
+    "open": "Open inbox",
+    "mobileSubtitle": "Proactive study reminders and follow updates from Kubor. Swipe left or right to return to the canvas.",
+    "desktopSubtitle": "Proactive reminders and follow updates from Kubor",
+    "markAllRead": "Mark all read",
+    "mobileEmpty": "No proactive messages from Kubor",
+    "mobileEmptyHint": "Updates appear here after you add a schedule or keep following a page on the canvas.",
+    "desktopEmpty": "No proactive reminders",
+    "desktopEmptyHint": "Updates sync here after you add a schedule or follow a page",
+    "read": "Read"
+  },
+  "tools": {
+    "get_workspace_card_ids": "Read workspace",
+    "read_card_content": "Read card",
+    "read_card_image": "Read image",
+    "monitor_link": "Watch link",
+    "create_card": "Create card",
+    "update_card": "Edit card"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
+  },
+  "orb": {
+    "open": "Open Kubor chat",
+    "collapse": "Collapse Kubor chat"
+  },
+  "link": {
+    "remove": "Remove link"
+  },
+  "preset": {
+    "xs": "2×1 Small",
+    "sm": "2×2 Square",
+    "strip": "4×1 Strip",
+    "md": "4×2 Wide",
+    "tall": "2×3 Tall",
+    "lg": "4×4 Large"
+  },
+  "cardDefault": {
+    "schedule": "This week",
+    "clockCourse": "Time & current class",
+    "todo": "Todo",
+    "note": "Quick note",
+    "link": "Link",
+    "image": "Image",
+    "github": "GitHub",
+    "handwriting": "Handwriting"
   }
 }

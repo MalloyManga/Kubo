@@ -73,16 +73,16 @@ function sampleCard(type: CanvasCardType, presetId?: CardSizePresetId, variant?:
   }
   if (presetId) overrides.sizePreset = presetId
   if (type === 'note') {
-    overrides.title = '随手笔记'
-    overrides.noteText = '记录今天最重要的概念。'
+    overrides.title = t('card.note')
+    overrides.noteText = t('picker.sampleNoteText')
   }
   if (type === 'link') {
-    overrides.title = '学习链接'
+    overrides.title = t('picker.sampleLinkTitle')
     overrides.linkUrl = 'https://example.com'
   }
-  if (type === 'image') overrides.title = '图片'
+  if (type === 'image') overrides.title = t('picker.sampleImageTitle')
   if (type === 'handwriting') {
-    overrides.title = t('card.handwriting')
+    overrides.title = t('cardDefault.handwriting')
     overrides.handwritingData = {
       version: 1,
       width: 1200,
@@ -108,6 +108,9 @@ function sampleCard(type: CanvasCardType, presetId?: CardSizePresetId, variant?:
       { id: 'preview-2', title: 'Fix mobile gestures', url: 'https://github.com/MalloyManga/Kubo/pull/2', repository: 'MalloyManga/Kubo', state: 'merged', updatedAt: '2026-11-28T00:00:00Z' }
     ]
   }
+  overrides.title ??= t(`cardDefault.${
+    type === 'clock-course' ? 'clockCourse' : type
+  }`)
   return createCanvasCard(type, overrides)
 }
 
@@ -115,17 +118,20 @@ const previews = computed(() => {
   if (selectedType.value === 'github') {
     return Object.entries(GITHUB_WIDGET_VARIANTS).map(([variant, size]) => ({
       key: variant,
-      label: variant === 'contributions-small' ? '绿墙 · 小'
-        : variant === 'contributions-large' ? '绿墙 · 大'
-          : variant === 'pr-count' ? 'PR 数量'
-            : variant === 'pr-list-medium' ? 'PR 列表 · 中' : 'PR 列表 · 大',
+      label: t({
+        'contributions-small': 'picker.contributionsSmall',
+        'contributions-large': 'picker.contributionsLarge',
+        'pr-count': 'picker.prCount',
+        'pr-list-medium': 'picker.prListMedium',
+        'pr-list-large': 'picker.prListLarge'
+      }[variant] ?? 'picker.prListLarge'),
       card: sampleCard('github', undefined, variant as GitHubWidgetVariant),
       size
     }))
   }
   return CARD_SIZE_PRESETS.map((preset) => ({
     key: preset.id,
-    label: preset.label,
+    label: t(preset.labelKey),
     card: sampleCard(selectedType.value, preset.id),
     size: preset
   }))
@@ -163,15 +169,15 @@ function choose(type: CanvasCardType, overrides?: Record<string, unknown>) {
       </header>
 
       <div class="flex min-h-0 flex-1">
-        <nav class="flex w-[124px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-zinc-900/8 px-2 py-2 sm:w-[168px] dark:border-white/10" aria-label="卡片类型">
+        <nav class="flex w-[124px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-zinc-900/8 px-2 py-2 sm:w-[168px] dark:border-white/10" :aria-label="t('picker.cardTypes')">
           <div class="relative mb-1">
             <input
               v-model="searchQuery"
               type="search"
               data-testid="widget-search"
-              aria-label="搜索卡片类型"
-              placeholder="搜索"
-              class="h-9 w-full rounded-xl bg-white/70 pr-2 pl-7 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-white/8 dark:text-zinc-100"
+              :aria-label="t('picker.searchTypes')"
+              :placeholder="t('picker.search')"
+              class="h-9 w-full rounded-xl bg-white/70 pr-2 pl-7 text-xs text-zinc-900 outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-kubo-accent/30 dark:bg-white/8 dark:text-zinc-100"
             />
             <svg class="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="11" cy="11" r="7"></circle>
@@ -184,7 +190,7 @@ function choose(type: CanvasCardType, overrides?: Record<string, unknown>) {
             type="button"
             :data-testid="`widget-type-${item.type}`"
             class="flex min-h-10 items-center gap-2 rounded-2xl px-2.5 text-left text-xs font-medium transition"
-            :class="selectedType === item.type ? 'bg-[#02A3FE]/12 text-[#0288da] dark:text-[#52bcff]' : 'text-zinc-600 hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-white/8'"
+            :class="selectedType === item.type ? 'bg-kubo-accent/12 text-kubo-accent-ink' : 'text-zinc-600 hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-white/8'"
             @click="selectedType = item.type"
           >
             <component :is="item.icon" class="h-4 w-4 shrink-0" />
@@ -197,7 +203,7 @@ function choose(type: CanvasCardType, overrides?: Record<string, unknown>) {
               data-testid="toggle-kubo-workspace"
               :aria-pressed="workspaceActive"
               class="flex min-h-10 items-center gap-2 rounded-2xl px-2.5 text-left text-xs font-semibold transition"
-              :class="workspaceActive ? 'bg-[#02A3FE] text-white' : 'text-zinc-600 hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-white/8'"
+              :class="workspaceActive ? 'bg-kubo-accent text-white' : 'text-zinc-600 hover:bg-white/60 dark:text-zinc-300 dark:hover:bg-white/8'"
               @click="emit('toggle-workspace')"
             >
               <Frame class="h-4 w-4 shrink-0" />
@@ -215,7 +221,7 @@ function choose(type: CanvasCardType, overrides?: Record<string, unknown>) {
               role="button"
               tabindex="0"
               :data-testid="`widget-preset-${preview.key}`"
-              class="group flex w-full max-w-[420px] flex-col items-center gap-2 rounded-2xl p-1.5 transition hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#02A3FE] dark:hover:bg-white/8"
+              class="group flex w-full max-w-[420px] flex-col items-center gap-2 rounded-2xl p-1.5 transition hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kubo-accent dark:hover:bg-white/8"
               @click="choose(selectedType, selectedType === 'github' ? { githubVariant: preview.key } : { sizePreset: preview.key })"
               @keydown.enter.prevent="choose(selectedType, selectedType === 'github' ? { githubVariant: preview.key } : { sizePreset: preview.key })"
               @keydown.space.prevent="choose(selectedType, selectedType === 'github' ? { githubVariant: preview.key } : { sizePreset: preview.key })"

@@ -436,28 +436,28 @@ onBeforeUnmount(() => {
     <template v-if="phase === 'idle'">
       <Transition name="snake-avatar">
         <button v-if="avatarCell" type="button" :data-testid="KUBO_TEST_IDS.snakeAvatar" aria-label="Kubor"
-          class="group pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full bg-[#02A3FE] shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_5px_14px_rgba(2,163,254,0.38)] transition-transform duration-200 hover:scale-125 active:scale-95"
+          class="group pointer-events-auto absolute flex h-5 w-5 items-center justify-center rounded-full bg-kubo-accent shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_5px_14px_rgba(2,163,254,0.38)] transition-transform duration-200 hover:scale-125 active:scale-95"
           :style="avatarStyle" @pointerdown.stop @click.stop="startGame">
-          <span class="h-3.5 w-3.5 rounded-full bg-[#02A3FE] shadow-[0_0_14px_rgba(2,163,254,0.95)]"></span>
+          <span class="h-3.5 w-3.5 rounded-full bg-kubo-accent shadow-[0_0_14px_rgba(2,163,254,0.95)]"></span>
         </button>
       </Transition>
     </template>
 
     <template v-else-if="game && board">
       <div v-if="game?.food" data-testid="kubo-snake-food"
-        class="absolute h-3 w-3 rounded-full bg-[#02A3FE] shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_0_16px_rgba(2,163,254,0.55)]"
+        class="absolute h-3 w-3 rounded-full bg-kubo-accent shadow-[0_0_0_4px_rgba(2,163,254,0.12),0_0_16px_rgba(2,163,254,0.55)]"
         :style="foodStyle"></div>
 
       <div v-for="(segment, index) in visibleSnake" :key="index"
         :data-testid="index === 0 ? 'kubo-snake-head' : 'kubo-snake-body'"
         class="absolute flex items-center justify-center transition-[left,top] duration-100 ease-linear" :class="[
           index === 0 ? 'h-5 w-5 rounded-full' : 'h-4 w-4 rounded-[5px]',
-          phase !== 'dying' ? 'bg-[#02A3FE] shadow-[0_3px_10px_rgba(2,163,254,0.28)]' : '',
+          phase !== 'dying' ? 'bg-kubo-accent shadow-[0_3px_10px_rgba(2,163,254,0.28)]' : '',
           phase === 'intro' && !reducedMotion ? 'snake-segment-grow' : '',
           phase === 'dying' ? 'snake-segment-die bg-zinc-400 shadow-none' : ''
         ]" :style="segmentStyle(segment, index)">
         <span v-if="index === 0"
-          class="h-3.5 w-3.5 rounded-full bg-[#02A3FE] shadow-[0_0_12px_rgba(2,163,254,0.95)] transition-[filter] duration-200"
+          class="h-3.5 w-3.5 rounded-full bg-kubo-accent shadow-[0_0_12px_rgba(2,163,254,0.95)] transition-[filter] duration-200"
           :class="{ grayscale: phase === 'dying' }"></span>
       </div>
     </template>

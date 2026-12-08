@@ -40,7 +40,7 @@ function formatDueAt(value?: string | null) {
       </span>
       <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
         <div
-          class="h-full rounded-full bg-[#02A3FE] transition-all duration-300"
+          class="h-full rounded-full bg-kubo-accent transition-all duration-300"
           :style="{ width: `${goalProgress.pct}%` }"
         ></div>
       </div>
@@ -53,7 +53,7 @@ function formatDueAt(value?: string | null) {
           data-todo-toggle
           :aria-pressed="nextTodoItem.done"
           class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border"
-          :class="nextTodoItem.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+          :class="nextTodoItem.done ? 'border-kubo-accent bg-kubo-accent text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-kubo-surface'"
           @click.stop="emit('toggle-item', nextTodoItem.id)"
         >
           <Check v-if="nextTodoItem.done" class="h-2.5 w-2.5" />
@@ -65,14 +65,14 @@ function formatDueAt(value?: string | null) {
     <template v-else-if="presetId === 'strip'">
       <div
         v-if="nextTodoItem"
-        class="flex w-full items-center gap-2 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 text-left dark:bg-[#27282e]"
+        class="flex w-full items-center gap-2 rounded-xl bg-kubo-inset px-2.5 py-1.5 text-left"
       >
         <button
           type="button"
           data-todo-toggle
           :aria-pressed="nextTodoItem.done"
           class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors"
-          :class="nextTodoItem.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+          :class="nextTodoItem.done ? 'border-kubo-accent bg-kubo-accent text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-kubo-surface'"
           @click.stop="emit('toggle-item', nextTodoItem.id)"
         >
           <Check v-if="nextTodoItem.done" class="h-2.5 w-2.5" />
@@ -92,7 +92,7 @@ function formatDueAt(value?: string | null) {
           v-for="item in visibleGoalItems"
           :key="item.id"
           class="flex min-h-0 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
-          :class="presetId === 'md' ? 'bg-[#f7f7f5] dark:bg-[#27282e]' : 'flex-1 border-b border-zinc-900/6 last:border-b-0 dark:border-white/8'"
+          :class="presetId === 'md' ? 'bg-kubo-inset' : 'flex-1 border-b border-zinc-900/6 last:border-b-0 dark:border-white/8'"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2 text-left">
             <button
@@ -100,7 +100,7 @@ function formatDueAt(value?: string | null) {
               data-todo-toggle
               :aria-pressed="item.done"
               class="flex h-4 w-4 shrink-0 items-center justify-center rounded border"
-              :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+              :class="item.done ? 'border-kubo-accent bg-kubo-accent text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-kubo-surface'"
               @click.stop="emit('toggle-item', item.id)"
             >
               <Check v-if="item.done" class="h-3 w-3" />

@@ -20,8 +20,8 @@ const scheduleView = computed(() => getScheduleWidgetView(props.card.scheduleEnt
       <template v-if="card.type === 'schedule'">
         <!-- xs (2×1): ONLY current or single next course -->
         <template v-if="presetId === 'xs'">
-          <div v-if="scheduleView.visibleEntries[0]" class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]">
-            <p class="truncate text-[10px] font-medium text-[#02A3FE]">
+          <div v-if="scheduleView.visibleEntries[0]" class="rounded-xl bg-kubo-inset px-2.5 py-2">
+            <p class="truncate text-[10px] font-medium text-kubo-accent-ink">
               {{ scheduleView.currentEntry ? t('card.nowRunning') : t('card.nextClass') }} · {{ weekdayLabel(scheduleView.visibleEntries[0].dayOfWeek) }} {{ scheduleView.visibleEntries[0].startTime }}
             </p>
             <p class="mt-0.5 truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
@@ -40,9 +40,9 @@ const scheduleView = computed(() => getScheduleWidgetView(props.card.scheduleEnt
             <div
               v-for="(entry, idx) in scheduleView.visibleEntries"
               :key="entry.id"
-              class="min-w-0 rounded-xl bg-[#f7f7f5] px-2.5 py-1.5 dark:bg-[#27282e]"
+              class="min-w-0 rounded-xl bg-kubo-inset px-2.5 py-1.5"
             >
-              <p class="truncate text-[10px] font-medium" :class="idx === 0 && scheduleView.currentEntry ? 'text-[#02A3FE]' : 'text-zinc-500 dark:text-zinc-400'">
+              <p class="truncate text-[10px] font-medium" :class="idx === 0 && scheduleView.currentEntry ? 'text-kubo-accent-ink' : 'text-zinc-500 dark:text-zinc-400'">
                 {{ idx === 0 && scheduleView.currentEntry ? t('card.inProgress') : weekdayLabel(entry.dayOfWeek) }} · {{ entry.startTime }}
               </p>
               <p class="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">{{ entry.title }}</p>
@@ -60,7 +60,7 @@ const scheduleView = computed(() => getScheduleWidgetView(props.card.scheduleEnt
             <div
               v-for="entry in scheduleView.visibleEntries"
               :key="entry.id"
-              class="rounded-xl bg-[#f7f7f5] px-2.5 py-2 dark:bg-[#27282e]"
+              class="rounded-xl bg-kubo-inset px-2.5 py-2"
             >
               <div class="flex items-center justify-between gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
                 <span class="font-medium text-zinc-700 dark:text-zinc-300">{{ weekdayLabel(entry.dayOfWeek) }}</span>
@@ -84,7 +84,7 @@ const scheduleView = computed(() => getScheduleWidgetView(props.card.scheduleEnt
             <div
               v-for="entry in scheduleView.visibleEntries"
               :key="entry.id"
-              class="min-w-0 rounded-xl bg-[#f7f7f5] px-2.5 dark:bg-[#27282e]"
+              class="min-w-0 rounded-xl bg-kubo-inset px-2.5"
               :class="layout === 'grid' ? 'py-1.5' : 'py-2'"
             >
               <div class="flex items-center justify-between gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
@@ -111,7 +111,7 @@ const scheduleView = computed(() => getScheduleWidgetView(props.card.scheduleEnt
             <div
               v-for="entry in scheduleView.visibleEntries"
               :key="entry.id"
-              class="group/row flex items-center justify-between gap-1.5 rounded-xl bg-[#f7f7f5] px-2.5 py-1 dark:bg-[#27282e]"
+              class="group/row flex items-center justify-between gap-1.5 rounded-xl bg-kubo-inset px-2.5 py-1"
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-zinc-500 dark:text-zinc-400">

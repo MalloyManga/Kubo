@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { Copy, Minus, Square, X } from 'lucide-vue-next'
 
@@ -33,6 +34,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   unsubscribe?.()
 })
+const { t } = useI18n()
 </script>
 
 <template>
@@ -50,7 +52,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         data-testid="windows-window-minimize"
-        aria-label="最小化"
+        :aria-label="t('window.minimize')"
         class="flex h-8 w-9 items-center justify-center rounded-full text-zinc-600 transition hover:bg-white/75 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
         @click="minimize"
       >
@@ -59,7 +61,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         data-testid="windows-window-maximize"
-        :aria-label="maximized ? '还原' : '最大化'"
+        :aria-label="maximized ? t('window.restore') : t('window.maximize')"
         class="flex h-8 w-9 items-center justify-center rounded-full text-zinc-600 transition hover:bg-white/75 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-white/10 dark:hover:text-white"
         @click="toggleMaximize"
       >
@@ -69,7 +71,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         data-testid="windows-window-close"
-        aria-label="关闭"
+        :aria-label="t('window.close')"
         class="flex h-8 w-9 items-center justify-center rounded-full text-zinc-600 transition hover:bg-red-500 hover:text-white dark:text-zinc-300"
         @click="close"
       >

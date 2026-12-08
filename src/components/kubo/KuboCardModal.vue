@@ -88,7 +88,7 @@ function toggleTodo(index: number) {
 }
 
 function addTodo() {
-  emitTodo([...todoItems.value, { id: createCardId('item'), text: '新的待办', done: false }])
+  emitTodo([...todoItems.value, { id: createCardId('item'), text: t('editor.newTodo'), done: false }])
 }
 
 function removeTodo(index: number) {
@@ -129,7 +129,7 @@ function createScheduleEntry(dayOfWeek: number, periodNumber: number) {
     startPeriod: periodNumber,
     endPeriod: periodNumber,
     ...times,
-    title: '新课程',
+    title: t('editor.newCourse'),
     location: ''
   }
   selectedEntryId.value = entry.id
@@ -196,7 +196,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
 
           <section
           v-else
-          class="flex h-[86dvh] w-full flex-col overflow-hidden rounded-[28px] bg-[#f8f8f6] text-zinc-900 shadow-[0_28px_80px_rgba(24,24,27,0.25)] dark:bg-[#1b1c20] dark:text-zinc-100"
+          class="flex h-[86dvh] w-full flex-col overflow-hidden rounded-[28px] bg-kubo-surface-raised text-zinc-900 shadow-[0_28px_80px_rgba(24,24,27,0.25)] dark:bg-kubo-surface dark:text-zinc-100"
           :class="card.type === 'schedule' ? 'max-w-[1200px]' : card.type === 'note' || card.type === 'handwriting' ? 'max-w-5xl' : 'max-w-2xl'"
         >
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-3.5 dark:border-white/10">
@@ -204,14 +204,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
               v-if="card.type === 'todo' || card.type === 'note'"
               :value="titleDraft"
               class="min-w-0 flex-1 bg-transparent text-sm font-bold text-zinc-950 outline-none dark:text-white"
-              placeholder="标题"
+              :placeholder="t('cardModal.titlePlaceholder')"
               @input="updateTitle(($event.target as HTMLInputElement).value)"
             />
             <h2 v-else class="truncate text-sm font-bold text-zinc-950 dark:text-white">{{ card.title }}</h2>
             <button
               type="button"
               class="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-900/5 text-zinc-500 hover:text-zinc-900 dark:bg-white/10 dark:text-zinc-300 dark:hover:text-white"
-              aria-label="关闭"
+              :aria-label="t('cardModal.close')"
               @click="emit('close')"
             >
               <X class="h-4 w-4" />
@@ -222,7 +222,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
             <textarea
               :value="noteText"
               class="min-h-[60dvh] resize-none border-r border-zinc-900/8 bg-transparent p-5 font-mono text-sm leading-6 outline-none dark:border-white/10"
-              placeholder="用 Markdown 写下笔记…"
+              :placeholder="t('cardModal.markdownPlaceholder')"
               @input="updateNote(($event.target as HTMLTextAreaElement).value)"
             ></textarea>
             <div class="chat-markdown min-h-0 overflow-y-auto p-5 text-sm leading-7" v-html="renderMarkdown(noteText)"></div>
@@ -233,7 +233,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
             data-testid="handwriting-readonly-modal"
             class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
           >
-            <div class="flex min-h-[260px] flex-col items-stretch gap-3 overflow-y-auto rounded-2xl border border-zinc-900/8 bg-[#fafaf7] p-3 dark:border-white/10 dark:bg-[#222328]">
+            <div class="flex min-h-[260px] flex-col items-stretch gap-3 overflow-y-auto rounded-2xl border border-zinc-900/8 bg-kubo-bg p-3 dark:border-white/10 dark:bg-kubo-inset">
               <template v-if="card.handwritingData?.pages?.length">
                 <KuboHandwritingPreview
                   v-for="page in card.handwritingData.pages"
@@ -253,7 +253,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
               </div>
             </div>
 
-            <div class="flex min-h-0 flex-col gap-3 rounded-2xl bg-white p-4 dark:bg-[#23252b]">
+            <div class="flex min-h-0 flex-col gap-3 rounded-2xl bg-white p-4 dark:bg-kubo-surface-raised">
               <div class="flex items-center justify-between gap-2 border-b border-zinc-900/6 pb-2 dark:border-white/10">
                 <h3 class="text-xs font-bold text-zinc-800 dark:text-zinc-100">{{ t('handwriting.excerptsTitle') }}</h3>
                 <span class="text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('handwriting.tabletHint') }}</span>
@@ -266,7 +266,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                 <li
                   v-for="excerpt in card.handwritingData?.excerpts ?? []"
                   :key="excerpt.id"
-                  class="rounded-xl bg-[#f7f7f5] p-3 text-xs leading-relaxed text-zinc-700 dark:bg-[#1b1c20] dark:text-zinc-200"
+                  class="rounded-xl bg-kubo-inset p-3 text-xs leading-relaxed text-zinc-700 dark:bg-kubo-surface dark:text-zinc-200"
                 >
                   <p>{{ excerpt.text }}</p>
                   <p
@@ -289,7 +289,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                 v-for="(item, index) in todoItems"
                 :key="item.id"
                 draggable="true"
-                class="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 dark:bg-[#23252b]"
+                class="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 dark:bg-kubo-surface-raised"
                 @dragstart="dragIndex = index"
                 @dragover.prevent
                 @drop.prevent="moveTodo(index)"
@@ -299,7 +299,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                 <button
                   type="button"
                   class="flex h-4 w-4 shrink-0 items-center justify-center rounded border"
-                  :class="item.done ? 'border-[#02A3FE] bg-[#02A3FE] text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-[#1b1c20]'"
+                  :class="item.done ? 'border-kubo-accent bg-kubo-accent text-white' : 'border-zinc-300 bg-white dark:border-zinc-600 dark:bg-kubo-surface'"
                   @click="toggleTodo(index)"
                 >
                   <Check v-if="item.done" class="h-3 w-3" />
@@ -315,8 +315,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                 </button>
               </li>
             </ul>
-            <button type="button" class="mt-4 inline-flex items-center gap-1 text-xs font-medium text-[#02A3FE]" @click="addTodo">
-              <Plus class="h-3.5 w-3.5" /> 添加待办
+            <button type="button" class="mt-4 inline-flex items-center gap-1 text-xs font-medium text-kubo-accent-ink" @click="addTodo">
+              <Plus class="h-3.5 w-3.5" /> {{ t('cardModal.addTodo') }}
             </button>
           </div>
 
@@ -325,7 +325,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
               class="grid min-w-[900px]"
               style="grid-template-columns: 96px repeat(7, minmax(0, 1fr)); grid-template-rows: 36px repeat(11, minmax(62px, auto));"
             >
-              <div class="border-b border-zinc-900/8 px-2 py-1 text-[11px] font-semibold text-zinc-400 dark:border-white/10" style="grid-column: 1; grid-row: 1;">节次 / 时间</div>
+              <div class="border-b border-zinc-900/8 px-2 py-1 text-[11px] font-semibold text-zinc-400 dark:border-white/10" style="grid-column: 1; grid-row: 1;">{{ t('cardModal.periodTime') }}</div>
               <div
                 v-for="weekday in weekdayEntries"
                 :key="weekday.day"
@@ -360,7 +360,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                   v-for="weekday in weekdayEntries"
                   :key="`${weekday.day}-${period.period}`"
                   type="button"
-                  class="border-b border-l border-zinc-900/8 hover:bg-[#02A3FE]/5 dark:border-white/10"
+                  class="border-b border-l border-zinc-900/8 hover:bg-kubo-accent/5 dark:border-white/10"
                   :style="{ gridColumn: String(weekday.day + 1), gridRow: String(period.period + 1) }"
                   @click="createScheduleEntry(weekday.day, period.period)"
                 />
@@ -370,50 +370,50 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleEscape))
                 v-for="entry in scheduleEntries"
                 :key="entry.id"
                 type="button"
-                class="m-0.5 flex min-h-0 flex-col items-start overflow-hidden rounded-lg border border-[#02A3FE]/25 bg-[#02A3FE]/10 px-2 py-1 text-left"
-                :class="selectedEntryId === entry.id ? 'ring-2 ring-[#02A3FE]' : ''"
+                class="m-0.5 flex min-h-0 flex-col items-start overflow-hidden rounded-lg border border-kubo-accent/25 bg-kubo-accent/10 px-2 py-1 text-left"
+                :class="selectedEntryId === entry.id ? 'ring-2 ring-kubo-accent' : ''"
                 :style="entryStyle(entry)"
                 @click.stop="selectedEntryId = entry.id"
               >
-                <span class="w-full truncate text-[11px] font-semibold text-[#0288da] dark:text-[#52bcff]">{{ entry.title }}</span>
+                <span class="w-full truncate text-[11px] font-semibold text-kubo-accent-ink">{{ entry.title }}</span>
                 <span v-if="entry.location" class="w-full truncate text-[10px] text-zinc-500 dark:text-zinc-400">{{ entry.location }}</span>
               </button>
             </div>
 
-            <div v-if="selectedEntry" class="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-white p-2.5 text-xs dark:bg-[#23252b]">
+            <div v-if="selectedEntry" class="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-white p-2.5 text-xs dark:bg-kubo-surface-raised">
               <input
                 :value="selectedEntry.title"
-                class="min-w-[160px] flex-1 rounded-lg bg-zinc-100 px-2 py-1.5 outline-none dark:bg-[#1b1c20]"
-                placeholder="课程名称"
+                class="min-w-[160px] flex-1 rounded-lg bg-zinc-100 px-2 py-1.5 outline-none dark:bg-kubo-surface"
+                :placeholder="t('cardModal.courseNamePlaceholder')"
                 @input="updateSelectedEntry({ title: ($event.target as HTMLInputElement).value })"
               />
               <input
                 :value="selectedEntry.location ?? ''"
-                class="min-w-[120px] flex-1 rounded-lg bg-zinc-100 px-2 py-1.5 outline-none dark:bg-[#1b1c20]"
-                placeholder="教室"
+                class="min-w-[120px] flex-1 rounded-lg bg-zinc-100 px-2 py-1.5 outline-none dark:bg-kubo-surface"
+                :placeholder="t('cardModal.classroomPlaceholder')"
                 @input="updateSelectedEntry({ location: ($event.target as HTMLInputElement).value })"
               />
               <label class="flex items-center gap-1 text-zinc-500">
-                第
+                {{ t('cardModal.periodFrom') }}
                 <select
                   :value="selectedEntry.startPeriod ?? 1"
-                  class="rounded-lg bg-zinc-100 px-1 py-1 outline-none dark:bg-[#1b1c20]"
+                  class="rounded-lg bg-zinc-100 px-1 py-1 outline-none dark:bg-kubo-surface"
                   @change="updateSelectedEntry({ startPeriod: Number(($event.target as HTMLSelectElement).value) })"
                 >
                   <option v-for="period in schedulePeriods" :key="period.period" :value="period.period">{{ period.period }}</option>
                 </select>
-                到
+                {{ t('cardModal.periodTo') }}
                 <select
                   :value="selectedEntry.endPeriod ?? selectedEntry.startPeriod ?? 1"
-                  class="rounded-lg bg-zinc-100 px-1 py-1 outline-none dark:bg-[#1b1c20]"
+                  class="rounded-lg bg-zinc-100 px-1 py-1 outline-none dark:bg-kubo-surface"
                   @change="updateSelectedEntry({ endPeriod: Number(($event.target as HTMLSelectElement).value) })"
                 >
                   <option v-for="period in schedulePeriods" :key="period.period" :value="period.period">{{ period.period }}</option>
                 </select>
-                节
+                {{ t('cardModal.periodUnit') }}
               </label>
               <button type="button" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10" @click="removeSelectedEntry">
-                <Trash2 class="h-3.5 w-3.5" /> 删除
+                <Trash2 class="h-3.5 w-3.5" /> {{ t('cardModal.delete') }}
               </button>
             </div>
           </div>

@@ -75,9 +75,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#f5f5f2] text-zinc-900 transition-colors dark:bg-[#111214] dark:text-zinc-100">
+  <div class="min-h-screen bg-kubo-bg text-zinc-900 transition-colors dark:text-zinc-100">
     <!-- Top Navigation Bar: 3-Zone Single-Line Contract -->
-    <header class="sticky top-0 z-40 border-b border-zinc-900/[0.06] bg-[#f5f5f2]/88 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#111214]/88">
+    <header class="sticky top-0 z-40 border-b border-zinc-900/[0.06] bg-kubo-bg/88 backdrop-blur-xl dark:border-white/[0.08]">
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <a
           href="#overview"
@@ -107,7 +107,7 @@ onMounted(() => {
             class="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-900/[0.06] dark:text-zinc-200 dark:hover:bg-white/[0.08]"
             @click="toggleLocale"
           >
-            <Globe class="h-3.5 w-3.5 text-[#02A3FE]" />
+            <Globe class="h-3.5 w-3.5 text-kubo-accent-ink" />
             <span>{{ locale === 'zh' ? 'EN' : '中文' }}</span>
           </button>
 
@@ -124,7 +124,7 @@ onMounted(() => {
 
           <a
             href="#download"
-            class="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-[#02A3FE] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0091e4] sm:inline-flex"
+            class="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-kubo-accent-solid px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-kubo-accent-hover sm:inline-flex"
             @click.prevent="scrollToSection('#download')"
           >
             {{ copy.headerCta }}
@@ -145,7 +145,7 @@ onMounted(() => {
 
       <div
         v-if="mobileNavOpen"
-        class="border-t border-zinc-900/[0.06] bg-[#f5f5f2] px-5 py-3 md:hidden dark:border-white/[0.08] dark:bg-[#111214]"
+        class="border-t border-zinc-900/[0.06] bg-kubo-bg px-5 py-3 md:hidden dark:border-white/[0.08]"
       >
         <div class="flex flex-col gap-1">
           <a
@@ -175,7 +175,7 @@ onMounted(() => {
             <div class="mt-8 flex flex-wrap items-center gap-5">
               <a
                 href="#workstation"
-                class="inline-flex h-12 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-zinc-950 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-[#02A3FE] dark:bg-[#02A3FE] dark:hover:bg-[#0091e4]"
+                class="inline-flex h-12 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-zinc-950 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-kubo-accent-solid dark:bg-kubo-accent-solid dark:hover:bg-kubo-accent-hover"
                 @click.prevent="scrollToSection('#workstation')"
               >
                 <span>{{ copy.heroPrimary }}</span>
@@ -183,7 +183,7 @@ onMounted(() => {
               </a>
               <a
                 href="#kubors"
-                class="inline-flex h-12 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-zinc-700 underline decoration-zinc-400/60 underline-offset-4 transition hover:text-[#02A3FE] hover:decoration-[#02A3FE] dark:text-zinc-200"
+                class="inline-flex h-12 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-zinc-700 underline decoration-zinc-400/60 underline-offset-4 transition hover:text-kubo-accent-ink hover:decoration-kubo-accent dark:text-zinc-200"
                 @click.prevent="scrollToSection('#kubors')"
               >
                 {{ copy.heroSecondary }}
@@ -195,7 +195,7 @@ onMounted(() => {
           <div class="mx-auto w-full max-w-[590px]">
             <div class="mb-3 flex items-center justify-between gap-3">
               <div
-                class="inline-flex rounded-xl border border-zinc-900/[0.08] bg-white/85 p-1 shadow-2xs dark:border-white/[0.1] dark:bg-[#1b1c20]/90"
+                class="inline-flex rounded-xl border border-zinc-900/[0.08] bg-white/85 p-1 shadow-2xs dark:border-white/[0.1] dark:bg-kubo-surface/90"
                 role="tablist"
                 aria-label="Workstation and agent showcase"
               >
@@ -209,7 +209,7 @@ onMounted(() => {
                   class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
                   :class="
                     activeStageMode === tab.id
-                      ? 'bg-[#02A3FE] text-white shadow-xs'
+                      ? 'bg-kubo-accent text-white shadow-xs'
                       : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white'
                   "
                   @click="activeStageMode = tab.id"
@@ -234,7 +234,7 @@ onMounted(() => {
                 class="kubo-soft-grid rounded-[20px] border border-zinc-900/[0.06] p-4 sm:p-5 dark:border-white/[0.08]"
               >
                 <div class="grid gap-3 sm:grid-cols-2">
-                  <div class="rounded-2xl bg-white p-4 shadow-xs dark:bg-[#1b1c20]">
+                  <div class="rounded-2xl bg-kubo-surface p-4 shadow-xs">
                     <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.stageScheduleTitle }}</span>
                     <p class="mt-2.5 font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
                       {{ copy.stageScheduleNow }}
@@ -244,11 +244,11 @@ onMounted(() => {
                     </p>
                   </div>
 
-                  <div class="rounded-2xl bg-white p-4 shadow-xs dark:bg-[#1b1c20]">
+                  <div class="rounded-2xl bg-kubo-surface p-4 shadow-xs">
                     <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.stageFocusTitle }}</span>
                     <ul class="mt-2.5 space-y-1.5 text-xs text-zinc-600 dark:text-zinc-300">
                       <li class="flex items-center gap-2">
-                        <span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-[#02A3FE] bg-[#02A3FE]/15 text-[#02A3FE]">
+                        <span class="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-kubo-accent bg-kubo-accent/15 text-kubo-accent-ink">
                           <Check class="h-2.5 w-2.5" />
                         </span>
                         <span class="truncate">{{ copy.stageFocusItemA }}</span>
@@ -261,7 +261,7 @@ onMounted(() => {
                   </div>
                 </div>
 
-                <div class="mt-3 rounded-2xl bg-white/95 p-4 shadow-xs dark:bg-[#1b1c20]/95">
+                <div class="mt-3 rounded-2xl bg-white/95 p-4 shadow-xs dark:bg-kubo-surface/95">
                   <span class="text-xs font-bold text-zinc-900 dark:text-zinc-100">{{ copy.stageNoteTitle }}</span>
                   <p class="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
                     {{ copy.stageNoteBody }}
@@ -272,10 +272,10 @@ onMounted(() => {
                   <img
                     :src="PROMO_KUBORS[0].avatar"
                     alt="Kubor"
-                    class="h-9 w-9 shrink-0 rounded-full bg-white object-contain p-0.5 shadow-xs dark:bg-[#1b1c20]"
+                    class="h-9 w-9 shrink-0 rounded-full bg-kubo-surface object-contain p-0.5 shadow-xs"
                   />
                   <div class="min-w-0">
-                    <p class="text-[11px] font-bold text-[#02A3FE]">{{ copy.stageAgentHeader }}</p>
+                    <p class="text-[11px] font-bold text-kubo-accent-ink">{{ copy.stageAgentHeader }}</p>
                     <p class="mt-0.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
                       {{ copy.stageAgentSpaceLine }}
                     </p>
@@ -288,12 +288,12 @@ onMounted(() => {
                 v-else
                 class="kubo-soft-grid rounded-[20px] border border-zinc-900/[0.06] p-4 sm:p-5 dark:border-white/[0.08]"
               >
-                <div class="rounded-2xl bg-white p-4 shadow-xs dark:bg-[#1b1c20]">
+                <div class="rounded-2xl bg-kubo-surface p-4 shadow-xs">
                   <div class="flex items-center gap-3">
                     <img
                       :src="PROMO_KUBORS[0].avatar"
                       alt="Kubor"
-                      class="h-10 w-10 shrink-0 rounded-xl bg-[#f5f5f2] object-contain p-1 dark:bg-[#111214]"
+                      class="h-10 w-10 shrink-0 rounded-xl bg-kubo-bg object-contain p-1"
                     />
                     <div class="min-w-0">
                       <p class="text-xs font-bold text-zinc-950 dark:text-white">{{ copy.stageAgentHeader }}</p>
@@ -303,9 +303,9 @@ onMounted(() => {
                     </div>
                   </div>
 
-                  <div class="mt-4 space-y-2.5 rounded-2xl bg-[#f5f5f2] p-3.5 dark:bg-[#111214]">
+                  <div class="mt-4 space-y-2.5 rounded-2xl bg-kubo-bg p-3.5">
                     <div class="flex justify-end">
-                      <div class="max-w-[85%] rounded-2xl bg-zinc-900 px-3.5 py-2 text-xs leading-relaxed text-white dark:bg-[#02A3FE]">
+                      <div class="max-w-[85%] rounded-2xl bg-zinc-900 px-3.5 py-2 text-xs leading-relaxed text-white dark:bg-kubo-accent-solid">
                         {{ copy.stageAgentPrompt }}
                       </div>
                     </div>
@@ -313,9 +313,9 @@ onMounted(() => {
                       <img
                         :src="PROMO_KUBORS[0].avatar"
                         alt="Kubor"
-                        class="h-6 w-6 shrink-0 rounded-full bg-white object-contain p-0.5 dark:bg-[#1b1c20]"
+                        class="h-6 w-6 shrink-0 rounded-full bg-kubo-surface object-contain p-0.5"
                       />
-                      <div class="rounded-2xl bg-white px-3.5 py-2 text-xs leading-relaxed text-zinc-800 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-200">
+                      <div class="rounded-2xl bg-kubo-surface px-3.5 py-2 text-xs leading-relaxed text-zinc-800 shadow-xs dark:text-zinc-200">
                         {{ copy.stageAgentReply }}
                       </div>
                     </div>
@@ -330,7 +330,7 @@ onMounted(() => {
       <!-- Workstation Core Vision: One Space for Full Focus -->
       <section id="workstation" class="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-8">
         <div class="max-w-2xl">
-          <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
+          <p class="text-xs font-semibold tracking-wide text-kubo-accent-ink">
             {{ copy.workstationEyebrow }}
           </p>
           <h2 class="mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
@@ -354,7 +354,7 @@ onMounted(() => {
             >
               <span
                 class="mt-0.5 shrink-0 font-mono text-sm font-bold tabular-nums transition-colors"
-                :class="activeFeatureId === feature.id ? 'text-[#02A3FE]' : 'text-zinc-400 dark:text-zinc-500'"
+                :class="activeFeatureId === feature.id ? 'text-kubo-accent-ink' : 'text-zinc-400 dark:text-zinc-500'"
               >
                 {{ feature.index }}
               </span>
@@ -370,7 +370,7 @@ onMounted(() => {
                 </p>
                 <p
                   v-if="activeFeatureId === feature.id"
-                  class="mt-2.5 text-xs font-medium leading-relaxed text-[#02A3FE]"
+                  class="mt-2.5 text-xs font-medium leading-relaxed text-kubo-accent-ink"
                 >
                   {{ feature.detail[locale] }}
                 </p>
@@ -379,7 +379,7 @@ onMounted(() => {
           </div>
 
           <!-- Multi-Platform Experience Summary -->
-          <div class="rounded-[28px] border border-zinc-900/[0.08] bg-white p-6 shadow-[0_12px_36px_rgba(24,24,27,0.05)] sm:p-7 dark:border-white/[0.08] dark:bg-[#1b1c20]">
+          <div class="rounded-[28px] border border-zinc-900/[0.08] bg-kubo-surface p-6 shadow-[0_12px_36px_rgba(24,24,27,0.05)] sm:p-7 dark:border-white/[0.08]">
             <p class="text-xs font-semibold tracking-wide text-zinc-500 dark:text-zinc-400">
               {{ copy.clientsHeading }}
             </p>
@@ -392,8 +392,8 @@ onMounted(() => {
               >
                 <div class="flex items-center justify-between gap-3">
                   <div class="flex items-center gap-2.5">
-                    <Laptop v-if="platform.id === 'windows'" class="h-4 w-4 text-[#02A3FE]" />
-                    <Smartphone v-else class="h-4 w-4 text-[#02A3FE]" />
+                    <Laptop v-if="platform.id === 'windows'" class="h-4 w-4 text-kubo-accent-ink" />
+                    <Smartphone v-else class="h-4 w-4 text-kubo-accent-ink" />
                     <h3 class="text-base font-bold text-zinc-950 dark:text-white">
                       {{ platform.name[locale] }}
                     </h3>
@@ -409,7 +409,7 @@ onMounted(() => {
                     :key="idx"
                     class="flex items-start gap-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300"
                   >
-                    <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
+                    <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-kubo-accent-ink" />
                     <span>{{ item[locale] }}</span>
                   </li>
                 </ul>
@@ -423,7 +423,7 @@ onMounted(() => {
       <section id="kubors" class="scroll-mt-16 border-y border-zinc-900/[0.06] bg-white/55 py-20 dark:border-white/[0.08] dark:bg-[#16171b]">
         <div class="mx-auto max-w-6xl px-5 sm:px-8">
           <div class="max-w-2xl">
-            <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
+            <p class="text-xs font-semibold tracking-wide text-kubo-accent-ink">
               {{ copy.kuborsEyebrow }}
             </p>
             <h2 class="mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
@@ -435,7 +435,7 @@ onMounted(() => {
           </div>
 
           <!-- Full-Proportion 16:9 Kubo World Panorama -->
-          <figure class="mt-8 overflow-hidden rounded-[28px] border border-zinc-900/[0.08] bg-[#e9eff6] shadow-[0_18px_48px_rgba(24,24,27,0.08)] dark:border-white/[0.1] dark:bg-[#1b1c20]">
+          <figure class="mt-8 overflow-hidden rounded-[28px] border border-zinc-900/[0.08] bg-[#e9eff6] shadow-[0_18px_48px_rgba(24,24,27,0.08)] dark:border-white/[0.1] dark:bg-kubo-surface">
             <div class="relative aspect-[16/9] w-full overflow-hidden">
               <img
                 v-if="!bannerFailed"
@@ -448,13 +448,13 @@ onMounted(() => {
               />
               <div
                 v-else
-                class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#02A3FE]/15 via-[#f5f5f2] to-[#8B5CF6]/15 p-8 text-center dark:from-[#02A3FE]/20 dark:via-[#1b1c20] dark:to-[#8B5CF6]/20"
+                class="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-kubo-accent/15 via-kubo-bg to-[#8B5CF6]/15 p-8 text-center dark:from-kubo-accent/20 dark:via-kubo-surface dark:to-[#8B5CF6]/20"
               >
                 <p class="text-lg font-bold text-zinc-900 dark:text-white">{{ copy.bannerFallbackTitle }}</p>
                 <p class="mt-2 text-xs text-zinc-600 dark:text-zinc-300">{{ copy.bannerCaption }}</p>
               </div>
             </div>
-            <figcaption class="border-t border-zinc-900/[0.06] bg-white/90 px-5 py-3 text-xs text-zinc-600 dark:border-white/[0.08] dark:bg-[#1b1c20]/95 dark:text-zinc-300">
+            <figcaption class="border-t border-zinc-900/[0.06] bg-white/90 px-5 py-3 text-xs text-zinc-600 dark:border-white/[0.08] dark:bg-kubo-surface/95 dark:text-zinc-300">
               {{ copy.bannerCaption }}
             </figcaption>
           </figure>
@@ -469,18 +469,14 @@ onMounted(() => {
               :aria-selected="activeKubor.id === item.id"
               :data-testid="`promo-kubor-tab-${item.id}`"
               class="flex items-center gap-3 rounded-2xl border p-3 text-left transition"
-              :class="
-                activeKubor.id === item.id
-                  ? 'border-transparent bg-white shadow-[0_12px_32px_rgba(24,24,27,0.09)] dark:bg-[#1b1c20] dark:shadow-[0_12px_32px_rgba(0,0,0,0.42)]'
-                  : 'border-zinc-900/[0.08] bg-white/75 hover:bg-white dark:border-white/[0.08] dark:bg-white/[0.03] dark:hover:bg-[#1b1c20]'
-              "
+              :class="activeKubor.id === item.id ? 'border-transparent bg-white shadow-[0_12px_32px_rgba(24,24,27,0.09)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.42)]' : 'border-zinc-900/[0.08] bg-white/75 hover:bg-white dark:border-white/[0.08] dark:bg-white/[0.03] dark:hover:bg-kubo-surface'"
               :style="activeKubor.id === item.id ? { boxShadow: `0 0 0 2px ${item.color}` } : undefined"
               @click="activeKuborId = item.id"
             >
               <img
                 :src="item.avatar"
                 :alt="item.name"
-                class="h-11 w-11 shrink-0 rounded-xl bg-[#f5f5f2] object-contain p-1 dark:bg-[#111214]"
+                class="h-11 w-11 shrink-0 rounded-xl bg-kubo-bg object-contain p-1"
               />
               <div class="min-w-0">
                 <div class="truncate text-sm font-bold text-zinc-950 dark:text-white">
@@ -495,10 +491,10 @@ onMounted(() => {
 
           <div
             data-testid="promo-kubor-stage"
-            class="relative mt-6 overflow-hidden rounded-[32px] border border-zinc-900/[0.08] bg-white p-6 shadow-[0_18px_50px_rgba(24,24,27,0.06)] sm:p-10 dark:border-white/[0.08] dark:bg-[#1b1c20]"
+            class="relative mt-6 overflow-hidden rounded-[32px] border border-zinc-900/[0.08] bg-kubo-surface p-6 shadow-[0_18px_50px_rgba(24,24,27,0.06)] sm:p-10 dark:border-white/[0.08]"
           >
             <div class="grid items-center gap-8 md:grid-cols-[240px_1fr]">
-              <div class="relative mx-auto flex h-52 w-52 items-center justify-center rounded-[32px] bg-[#f5f5f2] dark:bg-[#111214]">
+              <div class="relative mx-auto flex h-52 w-52 items-center justify-center rounded-[32px] bg-kubo-bg">
                 <svg viewBox="0 0 160 160" class="absolute inset-0 h-full w-full opacity-22" aria-hidden="true">
                   <ellipse v-if="activeKubor.shape === 'oval'" cx="80" cy="80" rx="58" ry="48" :fill="activeKubor.color" />
                   <path
@@ -542,9 +538,9 @@ onMounted(() => {
                   {{ activeKubor.trait[locale] }}
                 </p>
 
-                <div class="mt-6 space-y-2.5 rounded-2xl bg-[#f5f5f2] p-4 dark:bg-[#111214]">
+                <div class="mt-6 space-y-2.5 rounded-2xl bg-kubo-bg p-4">
                   <div class="flex justify-end">
-                    <div class="rounded-2xl bg-zinc-900 px-3.5 py-2 text-xs text-white dark:bg-[#02A3FE]">
+                    <div class="rounded-2xl bg-zinc-900 px-3.5 py-2 text-xs text-white dark:bg-kubo-accent-solid">
                       {{ activeKubor.samplePrompt[locale] }}
                     </div>
                   </div>
@@ -552,9 +548,9 @@ onMounted(() => {
                     <img
                       :src="activeKubor.avatar"
                       :alt="activeKubor.name"
-                      class="h-7 w-7 shrink-0 rounded-full bg-white object-contain p-0.5 dark:bg-[#1b1c20]"
+                      class="h-7 w-7 shrink-0 rounded-full bg-kubo-surface object-contain p-0.5"
                     />
-                    <div class="rounded-2xl bg-white px-3.5 py-2 text-xs leading-relaxed text-zinc-800 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-200">
+                    <div class="rounded-2xl bg-kubo-surface px-3.5 py-2 text-xs leading-relaxed text-zinc-800 shadow-xs dark:text-zinc-200">
                       {{ activeKubor.sampleLine[locale] }}
                     </div>
                   </div>
@@ -568,7 +564,7 @@ onMounted(() => {
       <!-- Pricing Section (Grow your Kubo World) -->
       <section id="pricing" data-testid="promo-pricing-section" class="mx-auto max-w-6xl scroll-mt-16 px-5 py-20 sm:px-8">
         <div class="mx-auto max-w-2xl text-center">
-          <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
+          <p class="text-xs font-semibold tracking-wide text-kubo-accent-ink">
             {{ copy.pricingEyebrow }}
           </p>
           <h2 class="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
@@ -584,15 +580,15 @@ onMounted(() => {
             v-for="plan in PROMO_PRICING_PLANS"
             :key="plan.id"
             :data-testid="`promo-pricing-plan-${plan.id}`"
-            class="relative flex cursor-pointer flex-col overflow-hidden rounded-[28px] border bg-white p-5 shadow-[0_2px_12px_rgba(24,24,27,0.05)] transition duration-200 dark:bg-[#1b1c20]"
+            class="relative flex cursor-pointer flex-col overflow-hidden rounded-[28px] border bg-kubo-surface p-5 shadow-[0_2px_12px_rgba(24,24,27,0.05)] transition duration-200"
             :class="selectedPlan === plan.id
-              ? 'border-[#02A3FE] ring-2 ring-[#02A3FE]/25'
+              ? 'border-kubo-accent ring-2 ring-kubo-accent/25'
               : 'border-zinc-900/8 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(24,24,27,0.10)] dark:border-white/10'"
             @click="selectedPlan = plan.id"
           >
             <span
               v-if="plan.featured"
-              class="absolute top-4 right-5 text-[11px] font-bold tracking-wide text-[#02A3FE]"
+              class="absolute top-4 right-5 text-[11px] font-bold tracking-wide text-kubo-accent-ink"
             >
               {{ copy.pricingPopular }}
             </span>
@@ -621,7 +617,7 @@ onMounted(() => {
                 :key="idx"
                 class="flex items-start gap-2 text-xs text-zinc-700 dark:text-zinc-300"
               >
-                <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#02A3FE]" />
+                <Check class="mt-0.5 h-3.5 w-3.5 shrink-0 text-kubo-accent-ink" />
                 <span>{{ feature[locale] }}</span>
               </li>
             </ul>
@@ -631,7 +627,7 @@ onMounted(() => {
               :data-testid="`promo-pricing-select-${plan.id}`"
               class="mt-6 flex h-10 w-full items-center justify-center rounded-full text-xs font-semibold transition active:scale-[0.98]"
               :class="selectedPlan === plan.id
-                ? 'bg-[#02A3FE] text-white'
+                ? 'bg-kubo-accent text-white'
                 : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15'"
               @click.stop="selectedPlan = plan.id"
             >
@@ -648,10 +644,10 @@ onMounted(() => {
       <!-- Client Download Section (Placeholder Buttons Without External Links) -->
       <section id="download" class="scroll-mt-16 border-t border-zinc-900/[0.06] bg-white/55 py-16 dark:border-white/[0.08] dark:bg-[#16171b]">
         <div class="mx-auto max-w-6xl px-5 sm:px-8">
-          <div class="rounded-[32px] border border-zinc-900/[0.08] bg-white p-6 shadow-[0_18px_48px_rgba(24,24,27,0.06)] sm:p-10 dark:border-white/[0.08] dark:bg-[#1b1c20]">
+          <div class="rounded-[32px] border border-zinc-900/[0.08] bg-kubo-surface p-6 shadow-[0_18px_48px_rgba(24,24,27,0.06)] sm:p-10 dark:border-white/[0.08]">
             <div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
               <div>
-                <p class="text-xs font-semibold tracking-wide text-[#02A3FE]">
+                <p class="text-xs font-semibold tracking-wide text-kubo-accent-ink">
                   {{ copy.downloadEyebrow }}
                 </p>
                 <h2 class="mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-white">
@@ -669,11 +665,7 @@ onMounted(() => {
                   type="button"
                   :data-testid="`promo-download-${platform.id}`"
                   class="inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-semibold transition active:scale-[0.99]"
-                  :class="
-                    platform.id === 'windows'
-                      ? 'bg-zinc-950 text-white hover:bg-[#02A3FE] dark:bg-[#02A3FE] dark:hover:bg-[#0091e4]'
-                      : 'border border-zinc-900/15 bg-[#f5f5f2] text-zinc-900 hover:border-[#02A3FE] hover:text-[#02A3FE] dark:border-white/15 dark:bg-[#111214] dark:text-white dark:hover:border-[#02A3FE]'
-                  "
+                  :class="platform.id === 'windows' ? 'bg-zinc-950 text-white hover:bg-kubo-accent-solid dark:bg-kubo-accent-solid dark:hover:bg-kubo-accent-hover' : 'border border-zinc-900/15 bg-kubo-bg text-zinc-900 hover:border-kubo-accent hover:text-kubo-accent-ink dark:border-white/15 dark:hover:border-kubo-accent'"
                   @click="triggerDownloadPreview(platform.id)"
                 >
                   <Laptop v-if="platform.id === 'windows'" class="h-4 w-4" />

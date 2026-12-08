@@ -62,7 +62,7 @@ const attachments = useChatAttachments(t)
 const { pendingAttachments, attachmentError } = attachments
 const activityText = ref('')
 let activityTimer: number | undefined
-const userInitials = computed(() => getAvatarInitials(props.userName || '我'))
+const userInitials = computed(() => getAvatarInitials(props.userName || t('common.me')))
 const resolvedAgentAvatarUrl = computed(() => props.agentAvatarUrl || defaultKuborAvatar)
 const { isDesktop } = usePlatform()
 const voiceEntryEnabled = computed(() => !props.standalone && !isDesktop.value)
@@ -101,11 +101,11 @@ watch(() => voiceInput.isOverlayOpen.value, (active) => {
   }
 })
 
-const starterPrompts = [
-  '帮我建一份本周课表',
-  '添加目标：完成本周核心阅读',
-  '整理一下我现在的画布'
-]
+const starterPrompts = computed(() => [
+  t('chat.promptSchedule'),
+  t('chat.promptReading'),
+  t('chat.promptOrganize')
+])
 
 async function scrollBottom(smooth = false) {
   await nextTick()
@@ -222,7 +222,7 @@ function formatTime(iso: string): string {
         role="region"
         :aria-label="t('chat.fullscreenRegion')"
         data-testid="kubo-chat-dialog"
-        class="fixed inset-0 z-50 flex flex-col bg-[#f5f5f2] text-zinc-900 dark:bg-[#111214] dark:text-zinc-100"
+        class="fixed inset-0 z-50 flex flex-col bg-kubo-bg text-zinc-900 dark:text-zinc-100"
         @keydown="handleKeydown"
       >
         <!-- Notion Mobile Fullscreen AI Header -->
@@ -239,7 +239,7 @@ function formatTime(iso: string): string {
             </button>
 
             <div class="flex flex-col items-center pt-1">
-              <div class="h-14 w-14 overflow-hidden rounded-full bg-white shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:bg-[#23252b]">
+              <div class="h-14 w-14 overflow-hidden rounded-full bg-white shadow-[0_10px_28px_rgba(24,24,27,0.12)] dark:bg-kubo-surface-raised">
                 <img :src="resolvedAgentAvatarUrl" :alt="agentName" class="h-full w-full object-cover" />
               </div>
 
@@ -288,7 +288,7 @@ function formatTime(iso: string): string {
                 msg.content.length > 60 ? 'chat-message-long' : ''
               ]"
             >
-              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-kubo-surface-raised">
                 <img
                   v-if="msg.role === 'user' && userAvatarUrl"
                   :src="userAvatarUrl"
@@ -315,12 +315,12 @@ function formatTime(iso: string): string {
               >
                 <div
                   v-if="msg.role === 'agent'"
-                  class="chat-markdown min-w-0 max-w-full break-words rounded-2xl bg-white px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 shadow-[0_2px_10px_rgba(24,24,27,0.05)] dark:bg-[#1b1c20] dark:text-zinc-100"
+                  class="chat-markdown min-w-0 max-w-full break-words rounded-2xl bg-kubo-surface px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 shadow-[0_2px_10px_rgba(24,24,27,0.05)] dark:text-zinc-100"
                   v-html="renderMarkdown(msg.content)"
                 ></div>
                 <div
                   v-else
-                  class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-[#02A3FE]"
+                  class="whitespace-pre-wrap rounded-2xl bg-zinc-900 px-3.5 py-2.5 text-sm leading-relaxed text-white dark:bg-kubo-accent-solid"
                 >
                   {{ msg.content }}
                 </div>
@@ -335,14 +335,14 @@ function formatTime(iso: string): string {
 
           <Transition name="chat-status">
             <div v-if="sending" class="flex items-start gap-2.5">
-              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-[#23252b]">
+              <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white shadow-sm dark:bg-kubo-surface-raised">
                 <img
                   :src="resolvedAgentAvatarUrl"
                   :alt="agentName"
                   class="h-full w-full object-cover"
                 />
               </div>
-              <div class="rounded-2xl bg-white px-3.5 py-2.5 text-xs text-zinc-500 shadow-xs dark:bg-[#1b1c20] dark:text-zinc-400">
+              <div class="rounded-2xl bg-kubo-surface px-3.5 py-2.5 text-xs text-zinc-500 shadow-xs dark:text-zinc-400">
                 <span :key="activityText || 'thinking'" class="chat-status-text inline-block">
                   {{ activityText || t('chat.thinking', { name: agentName }) }}
                 </span>
@@ -370,7 +370,7 @@ function formatTime(iso: string): string {
                 :alt="att.name"
                 class="h-7 w-7 rounded-lg object-cover"
               />
-              <Link2 v-else-if="att.kind === 'link'" class="h-3.5 w-3.5 text-[#02A3FE]" />
+              <Link2 v-else-if="att.kind === 'link'" class="h-3.5 w-3.5 text-kubo-accent-ink" />
               <FileText v-else class="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
               <span class="max-w-[140px] truncate font-medium">{{ att.name }}</span>
               <button
@@ -398,7 +398,7 @@ function formatTime(iso: string): string {
               data-testid="chat-link-attachment-box"
               class="kubo-glass mx-auto mb-2 flex max-w-md items-center gap-1.5 rounded-full py-1.5 pr-1.5 pl-3.5"
             >
-              <Link2 class="h-4 w-4 shrink-0 text-[#02A3FE]" />
+              <Link2 class="h-4 w-4 shrink-0 text-kubo-accent-ink" />
               <input
                 v-model="linkDraft"
                 type="url"
@@ -408,7 +408,7 @@ function formatTime(iso: string): string {
               />
               <button
                 type="button"
-                class="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-[#02A3FE]"
+                class="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-kubo-accent-solid"
                 @click="addLinkAttachment"
               >
                 {{ t('common.add') }}
@@ -447,7 +447,7 @@ function formatTime(iso: string): string {
                           ? 'bg-red-500'
                           : voiceInput.phase.value === 'unsupported'
                             ? 'bg-zinc-500 dark:bg-zinc-600'
-                            : 'bg-[#02A3FE]'
+                            : 'bg-kubo-accent'
                       "
                     >
                       <MicOff v-if="voiceInput.phase.value === 'unsupported'" class="h-4 w-4" />
@@ -483,7 +483,7 @@ function formatTime(iso: string): string {
                       v-for="(weight, index) in voiceWaveBars"
                       :key="index"
                       class="w-1 rounded-full transition-all duration-150"
-                      :class="voiceInput.phase.value === 'canceling' ? 'bg-red-400' : 'bg-[#02A3FE]'"
+                      :class="voiceInput.phase.value === 'canceling' ? 'bg-red-400' : 'bg-kubo-accent'"
                       :style="{
                         height: `${Math.max(6, Math.round((voiceInput.phase.value === 'canceling' ? 0.22 : voiceInput.audioLevel.value) * weight * 26))}px`
                       }"
@@ -553,7 +553,7 @@ function formatTime(iso: string): string {
                   class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
                   @click="attachments.takePhoto()"
                 >
-                  <CameraIcon class="h-4 w-4 text-[#02A3FE]" />
+                  <CameraIcon class="h-4 w-4 text-kubo-accent-ink" />
                   <span>{{ t('chat.photo') }}</span>
                 </button>
                 <button
@@ -562,7 +562,7 @@ function formatTime(iso: string): string {
                   class="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 text-left text-xs font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
                   @click="imageInputRef?.click(); showAttachMenu = false"
                 >
-                  <ImagePlus class="h-4 w-4 text-[#02A3FE]" />
+                  <ImagePlus class="h-4 w-4 text-kubo-accent-ink" />
                   <span>{{ t('chat.gallery') }}</span>
                 </button>
                 <button
@@ -588,7 +588,7 @@ function formatTime(iso: string): string {
 
             <form
               class="kubo-glass flex h-12 items-center gap-2 rounded-full pr-1.5 pl-2 transition-shadow duration-150"
-              :class="voiceInput.isOverlayOpen.value ? 'ring-2 ring-[#02A3FE]/45' : ''"
+              :class="voiceInput.isOverlayOpen.value ? 'ring-2 ring-kubo-accent/45' : ''"
               @submit.prevent="submitMessage()"
             >
               <button
@@ -597,7 +597,7 @@ function formatTime(iso: string): string {
                 :aria-label="t('chat.attachment')"
                 :aria-expanded="showAttachMenu"
                 class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-white/70 dark:text-zinc-400 dark:hover:bg-white/10"
-                :class="showAttachMenu ? 'text-[#02A3FE] bg-white/75 dark:bg-white/15' : ''"
+                :class="showAttachMenu ? 'text-kubo-accent-ink bg-white/75 dark:bg-white/15' : ''"
                 @click="showAttachMenu = !showAttachMenu; showLinkComposer = false"
               >
                 <Plus class="h-4.5 w-4.5 transition-transform duration-150" :class="showAttachMenu ? 'rotate-45' : ''" />
@@ -623,7 +623,7 @@ function formatTime(iso: string): string {
                   v-if="voiceEnabled && !draft.trim()"
                   aria-hidden="true"
                   class="pointer-events-none absolute right-1 h-4 w-4 transition-colors"
-                  :class="voiceInput.isOverlayOpen.value ? 'text-[#02A3FE]' : 'text-zinc-400/80 dark:text-zinc-500'"
+                  :class="voiceInput.isOverlayOpen.value ? 'text-kubo-accent-ink' : 'text-zinc-400/80 dark:text-zinc-500'"
                 />
               </div>
               <button
@@ -631,7 +631,7 @@ function formatTime(iso: string): string {
                 type="button"
                 data-testid="chat-stop-button"
                 :aria-label="t('chat.stop')"
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-[#02A3FE] dark:hover:bg-red-500"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-red-500 dark:bg-kubo-accent-solid dark:hover:bg-red-500"
                 @click="emit('stop')"
               >
                 <Square class="h-3.5 w-3.5 fill-current" />
@@ -642,7 +642,7 @@ function formatTime(iso: string): string {
                 data-testid="chat-send-button"
                 :aria-label="t('chat.send')"
                 :disabled="!draft.trim() && pendingAttachments.length === 0"
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-[#02A3FE] disabled:bg-zinc-300 dark:bg-[#02A3FE] dark:disabled:bg-zinc-700"
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-kubo-accent-solid disabled:bg-zinc-300 dark:bg-kubo-accent-solid dark:disabled:bg-zinc-700"
               >
                 <ArrowUp class="h-4 w-4" />
               </button>

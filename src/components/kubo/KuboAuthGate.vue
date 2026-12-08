@@ -109,10 +109,7 @@ onBeforeUnmount(() => {
   <section
     data-testid="kubo-auth-gate"
     :aria-label="t('auth.loginTitle')"
-    :class="[
-      'fixed inset-0 z-[70] overflow-hidden bg-[#f5f5f2] text-zinc-900 transition-[opacity,transform] duration-320 ease-[cubic-bezier(0.4,0,1,1)] dark:bg-[#111214] dark:text-zinc-100',
-      props.leaving ? 'pointer-events-none opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
-    ]"
+    :class="[ 'fixed inset-0 z-[70] overflow-hidden bg-kubo-bg text-zinc-900 transition-[opacity,transform] duration-320 ease-[cubic-bezier(0.4,0,1,1)] dark:text-zinc-100', props.leaving ? 'pointer-events-none opacity-0 scale-[0.98]' : 'opacity-100 scale-100' ]"
   >
     <img
       :src="companionsImage"
@@ -130,7 +127,7 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <div class="flex w-full items-center justify-center lg:min-h-dvh lg:bg-white lg:px-10 lg:py-10 xl:px-16 dark:lg:bg-[#111214]">
+      <div class="flex w-full items-center justify-center lg:min-h-dvh lg:bg-white lg:px-10 lg:py-10 xl:px-16 dark:lg:bg-kubo-bg">
         <div class="w-full max-w-md">
           <div class="kubo-glass max-h-[calc(100dvh-32px)] w-full overflow-y-auto rounded-[28px] border border-white/75 p-5 shadow-[0_24px_70px_rgba(24,24,27,0.16)] sm:rounded-[32px] sm:p-8 dark:border-white/10 dark:shadow-[0_28px_80px_rgba(0,0,0,0.48)]">
             <div class="flex items-start justify-between gap-4">
@@ -142,7 +139,7 @@ onBeforeUnmount(() => {
                   {{ t('auth.loginDescription') }}
                 </p>
               </div>
-              <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE] dark:bg-[#02A3FE]/15">
+              <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-kubo-accent/10 text-kubo-accent-ink dark:bg-kubo-accent/15">
                 <ShieldCheck class="h-5 w-5" />
               </span>
             </div>
@@ -160,7 +157,7 @@ onBeforeUnmount(() => {
                     autocapitalize="none"
                     spellcheck="false"
                     data-testid="kubo-auth-username"
-                    class="h-12 w-full rounded-2xl border border-zinc-900/8 bg-white/85 pr-4 pl-11 text-sm font-medium text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-[#02A3FE]/60 focus:ring-4 focus:ring-[#02A3FE]/12 dark:border-white/10 dark:bg-[#22242a] dark:text-zinc-100"
+                    class="h-12 w-full rounded-2xl border border-zinc-900/8 bg-white/85 pr-4 pl-11 text-sm font-medium text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-kubo-accent/60 focus:ring-4 focus:ring-kubo-accent/12 dark:border-white/10 dark:bg-kubo-inset dark:text-zinc-100"
                     @input="error = null"
                   />
                 </div>
@@ -176,14 +173,14 @@ onBeforeUnmount(() => {
                     :type="passwordVisible ? 'text' : 'password'"
                     :autocomplete="passwordVisible ? 'off' : 'current-password'"
                     data-testid="kubo-auth-password"
-                    class="h-12 w-full rounded-2xl border border-zinc-900/8 bg-white/85 pr-12 pl-11 text-sm font-medium text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-[#02A3FE]/60 focus:ring-4 focus:ring-[#02A3FE]/12 dark:border-white/10 dark:bg-[#22242a] dark:text-zinc-100"
+                    class="h-12 w-full rounded-2xl border border-zinc-900/8 bg-white/85 pr-12 pl-11 text-sm font-medium text-zinc-900 shadow-xs outline-none transition placeholder:text-zinc-400 focus:border-kubo-accent/60 focus:ring-4 focus:ring-kubo-accent/12 dark:border-white/10 dark:bg-kubo-inset dark:text-zinc-100"
                     @input="error = null"
                   />
                   <button
                     type="button"
                     :aria-label="passwordVisible ? t('auth.hidePassword') : t('auth.showPassword')"
                     :aria-pressed="passwordVisible"
-                    class="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-zinc-900/5 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#02A3FE] dark:hover:bg-white/10 dark:hover:text-zinc-100"
+                    class="absolute top-1/2 right-2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-zinc-900/5 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kubo-accent dark:hover:bg-white/10 dark:hover:text-zinc-100"
                     @click="passwordVisible = !passwordVisible"
                   >
                     <Eye v-if="passwordVisible" class="h-4.5 w-4.5" />
@@ -204,7 +201,7 @@ onBeforeUnmount(() => {
                 <label
                   for="kubo-auth-agreement"
                   data-testid="kubo-auth-agreement-box"
-                  class="mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-zinc-300 bg-white text-transparent shadow-xs transition peer-checked:border-[#02A3FE] peer-checked:bg-[#02A3FE] peer-checked:text-white peer-focus-visible:ring-4 peer-focus-visible:ring-[#02A3FE]/20 dark:border-white/20 dark:bg-[#22242a]"
+                  class="mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-md border border-zinc-300 bg-white text-transparent shadow-xs transition peer-checked:border-kubo-accent peer-checked:bg-kubo-accent-solid peer-checked:text-white peer-focus-visible:ring-4 peer-focus-visible:ring-kubo-accent/20 dark:border-white/20 dark:bg-kubo-inset"
                   aria-hidden="true"
                 >
                   <Check class="h-3.5 w-3.5" stroke-width="3" />
@@ -214,7 +211,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     data-testid="kubo-open-terms"
-                    class="font-semibold text-[#0288da] underline decoration-[#02A3FE]/30 underline-offset-2 transition hover:text-[#02A3FE] hover:decoration-[#02A3FE] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#02A3FE] dark:text-[#52bcff]"
+                    class="font-semibold text-kubo-accent-ink underline decoration-kubo-accent/30 underline-offset-2 transition hover:text-kubo-accent-ink hover:decoration-kubo-accent focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kubo-accent"
                     @click="openAgreement('terms')"
                   >
                     {{ t('auth.termsTitle') }}
@@ -223,7 +220,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     data-testid="kubo-open-privacy"
-                    class="font-semibold text-[#0288da] underline decoration-[#02A3FE]/30 underline-offset-2 transition hover:text-[#02A3FE] hover:decoration-[#02A3FE] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#02A3FE] dark:text-[#52bcff]"
+                    class="font-semibold text-kubo-accent-ink underline decoration-kubo-accent/30 underline-offset-2 transition hover:text-kubo-accent-ink hover:decoration-kubo-accent focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kubo-accent"
                     @click="openAgreement('privacy')"
                   >
                     {{ t('auth.privacyTitle') }}
@@ -240,7 +237,7 @@ onBeforeUnmount(() => {
                 data-testid="kubo-auth-submit"
                 :disabled="submitting"
                 :aria-busy="submitting"
-                class="group flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#02A3FE] text-sm font-bold text-white shadow-[0_10px_24px_rgba(2,163,254,0.24)] transition hover:-translate-y-0.5 hover:bg-[#0094eb] hover:shadow-[0_14px_30px_rgba(2,163,254,0.30)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#02A3FE]/25 active:translate-y-0 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60"
+                class="group flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-kubo-accent-solid text-sm font-bold text-white shadow-[0_10px_24px_rgba(2,163,254,0.24)] transition hover:-translate-y-0.5 hover:bg-kubo-accent-hover hover:shadow-[0_14px_30px_rgba(2,163,254,0.30)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kubo-accent/25 active:translate-y-0 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60"
               >
                 <span>{{ t('auth.login') }}</span>
                 <ArrowRight class="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
@@ -277,11 +274,11 @@ onBeforeUnmount(() => {
             aria-modal="true"
             :aria-labelledby="activeAgreement === 'terms' ? 'kubo-terms-title' : 'kubo-privacy-title'"
             data-testid="kubo-agreement-dialog"
-            class="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[30px] border border-white/70 bg-[#fafaf8] text-zinc-900 shadow-[0_28px_90px_rgba(24,24,27,0.28)] sm:max-w-xl sm:rounded-[30px] dark:border-white/10 dark:bg-[#1b1c20] dark:text-zinc-100 dark:shadow-[0_32px_100px_rgba(0,0,0,0.65)]"
+            class="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[30px] border border-white/70 bg-kubo-surface-raised text-zinc-900 shadow-[0_28px_90px_rgba(24,24,27,0.28)] sm:max-w-xl sm:rounded-[30px] dark:border-white/10 dark:bg-kubo-surface dark:text-zinc-100 dark:shadow-[0_32px_100px_rgba(0,0,0,0.65)]"
           >
             <header class="flex items-start justify-between gap-4 border-b border-zinc-900/8 px-6 py-5 dark:border-white/10">
               <div>
-                <p class="text-[11px] font-bold tracking-[0.16em] text-[#02A3FE]">Kubo</p>
+                <p class="text-[11px] font-bold tracking-[0.16em] text-kubo-accent-ink">Kubo</p>
                 <h2
                   :id="activeAgreement === 'terms' ? 'kubo-terms-title' : 'kubo-privacy-title'"
                   class="mt-1 text-xl font-bold tracking-tight text-zinc-950 dark:text-white"
@@ -293,7 +290,7 @@ onBeforeUnmount(() => {
                 ref="agreementCloseRef"
                 type="button"
                 :aria-label="t('common.close')"
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-900/5 text-zinc-500 transition hover:bg-zinc-900/10 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#02A3FE] dark:bg-white/8 dark:text-zinc-300 dark:hover:bg-white/12 dark:hover:text-white"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-900/5 text-zinc-500 transition hover:bg-zinc-900/10 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kubo-accent dark:bg-white/8 dark:text-zinc-300 dark:hover:bg-white/12 dark:hover:text-white"
                 @click="closeAgreement"
               >
                 <X class="h-5 w-5" />
@@ -337,7 +334,7 @@ onBeforeUnmount(() => {
               <span class="text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('auth.agreementVersion', { version: KUBO_AGREEMENT_VERSION }) }}</span>
               <button
                 type="button"
-                class="h-10 rounded-full bg-[#02A3FE] px-5 text-xs font-bold text-white transition hover:bg-[#0094eb] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#02A3FE]/25"
+                class="h-10 rounded-full bg-kubo-accent-solid px-5 text-xs font-bold text-white transition hover:bg-kubo-accent-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-kubo-accent/25"
                 @click="closeAgreement"
               >
                 {{ t('auth.understood') }}

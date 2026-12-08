@@ -57,7 +57,7 @@ function addScheduleRow() {
     dayOfWeek: 1,
     startTime: '09:00',
     endTime: '10:30',
-    title: '新课程',
+    title: t('editor.newCourse'),
     location: ''
   })
 }
@@ -69,7 +69,7 @@ function removeScheduleRow(id: string) {
 function addGoalRow() {
   todoItemsDraft.value.push({
     id: createCardId('item'),
-    text: '新的待办',
+    text: t('editor.newTodo'),
     done: false
   })
 }
@@ -116,7 +116,7 @@ function handleSave() {
     updated.scheduleEntries = scheduleDraft.value
       .map((entry) => ({
         ...entry,
-        title: entry.title.trim() || '未命名课程',
+        title: entry.title.trim() || t('editor.untitledCourse'),
         location: entry.location?.trim() || undefined
       }))
   } else if (props.card.type === 'todo') {
@@ -172,19 +172,19 @@ onBeforeUnmount(() => {
         <section
           role="dialog"
           aria-modal="true"
-          aria-label="编辑卡片详情"
+          :aria-label="t('editor.dialogLabel')"
           data-testid="card-detail-editor"
-          class="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-[#f8f8f6] text-zinc-900 shadow-[0_24px_64px_rgba(24,24,27,0.22)] sm:max-w-lg sm:rounded-[28px] dark:bg-[#1b1c20] dark:text-zinc-100 dark:shadow-[0_28px_72px_rgba(0,0,0,0.6)]"
+          class="flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-kubo-surface-raised text-zinc-900 shadow-[0_24px_64px_rgba(24,24,27,0.22)] sm:max-w-lg sm:rounded-[28px] dark:bg-kubo-surface dark:text-zinc-100 dark:shadow-[0_28px_72px_rgba(0,0,0,0.6)]"
         >
           <header class="flex items-center justify-between border-b border-zinc-900/8 px-5 py-4 dark:border-white/10">
             <div>
-              <p class="text-[11px] font-semibold tracking-wider text-[#02A3FE]">CARD DETAILS</p>
+              <p class="text-[11px] font-semibold tracking-wider text-kubo-accent-ink">{{ t('editor.heading') }}</p>
               <h2 class="text-base font-bold text-zinc-950 dark:text-white">{{ card.type === 'github' ? 'GitHub' : card.title }}</h2>
             </div>
             <button
               type="button"
               data-testid="card-editor-close"
-              aria-label="关闭编辑"
+              :aria-label="t('editor.close')"
               class="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900/5 text-zinc-600 hover:bg-zinc-900/10 hover:text-zinc-950 dark:bg-white/10 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
               @click="emit('close')"
             >
@@ -194,63 +194,63 @@ onBeforeUnmount(() => {
 
           <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
             <label v-if="card.type !== 'github'" class="block space-y-1 text-xs">
-              <span class="font-medium text-zinc-500 dark:text-zinc-400">标题</span>
+              <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.title') }}</span>
               <input
                 v-model="titleDraft"
                 type="text"
                 data-testid="card-editor-title-input"
-                class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm font-semibold text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#27282e] dark:text-zinc-100"
+                class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm font-semibold text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-inset dark:text-zinc-100"
               />
             </label>
 
             <div v-if="card.type === 'github'" class="space-y-2">
-              <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">显示形态</span>
+              <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{{ t('editor.displayVariant') }}</span>
               <select
                 v-model="githubVariantDraft"
                 data-testid="github-variant-select"
-                class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#27282e] dark:text-zinc-100"
+                class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-inset dark:text-zinc-100"
               >
-                <option value="contributions-small">贡献绿墙 · 小</option>
-                <option value="contributions-large">贡献绿墙 · 大</option>
-                <option value="pr-count">PR 数量</option>
-                <option value="pr-list-medium">PR 列表 · 中</option>
-                <option value="pr-list-large">PR 列表 · 大</option>
+                <option value="contributions-small">{{ t('editor.contributionsSmall') }}</option>
+                <option value="contributions-large">{{ t('editor.contributionsLarge') }}</option>
+                <option value="pr-count">{{ t('editor.prCount') }}</option>
+                <option value="pr-list-medium">{{ t('editor.prListMedium') }}</option>
+                <option value="pr-list-large">{{ t('editor.prListLarge') }}</option>
               </select>
             </div>
 
             <!-- Schedule Entries Editor -->
             <div v-if="card.type === 'schedule'" class="space-y-3">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">课程列表（{{ scheduleDraft.length }}）</span>
+                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{{ t('editor.courseList', { count: scheduleDraft.length }) }}</span>
                 <button
                   type="button"
                   data-testid="card-editor-add-schedule"
-                  class="inline-flex items-center gap-1 rounded-full bg-[#02A3FE]/12 px-3 py-1 text-xs font-semibold text-[#02A3FE] hover:bg-[#02A3FE]/20"
+                  class="inline-flex items-center gap-1 rounded-full bg-kubo-accent/12 px-3 py-1 text-xs font-semibold text-kubo-accent-ink hover:bg-kubo-accent/20"
                   @click="addScheduleRow"
                 >
-                  <Plus class="h-3.5 w-3.5" /> 添加课程
+                  <Plus class="h-3.5 w-3.5" /> {{ t('editor.addCourse') }}
                 </button>
               </div>
 
-              <div v-if="scheduleDraft.length === 0" class="rounded-2xl bg-white p-4 text-center text-xs text-zinc-400 dark:bg-[#27282e]">
-                暂无课程，点击右上角添加。
+              <div v-if="scheduleDraft.length === 0" class="rounded-2xl bg-white p-4 text-center text-xs text-zinc-400 dark:bg-kubo-inset">
+                {{ t('editor.noCourses') }}
               </div>
 
               <div
                 v-for="entry in scheduleDraft"
                 :key="entry.id"
-                class="space-y-2 rounded-2xl bg-white p-3 shadow-2xs dark:bg-[#27282e]"
+                class="space-y-2 rounded-2xl bg-white p-3 shadow-2xs dark:bg-kubo-inset"
               >
                 <div class="flex items-center gap-2">
                   <input
                     v-model="entry.title"
                     type="text"
-                    placeholder="课程名称"
-                    class="min-w-0 flex-1 rounded-xl bg-[#f5f5f2] px-3 py-1.5 text-xs font-semibold text-zinc-900 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-100"
+                    :placeholder="t('editor.courseNamePlaceholder')"
+                    class="min-w-0 flex-1 rounded-xl bg-kubo-bg px-3 py-1.5 text-xs font-semibold text-zinc-900 focus:outline-none dark:bg-kubo-surface dark:text-zinc-100"
                   />
                   <button
                     type="button"
-                    aria-label="删除该课程"
+                    :aria-label="t('editor.removeCourse')"
                     class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-500/10 hover:text-red-500"
                     @click="removeScheduleRow(entry.id)"
                   >
@@ -260,32 +260,32 @@ onBeforeUnmount(() => {
                 <div class="grid grid-cols-3 gap-2">
                   <select
                     v-model.number="entry.dayOfWeek"
-                    class="rounded-xl bg-[#f5f5f2] px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-200"
+                    class="rounded-xl bg-kubo-bg px-2.5 py-1.5 text-xs text-zinc-800 focus:outline-none dark:bg-kubo-surface dark:text-zinc-200"
                   >
-                    <option :value="1">周一</option>
-                    <option :value="2">周二</option>
-                    <option :value="3">周三</option>
-                    <option :value="4">周四</option>
-                    <option :value="5">周五</option>
-                    <option :value="6">周六</option>
-                    <option :value="7">周日</option>
+                    <option :value="1">{{ t('weekday.1') }}</option>
+                    <option :value="2">{{ t('weekday.2') }}</option>
+                    <option :value="3">{{ t('weekday.3') }}</option>
+                    <option :value="4">{{ t('weekday.4') }}</option>
+                    <option :value="5">{{ t('weekday.5') }}</option>
+                    <option :value="6">{{ t('weekday.6') }}</option>
+                    <option :value="7">{{ t('weekday.7') }}</option>
                   </select>
                   <input
                     v-model="entry.startTime"
                     type="time"
-                    class="rounded-xl bg-[#f5f5f2] px-2 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-200"
+                    class="rounded-xl bg-kubo-bg px-2 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-kubo-surface dark:text-zinc-200"
                   />
                   <input
                     v-model="entry.endTime"
                     type="time"
-                    class="rounded-xl bg-[#f5f5f2] px-2 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-200"
+                    class="rounded-xl bg-kubo-bg px-2 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-kubo-surface dark:text-zinc-200"
                   />
                 </div>
                 <input
                   v-model="entry.location"
                   type="text"
-                  placeholder="地点 / 教室（可选）"
-                  class="w-full rounded-xl bg-[#f5f5f2] px-3 py-1.5 text-xs text-zinc-700 placeholder:text-zinc-400 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-200"
+                  :placeholder="t('editor.locationPlaceholder')"
+                  class="w-full rounded-xl bg-kubo-bg px-3 py-1.5 text-xs text-zinc-700 placeholder:text-zinc-400 focus:outline-none dark:bg-kubo-surface dark:text-zinc-200"
                 />
               </div>
             </div>
@@ -293,36 +293,36 @@ onBeforeUnmount(() => {
             <!-- Goal Items Editor -->
             <div v-else-if="card.type === 'todo'" class="space-y-3">
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">备注 / 截止说明</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.todoNote') }}</span>
                 <input
                   v-model="todoNoteDraft"
                   type="text"
-                  placeholder="例如：本周五前完成 3 章精读"
-                  class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
+                  :placeholder="t('editor.todoNotePlaceholder')"
+                  class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-800 shadow-2xs focus:outline-none dark:bg-kubo-inset dark:text-zinc-200"
                 />
               </label>
 
               <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">待办事项（{{ todoItemsDraft.length }}）</span>
+                <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{{ t('editor.todoList', { count: todoItemsDraft.length }) }}</span>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1 rounded-full bg-[#02A3FE]/12 px-3 py-1 text-xs font-semibold text-[#02A3FE]"
+                  class="inline-flex items-center gap-1 rounded-full bg-kubo-accent/12 px-3 py-1 text-xs font-semibold text-kubo-accent-ink"
                   @click="addGoalRow"
                 >
-                  <Plus class="h-3.5 w-3.5" /> 添加待办
+                  <Plus class="h-3.5 w-3.5" /> {{ t('editor.addTodo') }}
                 </button>
               </div>
 
               <div
                 v-for="item in todoItemsDraft"
                 :key="item.id"
-                class="space-y-2 rounded-2xl bg-white p-2.5 shadow-2xs dark:bg-[#27282e]"
+                class="space-y-2 rounded-2xl bg-white p-2.5 shadow-2xs dark:bg-kubo-inset"
               >
                 <div class="flex items-center gap-2">
                   <input
                     v-model="item.done"
                     type="checkbox"
-                    class="h-4 w-4 accent-[#02A3FE]"
+                    class="h-4 w-4 accent-kubo-accent"
                   />
                   <input
                     v-model="item.text"
@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
                   />
                   <button
                     type="button"
-                    aria-label="删除待办"
+                    :aria-label="t('editor.removeTodo')"
                     class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:text-red-500"
                     @click="removeGoalRow(item.id)"
                   >
@@ -343,7 +343,7 @@ onBeforeUnmount(() => {
                   <input
                     :value="formatDueAtInput(item.dueAt)"
                     type="datetime-local"
-                    class="w-full rounded-xl bg-[#f5f5f2] px-2.5 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-[#1b1c20] dark:text-zinc-200"
+                    class="w-full rounded-xl bg-kubo-bg px-2.5 py-1.5 font-mono-tabular text-xs text-zinc-800 focus:outline-none dark:bg-kubo-surface dark:text-zinc-200"
                     @input="updateGoalItemDueAt(item, ($event.target as HTMLInputElement).value)"
                   />
                 </label>
@@ -352,33 +352,33 @@ onBeforeUnmount(() => {
 
             <div v-else-if="card.type === 'note'" class="space-y-3">
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">笔记正文</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.noteBody') }}</span>
                 <textarea
                   v-model="noteTextDraft"
                   rows="8"
-                  placeholder="写下重点、想法或课堂速记…"
-                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
+                  :placeholder="t('editor.notePlaceholder')"
+                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-kubo-inset dark:text-zinc-200"
                 ></textarea>
               </label>
             </div>
 
             <div v-else-if="card.type === 'link'" class="space-y-3">
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">链接地址</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.linkUrl') }}</span>
                 <input
                   v-model="linkUrlDraft"
                   type="url"
                   placeholder="https://..."
-                  class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-100"
+                  class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none dark:bg-kubo-inset dark:text-zinc-100"
                 />
               </label>
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">链接说明（可选）</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.linkDescription') }}</span>
                 <textarea
                   v-model="summaryDraft"
                   rows="5"
-                  placeholder="写下这个链接的重点…"
-                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
+                  :placeholder="t('editor.linkDescriptionPlaceholder')"
+                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-kubo-inset dark:text-zinc-200"
                 ></textarea>
               </label>
             </div>
@@ -386,14 +386,14 @@ onBeforeUnmount(() => {
             <div v-else-if="card.type === 'image'" class="space-y-3">
               <div class="space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="font-medium text-zinc-500 dark:text-zinc-400">图片</span>
+                  <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.image') }}</span>
                   <div class="flex gap-2">
                     <button
                       type="button"
-                      class="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-zinc-700 shadow-2xs dark:bg-[#27282e] dark:text-zinc-200"
+                      class="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-zinc-700 shadow-2xs dark:bg-kubo-inset dark:text-zinc-200"
                       @click="imageInputRef?.click()"
                     >
-                      <ImagePlus class="h-3.5 w-3.5" /> {{ imageDataDraft ? '更换图片' : '上传图片' }}
+                      <ImagePlus class="h-3.5 w-3.5" /> {{ imageDataDraft ? t('editor.replaceImage') : t('editor.uploadImage') }}
                     </button>
                     <button
                       v-if="imageDataDraft"
@@ -401,7 +401,7 @@ onBeforeUnmount(() => {
                       class="rounded-full px-2.5 py-1 text-xs text-red-500 hover:bg-red-500/10"
                       @click="imageDataDraft = undefined"
                     >
-                      移除
+                      {{ t('editor.remove') }}
                     </button>
                   </div>
                 </div>
@@ -420,12 +420,12 @@ onBeforeUnmount(() => {
                 />
               </div>
               <label class="block space-y-1 text-xs">
-                <span class="font-medium text-zinc-500 dark:text-zinc-400">图片说明（可选）</span>
+                <span class="font-medium text-zinc-500 dark:text-zinc-400">{{ t('editor.imageDescription') }}</span>
                 <textarea
                   v-model="summaryDraft"
                   rows="5"
-                  placeholder="写下图片的重点…"
-                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#27282e] dark:text-zinc-200"
+                  :placeholder="t('editor.imageDescriptionPlaceholder')"
+                  class="w-full resize-none rounded-2xl bg-white p-3.5 text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none dark:bg-kubo-inset dark:text-zinc-200"
                 ></textarea>
               </label>
             </div>
@@ -437,15 +437,15 @@ onBeforeUnmount(() => {
               class="rounded-full px-4 py-2 text-xs font-medium text-zinc-500 hover:bg-zinc-900/5 dark:text-zinc-400 dark:hover:bg-white/10"
               @click="emit('close')"
             >
-              取消
+              {{ t('editor.cancel') }}
             </button>
             <button
               type="button"
               data-testid="card-editor-save"
-              class="inline-flex items-center gap-1.5 rounded-full bg-[#02A3FE] px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#0091e4]"
+              class="inline-flex items-center gap-1.5 rounded-full bg-kubo-accent-solid px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-kubo-accent-hover"
               @click="handleSave"
             >
-              <Check class="h-3.5 w-3.5" /> 保存内容
+              <Check class="h-3.5 w-3.5" /> {{ t('editor.save') }}
             </button>
           </footer>
         </section>
