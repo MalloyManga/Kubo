@@ -1,4 +1,4 @@
-import { HttpError } from '../functions/agent-handler.mjs'
+import { HttpError } from './agent-handler.mjs'
 
 const CODE_TTL_MS = 10 * 60 * 1000
 const RESEND_COOLDOWN_MS = 60 * 1000

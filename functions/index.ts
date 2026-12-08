@@ -1,5 +1,5 @@
 import { storage } from './_qoder/storage.mjs'
-import { createFunctionHandler } from './source-index.ts'
+import { createFunctionHandler } from './source-index.mjs'
 
 const env = Object.fromEntries([
   'QODER_DATABASE',

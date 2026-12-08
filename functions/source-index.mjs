@@ -3,7 +3,7 @@ import { createDemoRepositories } from './demo-repositories.mjs'
 import { createStorageDemoRepositories } from './storage-repositories.mjs'
 import { createHandler } from './handler.mjs'
 
-export function createFunctionHandler(env: Record<string, string | undefined>, options: Record<string, unknown> = {}) {
+export function createFunctionHandler(env, options = {}) {
   const demoMode = !env.QODER_DATABASE
   const repositories = demoMode
     ? options.storage

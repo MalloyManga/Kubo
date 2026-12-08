@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createFunctionHandler } from '../functions/source-index.ts'
+import { createFunctionHandler } from '../functions/source-index.mjs'
 import { createAiQuota } from '../functions/ai-quota.mjs'
 import { createStorageAuthRepository } from '../functions/storage-auth-repository.mjs'
 
