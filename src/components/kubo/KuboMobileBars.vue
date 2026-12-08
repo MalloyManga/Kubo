@@ -43,7 +43,6 @@ const props = withDefaults(defineProps<{
   resizeDockOpen?: boolean
   swapActions: boolean
   activePage: MobilePage
-  canScreenCapture?: boolean
   isTablet?: boolean
 }>(), {
   agentName: 'Kubor',
@@ -53,7 +52,6 @@ const props = withDefaults(defineProps<{
   operateDirty: false,
   paletteCloseSignal: 0,
   resizeDockOpen: false,
-  canScreenCapture: false,
   isTablet: false
 })
 
@@ -68,7 +66,6 @@ const emit = defineEmits<{
   'add-card': [payload: { type: CanvasCardType; overrides?: Record<string, unknown> }]
   'add-link': []
   'add-image': []
-  'trigger-capture': []
 }>()
 
 const searchOpen = ref(false)
@@ -187,7 +184,7 @@ onBeforeUnmount(() => {
           <button type="button" data-testid="popover-open-pricing"
             class="flex min-h-[42px] w-full items-center gap-3 rounded-2xl px-3 text-left text-sm font-medium text-zinc-800 hover:bg-white/75 dark:text-zinc-200 dark:hover:bg-white/10"
             @click="profileMenuOpen = false; emit('open-pricing')">
-            <Sparkles class="h-4 w-4 text-[#02A3FE]" />
+            <Sparkles class="h-4 w-4 text-kubo-accent-ink" />
             <span>{{ t('nav.pricing') }}</span>
           </button>
           <button type="button" data-testid="popover-open-support"
@@ -227,7 +224,7 @@ onBeforeUnmount(() => {
           {{ t('nav.inbox') }}
         </span>
         <span v-if="unreadCount > 0"
-          class="absolute -top-0.5 -right-0.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-[#02A3FE] px-1 text-[10px] font-bold text-white tabular-nums">
+          class="absolute -top-0.5 -right-0.5 flex min-w-4 h-4 items-center justify-center rounded-full bg-kubo-accent-solid px-1 text-[10px] font-bold text-white tabular-nums">
           {{ unreadCount > 9 ? '9+' : unreadCount }}
         </span>
       </button>
@@ -258,7 +255,7 @@ onBeforeUnmount(() => {
             !swapActions && searchOpen
               ? 'grow basis-0 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
               : 'grow-0 basis-11 shrink-0 justify-center px-0 text-zinc-800 dark:text-zinc-100',
-            swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : '',
+            swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-kubo-accent/45 text-kubo-accent-ink' : '',
             resizeDockOpen && !swapActions ? 'translate-y-24 opacity-0 pointer-events-none' : ''
           ]">
           <template v-if="swapActions">
@@ -318,7 +315,7 @@ onBeforeUnmount(() => {
             v-if="agentAvatarUrl"
             :src="agentAvatarUrl"
             :alt="agentName"
-            class="absolute top-1/2 left-1.25 -mt-1 h-9 w-9 -translate-y-1/2 rounded-full bg-white object-cover ring-1 ring-zinc-900/6 dark:bg-[#23252b] dark:ring-white/10"
+            class="absolute top-1/2 left-1.25 -mt-1 h-9 w-9 -translate-y-1/2 rounded-full bg-white object-cover ring-1 ring-zinc-900/6 dark:bg-kubo-surface-raised dark:ring-white/10"
             :class="searchOpen ? '-translate-x-[2px] transition-transform duration-200 ease-out delay-300' : ''"
           />
           <KuboOrb
@@ -345,7 +342,7 @@ onBeforeUnmount(() => {
             swapActions && searchOpen
               ? 'grow basis-0 gap-1.5 pr-1.5 pl-3.5 text-zinc-900 dark:text-zinc-100'
               : 'grow-0 basis-11 shrink-0 justify-center px-0 text-zinc-800 dark:text-zinc-100',
-            !swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-[#02A3FE]/45 text-[#02A3FE]' : '',
+            !swapActions && !searchOpen && addSheetOpen ? 'ring-2 ring-kubo-accent/45 text-kubo-accent-ink' : '',
             resizeDockOpen && swapActions ? 'translate-y-24 opacity-0 pointer-events-none' : ''
           ]">
           <template v-if="!swapActions">

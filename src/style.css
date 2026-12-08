@@ -4,8 +4,9 @@
 :root {
   --kubo-bg: #f5f5f2;
   --kubo-surface: #ffffff;
-  --kubo-surface-elevated: #ffffff;
-  --kubo-surface-muted: #efefeb;
+  --kubo-surface-raised: #f8f8f6;
+  --kubo-inset: #f7f7f5;
+  --kubo-inset-strong: #efefeb;
   --kubo-ink: #18181b;
   --kubo-muted: #71717a;
   --kubo-subtle: #a1a1aa;
@@ -13,39 +14,50 @@
   --kubo-border-strong: rgba(24, 24, 27, 0.16);
   --kubo-accent: #02a3fe;
   --kubo-accent-hover: #0091e4;
+  --kubo-accent-ink: #026fb8;
+  --kubo-accent-solid: #026fb8;
   --kubo-accent-soft: rgba(2, 163, 254, 0.12);
   --kubo-success: #16a34a;
   --kubo-danger: #dc2626;
   --font-sans: "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  /* Compatibility aliases for preserved capture/crop overlays */
-  --bg: var(--kubo-bg);
-  --surface: var(--kubo-surface);
-  --surface-raised: var(--kubo-surface-elevated);
-  --line: var(--kubo-border);
-  --line-strong: var(--kubo-border-strong);
-  --text: var(--kubo-ink);
-  --muted: var(--kubo-muted);
-  --subtle: var(--kubo-subtle);
-  --accent: var(--kubo-accent);
-  --accent-soft: var(--kubo-accent-soft);
-  --success: var(--kubo-success);
-  --danger: var(--kubo-danger);
   color-scheme: light;
 }
 
 .dark {
   --kubo-bg: #111214;
   --kubo-surface: #1b1c20;
-  --kubo-surface-elevated: #23252b;
-  --kubo-surface-muted: #27282e;
+  --kubo-surface-raised: #23252b;
+  --kubo-inset: #27282e;
+  --kubo-inset-strong: #2e3038;
   --kubo-ink: #f4f4f5;
   --kubo-muted: #a1a1aa;
   --kubo-subtle: #71717a;
   --kubo-border: rgba(255, 255, 255, 0.1);
   --kubo-border-strong: rgba(255, 255, 255, 0.18);
+  --kubo-accent-ink: #52bcff;
+  --kubo-accent-solid: #0277c2;
   color-scheme: dark;
+}
+
+@theme inline {
+  --color-kubo-bg: var(--kubo-bg);
+  --color-kubo-surface: var(--kubo-surface);
+  --color-kubo-surface-raised: var(--kubo-surface-raised);
+  --color-kubo-inset: var(--kubo-inset);
+  --color-kubo-inset-strong: var(--kubo-inset-strong);
+  --color-kubo-ink: var(--kubo-ink);
+  --color-kubo-muted: var(--kubo-muted);
+  --color-kubo-subtle: var(--kubo-subtle);
+  --color-kubo-border: var(--kubo-border);
+  --color-kubo-border-strong: var(--kubo-border-strong);
+  --color-kubo-accent: var(--kubo-accent);
+  --color-kubo-accent-hover: var(--kubo-accent-hover);
+  --color-kubo-accent-ink: var(--kubo-accent-ink);
+  --color-kubo-accent-solid: var(--kubo-accent-solid);
+  --color-kubo-accent-soft: var(--kubo-accent-soft);
+  --color-kubo-success: var(--kubo-success);
+  --color-kubo-danger: var(--kubo-danger);
 }
 
 html,

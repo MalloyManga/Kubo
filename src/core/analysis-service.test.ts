@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AnalysisService } from './analysis-service'
 import { MemoryAnalysisCache } from './cache'
-import type { AnalysisResult, ImagePayload, InferenceProvider, UserProfile } from './types'
+import type { AnalysisResult, ImagePayload, InferenceProvider } from './types'
 
 const image: ImagePayload = {
   dataUrl: 'data:image/png;base64,abc',
@@ -14,9 +14,7 @@ const rawResult: AnalysisResult = {
   sourceLanguage: '日语',
   originalText: '文章を選択します。',
   summary: '选择一段文章。',
-  translation: '选择文章。',
-  words: [{ surface: '文章', meaning: '文章', isKnown: false }],
-  grammarPoints: []
+  translation: '选择文章。'
 }
 
 function createProvider(): InferenceProvider {
@@ -26,25 +24,17 @@ function createProvider(): InferenceProvider {
   }
 }
 
-const profile: UserProfile = {
-  level: 'N5',
-  knownWords: [],
-  knownGrammar: [],
-  reviewItems: []
-}
-
 describe('AnalysisService', () => {
-  it('calls the provider once and re-filters cached results after profile changes', async () => {
+  it('calls the provider once and serves the second request from cache', async () => {
     const provider = createProvider()
     const service = new AnalysisService(provider, new MemoryAnalysisCache())
 
-    const first = await service.analyze(image, profile)
-    const second = await service.analyze(image, { ...profile, knownWords: ['文章'] })
+    const first = await service.analyze(image)
+    const second = await service.analyze(image)
 
     expect(provider.analyze).toHaveBeenCalledTimes(1)
     expect(first.fromCache).toBe(false)
     expect(second.fromCache).toBe(true)
-    expect(first.result.words[0]?.isKnown).toBe(false)
-    expect(second.result.words[0]?.isKnown).toBe(true)
+    expect(second.result).toEqual(rawResult)
   })
 })

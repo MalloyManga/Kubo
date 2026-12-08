@@ -75,39 +75,19 @@ function modelConfigFromEnv(env) {
   }
 }
 
-const SYSTEM_PROMPT = `你是通用内容学习分析器。分析图片中的任意文本，自动识别来源语言，只返回合法 JSON，不要 Markdown。
+const SYSTEM_PROMPT = `你是手写笔记识别器。识别图片中的任意文本，自动识别来源语言，只返回合法 JSON，不要 Markdown。
 严格要求：
 - sourceLanguage 填写图片原文的语言名称，例如日语、英语、中文、韩语。
 - originalText 必须按图片逐字转录并保留原有换行，不纠正、不补写、不翻译。
 - summary 用简洁中文概括主要内容；translation 提供自然中文翻译。
-- 再从 originalText 提取关键概念，最终 words 数组不得超过 6 个，超限必须删到 6 个以内；grammarPoints 数组不得超过 2 个，不足不必补足。
-- surface 必须是 originalText 中逐字存在的连续片段，禁止用 lemma 或变形后的词替代 surface。
-- 优先有学习价值的概念和明确规则，跳过低价值虚词；不要逐词列举。
-- reading 使用来源语言的读音体系；lemma 使用完整规范原型，禁止截断词尾。
-- evidence 必须是 originalText 中逐字存在的连续片段，不可改写或使用省略号。
 JSON 字段：
 {
   "sourceLanguage": "来源语言",
   "originalText": "图片中的原文",
   "summary": "中文摘要",
   "translation": "自然中文翻译",
-  "words": [{
-    "surface": "原文中的概念",
-    "reading": "读音，可为空",
-    "lemma": "规范形式，可为空",
-    "partOfSpeech": "类型",
-    "meaning": "当前语境中的中文释义",
-    "isKnown": false
-  }],
-  "grammarPoints": [{
-    "pattern": "规则或句型",
-    "evidence": "原文证据片段",
-    "explanation": "中文解释",
-    "isKnown": false
-  }],
   "confidence": 0.0
-}
-words 只列关键概念，grammarPoints 只列明确存在的规则。isKnown 永远填 false。`
+}`
 
 function responseJson(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
@@ -187,7 +167,6 @@ function validatePayload(payload) {
   const decoded = atob(match[2])
   if (!decoded.length) throw new Error('图片内容为空')
   if (decoded.length > MAX_IMAGE_BYTES) throw new Error('图片过大')
-  if (!['N5', 'N4', 'N3'].includes(payload.level)) throw new Error('level 无效')
 }
 
 function validateResult(result) {
@@ -195,17 +174,11 @@ function validateResult(result) {
   if (!['sourceLanguage', 'originalText', 'summary', 'translation'].every((key) => typeof result[key] === 'string' && result[key].trim())) {
     return false
   }
-  if (!Array.isArray(result.words) || !Array.isArray(result.grammarPoints)) return false
-  if (typeof result.confidence !== 'number' || !Number.isFinite(result.confidence) || result.confidence < 0 || result.confidence > 1) return false
-  return result.words.slice(0, 6).every((word) => word
-    && typeof word.surface === 'string' && word.surface.trim()
-    && typeof word.meaning === 'string' && word.meaning.trim()
-    && typeof word.isKnown === 'boolean')
-    && result.grammarPoints.slice(0, 2).every((point) => point
-      && typeof point.pattern === 'string' && point.pattern.trim()
-      && typeof point.evidence === 'string' && point.evidence.trim()
-      && typeof point.explanation === 'string' && point.explanation.trim()
-      && typeof point.isKnown === 'boolean')
+  if (result.confidence !== undefined
+    && (typeof result.confidence !== 'number' || !Number.isFinite(result.confidence) || result.confidence < 0 || result.confidence > 1)) {
+    return false
+  }
+  return true
 }
 
 function createRepositoryResolver(options) {
@@ -393,7 +366,7 @@ export function createHandler(env = {}, options = {}) {
               {
                 role: 'user',
                 content: [
-                  { type: 'text', text: `分析深度：${payload.level}。请分析这张截图。` },
+                  { type: 'text', text: '请识别这张图片。' },
                   { type: 'image_url', image_url: { url: payload.image } }
                 ]
               }
@@ -424,13 +397,7 @@ export function createHandler(env = {}, options = {}) {
           return respond({ error: 'invalid_upstream_json' }, 502)
         }
         if (!validateResult(result)) return respond({ error: 'invalid_upstream_result' }, 502)
-        return respond({
-          result: {
-            ...result,
-            words: result.words.slice(0, 6),
-            grammarPoints: result.grammarPoints.slice(0, 2)
-          }
-        })
+        return respond({ result })
       }
 
       if (route === 'local-auth') {

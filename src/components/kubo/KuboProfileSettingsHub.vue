@@ -33,7 +33,6 @@ import {
 } from '../../core/kubo-canvas'
 import type { KuboOrbState } from '../../core/kubo-lottie'
 import type { KuboPersonalityTrait } from '../../core/kubo-personality'
-import type { JapaneseLevel } from '../../core/types'
 import {
   DEFAULT_IDENTITY_MD,
   DEFAULT_SOUL_MD,
@@ -43,7 +42,6 @@ import {
 } from '../../core/kubo-username'
 import { memoriesToMarkdown } from '../../core/agent-store'
 import type { LanguagePreference } from '../../core/locale'
-import type { ProviderChoice } from '../../core/provider-types'
 import KuboAgentCompass from './KuboAgentCompass.vue'
 import DiscreteSlider from './DiscreteSlider.vue'
 import KuboCanvasSettings from './KuboCanvasSettings.vue'
@@ -67,7 +65,6 @@ const props = withDefaults(defineProps<{
   cardCount: number
   agentState: AgentState
   orbMood?: KuboOrbState
-  level: JapaneseLevel
   canConfigurePush: boolean
   pushEnabled: boolean
   pushBusy: boolean
@@ -83,10 +80,6 @@ const props = withDefaults(defineProps<{
   accountSyncStatus: AccountSyncStatus
   accountError: string
   accountNotice: string
-  provider: ProviderChoice
-  modelId: string
-  baseUrl: string
-  apiKey: string
   scanning: boolean
 }>(), {
   initialSection: 'persona',
@@ -104,7 +97,6 @@ const emit = defineEmits<{
   'update:language': [LanguagePreference]
   'reset-view': []
   'clear-canvas': []
-  'update:level': [JapaneseLevel]
   'toggle-push': []
   'update:accountEmail': [string]
   'update:accountCode': [string]
@@ -118,10 +110,6 @@ const emit = defineEmits<{
   'add-source': [payload: { url: string; keywords: string[] }]
   'remove-source': [string]
   'scan-sources': []
-  'update:provider': [ProviderChoice]
-  'update:modelId': [string]
-  'update:baseUrl': [string]
-  'update:apiKey': [string]
   'save-memory-md': [string]
   'saved-feedback': [string]
 }>()
@@ -567,7 +555,7 @@ onBeforeUnmount(() => {
     >
       <div
         v-if="open"
-        class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#f5f5f2] text-zinc-900 sm:items-center sm:justify-center sm:bg-zinc-950/20 sm:p-6 sm:backdrop-blur-sm dark:bg-[#111214] dark:text-zinc-100 dark:sm:bg-black/60"
+        class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-kubo-bg text-zinc-900 sm:items-center sm:justify-center sm:bg-zinc-950/20 sm:p-6 sm:backdrop-blur-sm dark:text-zinc-100 dark:sm:bg-black/60"
         @click.self="emit('close')"
       >
         <section
@@ -576,7 +564,7 @@ onBeforeUnmount(() => {
           aria-modal="true"
           :aria-label="t('settings.title')"
           data-testid="kubo-settings-hub"
-          class="relative flex min-h-dvh w-full flex-col bg-[#f5f5f2] text-zinc-900 sm:min-h-0 sm:h-[88dvh] sm:max-h-[760px] sm:max-w-[540px] sm:overflow-y-auto sm:rounded-[34px] sm:bg-[#f8f8f6] sm:[--kubo-scrim-rgb:248,248,246] sm:shadow-[0_28px_72px_rgba(24,24,27,0.16)] dark:bg-[#111214] dark:text-zinc-100 dark:sm:bg-[#18191d] dark:sm:[--kubo-scrim-rgb:24,25,29] dark:sm:shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
+          class="relative flex min-h-dvh w-full flex-col bg-kubo-bg text-zinc-900 sm:min-h-0 sm:h-[88dvh] sm:max-h-[760px] sm:max-w-[540px] sm:overflow-y-auto sm:rounded-[34px] sm:bg-kubo-surface-raised sm:[--kubo-scrim-rgb:248,248,246] sm:shadow-[0_28px_72px_rgba(24,24,27,0.16)] dark:text-zinc-100 dark:sm:bg-kubo-surface-raised dark:sm:[--kubo-scrim-rgb:24,25,29] dark:sm:shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
         >
           <!-- Hidden Avatar Upload Inputs -->
           <input
@@ -629,10 +617,10 @@ onBeforeUnmount(() => {
                 type="button"
                 data-testid="settings-share-config"
                 :aria-label="t('settings.copyConfig')"
-                class="kubo-glass flex h-10 w-10 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 hover:text-[#02A3FE] active:scale-95 dark:text-zinc-200"
+                class="kubo-glass flex h-10 w-10 items-center justify-center rounded-full text-zinc-700 transition hover:scale-105 hover:text-kubo-accent-ink active:scale-95 dark:text-zinc-200"
                 @click="copyShareConfig"
               >
-                <Check v-if="shareCopied" class="h-4.5 w-4.5 text-[#02A3FE]" />
+                <Check v-if="shareCopied" class="h-4.5 w-4.5 text-kubo-accent-ink" />
                 <Share v-else class="h-4 w-4" />
               </button>
             </div>
@@ -652,12 +640,12 @@ onBeforeUnmount(() => {
               key="doc-editor"
               data-testid="settings-doc-editor"
               :style="{ transformOrigin: editorTransformOrigin }"
-              class="flex flex-1 flex-col bg-[#f5f5f2] px-6 pt-2 pb-8 sm:bg-[#f8f8f6] dark:bg-[#111214] dark:sm:bg-[#18191d]"
+              class="flex flex-1 flex-col bg-kubo-bg px-6 pt-2 pb-8 sm:bg-kubo-surface-raised dark:sm:bg-kubo-surface-raised"
             >
               <div class="border-b border-zinc-900/8 pb-4 dark:border-white/10">
                 <p
                   class="text-[11px] font-semibold tracking-wider"
-                  :class="activeDocEditor === 'memory' ? 'text-violet-600 dark:text-violet-400' : 'text-[#02A3FE]'"
+                  :class="activeDocEditor === 'memory' ? 'text-violet-600 dark:text-violet-400' : 'text-kubo-accent-ink'"
                 >
                   {{ activeDocEditor === 'identity' ? 'IDENTITY.md' : activeDocEditor === 'soul' ? 'SOUL.md' : 'MEMORY.md' }}
                 </p>
@@ -680,7 +668,7 @@ onBeforeUnmount(() => {
                     type="text"
                     data-testid="identity-agent-name-input"
                     placeholder="Kubor"
-                    class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                    class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                   />
                 </label>
                 <label class="space-y-1 text-xs">
@@ -691,7 +679,7 @@ onBeforeUnmount(() => {
                     data-testid="identity-emoji-input"
                     maxlength="6"
                     placeholder="🫧"
-                    class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-center text-base text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                    class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-center text-base text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                   />
                 </label>
               </div>
@@ -711,21 +699,21 @@ onBeforeUnmount(() => {
                   v-model="identityMdDraft"
                   data-testid="identity-md-textarea"
                   rows="11"
-                  class="w-full flex-1 rounded-2xl bg-white p-4 font-mono-tabular text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-200"
+                  class="w-full flex-1 rounded-2xl bg-white p-4 font-mono-tabular text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-200"
                 ></textarea>
                 <textarea
                   v-else-if="activeDocEditor === 'soul'"
                   v-model="soulMdDraft"
                   data-testid="soul-md-textarea"
                   rows="12"
-                  class="w-full flex-1 rounded-2xl bg-white p-4 font-mono-tabular text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-200"
+                  class="w-full flex-1 rounded-2xl bg-white p-4 font-mono-tabular text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-200"
                 ></textarea>
                 <textarea
                   v-else
                   v-model="memoryMdDraft"
                   data-testid="memory-md-textarea"
                   rows="12"
-                  class="w-full flex-1 rounded-2xl bg-white p-4 font-mono-tabular text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-violet-500/35 dark:bg-[#23252b] dark:text-zinc-200"
+                  class="w-full flex-1 rounded-2xl bg-white p-4 font-mono-tabular text-xs leading-relaxed text-zinc-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-violet-500/35 dark:bg-kubo-surface-raised dark:text-zinc-200"
                 ></textarea>
               </div>
 
@@ -741,7 +729,7 @@ onBeforeUnmount(() => {
                   type="button"
                   :data-testid="activeDocEditor === 'identity' ? 'save-identity-md' : activeDocEditor === 'soul' ? 'save-soul-md' : 'save-memory-md'"
                   class="inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white shadow-sm transition"
-                  :class="activeDocEditor === 'memory' ? 'bg-violet-600 hover:bg-violet-700' : 'bg-[#02A3FE] hover:bg-[#0093e6]'"
+                  :class="activeDocEditor === 'memory' ? 'bg-violet-600 hover:bg-violet-700' : 'bg-kubo-accent hover:bg-kubo-accent-hover'"
                   @click="activeDocEditor === 'identity' ? saveIdentityDoc() : activeDocEditor === 'soul' ? saveSoulDoc() : saveMemoryDoc()"
                 >
                   <Check class="h-3.5 w-3.5" />
@@ -767,7 +755,7 @@ onBeforeUnmount(() => {
               <div class="flex flex-col items-center text-center" :style="agentThemeStyle">
                 <div class="relative">
                   <div
-                    class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 shadow-[0_12px_32px_rgba(24,24,27,0.08)] dark:bg-[#23252b] dark:ring-white/10 dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+                    class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-kubo-surface-raised ring-1 ring-zinc-900/6 shadow-[0_12px_32px_rgba(24,24,27,0.08)] dark:ring-white/10 dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
                   >
                     <img
                       v-if="previewIdentity.agentAvatarUrl"
@@ -908,7 +896,7 @@ onBeforeUnmount(() => {
                       </p>
                     </div>
 
-                    <div class="rounded-[24px] border border-zinc-900/8 bg-white/70 px-4 shadow-[0_2px_12px_rgba(24,24,27,0.04)] dark:border-white/10 dark:bg-[#23252b]/70">
+                    <div class="rounded-[24px] border border-zinc-900/8 bg-white/70 px-4 shadow-[0_2px_12px_rgba(24,24,27,0.04)] dark:border-white/10 dark:bg-kubo-surface-raised/70">
                       <DiscreteSlider
                         :model-value="focusedPreset.personality.energy"
                         :label="t('settings.energy')"
@@ -1009,12 +997,12 @@ onBeforeUnmount(() => {
                     v-model="newMemoryDraft"
                     type="text"
                     :placeholder="t('settings.memoryPlaceholder')"
-                    class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                    class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                   />
                   <button
                     type="submit"
                     :disabled="!newMemoryDraft.trim()"
-                    class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 dark:bg-[#02A3FE]"
+                    class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 dark:bg-kubo-accent-solid"
                   >
                     {{ t('settings.remember') }}
                   </button>
@@ -1023,10 +1011,10 @@ onBeforeUnmount(() => {
                 <ul v-if="agentState.memories.length > 0" class="mt-2 divide-y divide-zinc-900/6 dark:divide-white/8">
                   <li v-for="memory in agentState.memories" :key="memory.id" class="py-3 text-xs">
                     <template v-if="editingMemoryId === memory.id">
-                      <textarea v-model="editingMemoryContent" rows="2" class="w-full rounded-xl bg-white p-2.5 text-xs focus:outline-none dark:bg-[#23252b] dark:text-zinc-100"></textarea>
+                      <textarea v-model="editingMemoryContent" rows="2" class="w-full rounded-xl bg-white p-2.5 text-xs focus:outline-none dark:bg-kubo-surface-raised dark:text-zinc-100"></textarea>
                       <div class="mt-2 flex justify-end gap-2">
-                        <button type="button" class="px-2 py-1 text-zinc-500" @click="editingMemoryId = null">取消</button>
-                        <button type="button" class="rounded-lg bg-[#02A3FE] px-3 py-1 text-white" @click="saveEditMemory(memory.id)">{{ t('common.save') }}</button>
+                        <button type="button" class="px-2 py-1 text-zinc-500" @click="editingMemoryId = null">{{ t('settings.cancel') }}</button>
+                        <button type="button" class="rounded-lg bg-kubo-accent-solid px-3 py-1 text-white" @click="saveEditMemory(memory.id)">{{ t('common.save') }}</button>
                       </div>
                     </template>
                     <template v-else>
@@ -1052,7 +1040,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     :disabled="scanning || agentState.sources.length === 0"
-                    class="text-xs font-medium text-[#02A3FE] hover:underline disabled:opacity-40"
+                    class="text-xs font-medium text-kubo-accent-ink hover:underline disabled:opacity-40"
                     @click="emit('scan-sources')"
                   >
                     {{ scanning ? t('settings.checking') : t('settings.checkNow') }}
@@ -1064,7 +1052,7 @@ onBeforeUnmount(() => {
                     v-model="sourceUrlDraft"
                     type="url"
                     :placeholder="t('settings.sourceUrlPlaceholder')"
-                    class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                    class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                     required
                   />
                   <div class="flex gap-2">
@@ -1072,9 +1060,9 @@ onBeforeUnmount(() => {
                       v-model="sourceKeywordsDraft"
                       type="text"
                       :placeholder="t('settings.sourceKeywordsPlaceholder')"
-                      class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                      class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                     />
-                    <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">{{ t('common.add') }}</button>
+                    <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-kubo-accent-solid">{{ t('common.add') }}</button>
                   </div>
                   <p v-if="sourceError" class="text-xs text-red-500">{{ sourceError }}</p>
                 </form>
@@ -1132,7 +1120,7 @@ onBeforeUnmount(() => {
                     </div>
                     <button
                       type="button"
-                      class="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs hover:bg-zinc-100 dark:bg-[#23252b] dark:text-zinc-200"
+                      class="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs hover:bg-zinc-100 dark:bg-kubo-surface-raised dark:text-zinc-200"
                       @click="userAvatarInputRef?.click()"
                     >
                       {{ t('settings.uploadAvatar') }}
@@ -1152,9 +1140,9 @@ onBeforeUnmount(() => {
                     v-model="userNameDraft"
                     type="text"
                     :placeholder="t('settings.nicknamePlaceholder')"
-                    class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                    class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                   />
-                  <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">
+                  <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-kubo-accent-solid">
                     {{ t('settings.saveName') }}
                   </button>
                 </form>
@@ -1175,7 +1163,7 @@ onBeforeUnmount(() => {
                   <button
                     type="button"
                     data-testid="regenerate-kuber-name"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-[#02A3FE] hover:underline"
+                    class="inline-flex items-center gap-1 text-xs font-medium text-kubo-accent-ink hover:underline"
                     @click="emit('regenerate-username')"
                   >
                     <RefreshCw class="h-3 w-3" /> {{ t('settings.incrementKuber') }}
@@ -1185,10 +1173,10 @@ onBeforeUnmount(() => {
                   <input
                     v-model="nameDraft"
                     type="text"
-                    placeholder="Malloy 的 Workspace"
-                    class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
+                    :placeholder="t('settings.workspaceNamePlaceholder', { name: identity.userName || identity.displayName })"
+                    class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-kubo-accent/30 dark:bg-kubo-surface-raised dark:text-zinc-100"
                   />
-                  <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-[#02A3FE]">
+                  <button type="submit" class="rounded-2xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white dark:bg-kubo-accent-solid">
                     {{ t('common.save') }}
                   </button>
                 </form>
@@ -1207,7 +1195,7 @@ onBeforeUnmount(() => {
                     type="email"
                     placeholder="name@example.com"
                     disabled
-                    class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#23252b] dark:text-zinc-100"
+                    class="w-full rounded-2xl bg-white px-3.5 py-2 text-xs text-zinc-900 shadow-2xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-kubo-surface-raised dark:text-zinc-100"
                     @input="emit('update:accountEmail', ($event.target as HTMLInputElement).value)"
                   />
                   <div class="flex gap-2">
@@ -1218,13 +1206,13 @@ onBeforeUnmount(() => {
                       maxlength="6"
                       :placeholder="t('settings.codePlaceholder')"
                       disabled
-                      class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs font-mono-tabular text-zinc-900 shadow-2xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#23252b] dark:text-zinc-100"
+                      class="min-w-0 flex-1 rounded-2xl bg-white px-3.5 py-2 text-xs font-mono-tabular text-zinc-900 shadow-2xs focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-kubo-surface-raised dark:text-zinc-100"
                       @input="emit('update:accountCode', ($event.target as HTMLInputElement).value)"
                     />
                     <button
                       type="button"
                       disabled
-                      class="shrink-0 rounded-2xl bg-white px-3.5 text-xs font-medium text-zinc-800 shadow-2xs hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#23252b] dark:text-zinc-200 dark:hover:bg-white/10"
+                      class="shrink-0 rounded-2xl bg-white px-3.5 text-xs font-medium text-zinc-800 shadow-2xs hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-kubo-surface-raised dark:text-zinc-200 dark:hover:bg-white/10"
                       @click="emit('send-code')"
                     >
                       {{ t('settings.sendCode') }}
@@ -1233,7 +1221,7 @@ onBeforeUnmount(() => {
                   <button
                     type="submit"
                     disabled
-                    class="min-h-[38px] w-full rounded-2xl bg-zinc-900 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#02A3FE]"
+                    class="min-h-[38px] w-full rounded-2xl bg-zinc-900 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45 dark:bg-kubo-accent-solid"
                   >
                     {{ t('settings.signInSync') }}
                   </button>
@@ -1245,7 +1233,7 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       disabled
-                      class="rounded-full bg-white px-3 py-1.5 font-medium text-zinc-800 shadow-2xs disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#23252b] dark:text-zinc-200"
+                      class="rounded-full bg-white px-3 py-1.5 font-medium text-zinc-800 shadow-2xs disabled:cursor-not-allowed disabled:opacity-45 dark:bg-kubo-surface-raised dark:text-zinc-200"
                       @click="emit('sync-now')"
                     >{{ t('settings.sync') }}</button>
                     <button
@@ -1260,27 +1248,14 @@ onBeforeUnmount(() => {
                 <p class="text-[11px] text-zinc-400 dark:text-zinc-500">{{ t('settings.cloudSyncUnavailable') }}</p>
               </div>
 
-              <!-- Notifications & Image Understanding -->
+              <!-- Notifications -->
               <div class="py-4 space-y-3">
-                <div class="flex items-center justify-between gap-3">
-                  <span class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.analysisDepth') }}</span>
-                  <select
-                    :value="level"
-                    class="rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs focus:outline-none dark:bg-[#23252b] dark:text-zinc-200"
-                    @change="emit('update:level', ($event.target as HTMLSelectElement).value as JapaneseLevel)"
-                  >
-                    <option value="N5">{{ t('settings.basic') }}</option>
-                    <option value="N4">{{ t('settings.standard') }}</option>
-                    <option value="N3">{{ t('settings.advanced') }}</option>
-                  </select>
-                </div>
-
                 <div class="flex items-center justify-between gap-3">
                   <span class="text-xs font-medium text-zinc-700 dark:text-zinc-300">{{ t('settings.notifications') }}</span>
                   <button
                     type="button"
                     :disabled="pushBusy || !canConfigurePush"
-                    class="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs disabled:opacity-45 dark:bg-[#23252b] dark:text-zinc-200"
+                    class="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 shadow-2xs disabled:opacity-45 dark:bg-kubo-surface-raised dark:text-zinc-200"
                     @click="emit('toggle-push')"
                   >
                     {{ pushBusy ? t('common.loading') : pushEnabled ? t('common.enabled') : canConfigurePush ? t('settings.enableNotifications') : t('settings.previewDisabled') }}
@@ -1288,57 +1263,6 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-               <!-- Model Connection -->
-                <div class="py-5 space-y-4">
-                  <div>
-                    <p class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ t('settings.modelConnection') }}</p>
-                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{{ t('settings.modelDescription') }}</p>
-                  </div>
-                  <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    <label class="space-y-1.5 text-xs">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.modelSource') }}</span>
-                      <div class="relative">
-                        <select
-                          :value="provider"
-                          class="w-full appearance-none rounded-2xl bg-white px-3.5 py-2.5 pr-9 text-xs font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
-                          @change="emit('update:provider', ($event.target as HTMLSelectElement).value as ProviderChoice)"
-                        >
-                          <option value="deepseek">{{ t('settings.deepseekCloud') }}</option>
-                          <option value="lm-studio">{{ t('settings.lmstudioLocal') }}</option>
-                        </select>
-                        <ChevronDown class="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                      </div>
-                    </label>
-                    <label class="space-y-1.5 text-xs">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.modelId') }}</span>
-                      <input
-                        :value="modelId"
-                        type="text"
-                        class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-xs font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
-                        @input="emit('update:modelId', ($event.target as HTMLInputElement).value)"
-                      />
-                    </label>
-                    <label class="space-y-1.5 text-xs sm:col-span-2">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.baseUrl') }}</span>
-                      <input
-                        :value="baseUrl"
-                        type="text"
-                        class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-xs font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
-                        @input="emit('update:baseUrl', ($event.target as HTMLInputElement).value)"
-                      />
-                    </label>
-                    <label class="space-y-1.5 text-xs sm:col-span-2">
-                      <span class="font-medium text-zinc-600 dark:text-zinc-300">{{ t('settings.apiKey') }}</span>
-                      <input
-                        :value="apiKey"
-                        type="password"
-                        placeholder="sk-..."
-                        class="w-full rounded-2xl bg-white px-3.5 py-2.5 text-xs font-medium text-zinc-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#02A3FE]/30 dark:bg-[#23252b] dark:text-zinc-100"
-                        @input="emit('update:apiKey', ($event.target as HTMLInputElement).value)"
-                      />
-                    </label>
-                  </div>
-                </div>
             </div>
               </Transition>
             </div>

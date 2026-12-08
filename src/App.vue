@@ -5,12 +5,10 @@ import { useAppLanguage } from './composables/use-app-language'
 import { usePlatform } from './composables/use-platform'
 import { useTheme } from './composables/use-theme'
 import { useAccountController } from './composables/use-account-controller'
-import { useProviderPreferences } from './composables/use-provider-preferences'
-import { useCaptureController } from './composables/use-capture-controller'
 import { useWorkspaceSync } from './composables/use-workspace-sync'
-import CaptureOverlay from './components/CaptureOverlay.vue'
-import ImageCropOverlay from './components/ImageCropOverlay.vue'
-import ResultPanel from './components/ResultPanel.vue'
+import { AnalysisService } from './core/analysis-service'
+import { MemoryAnalysisCache } from './core/cache'
+import { HostedAnalysisProvider } from './core/hosted-analysis-provider'
 import KuboAuthGate from './components/kubo/KuboAuthGate.vue'
 import KuboCanvas from './components/kubo/KuboCanvas.vue'
 import KuboChatDialog from './components/kubo/KuboChatDialog.vue'
@@ -99,17 +97,13 @@ import {
   subscribeWebPush,
   unsubscribeWebPush
 } from './core/notifications'
-import { createDefaultProfile, parseUserProfile } from './core/profile'
 import {
   ANDROID_PUSH_TOKEN_STORAGE_KEY as ANDROID_PUSH_TOKEN_KEY,
-  PROFILE_STORAGE_KEY as PROFILE_KEY,
   PUSH_ENDPOINT_STORAGE_KEY as PUSH_ENDPOINT_KEY
 } from './core/storage-keys'
 import type {
   AnalysisResult,
   ImagePayload,
-  JapaneseLevel,
-  UserProfile,
 } from './core/types'
 import type { FeedbackStatus, MobilePage, SettingsJumpSection } from './core/ui-types'
 
@@ -361,41 +355,24 @@ function readPreference(key: string): string | null {
   }
 }
 
-const { apiKey, baseUrl, modelId, provider, service } = useProviderPreferences()
-const level = ref<JapaneseLevel>('N5')
-const profile = ref<UserProfile>(loadProfile())
+const analysisService = new AnalysisService(
+  new HostedAnalysisProvider({
+    baseUrl: `${AGENT_API_ORIGIN}/functions/v1/app`,
+    timeoutMs: import.meta.env.DEV ? 90_000 : undefined
+  }),
+  new MemoryAnalysisCache()
+)
 const isAgentOpen = ref(false)
 const isStandaloneAgent = computed(() => isElectron.value && window.location.hash === '#agent')
-const standaloneAgentContext = ref<AnalysisResult | null>(null)
 
 watch(() => [isAgentOpen.value, isStandaloneAgent.value, agentState.value.messages.length] as const, () => {
   if (isAgentOpen.value || isStandaloneAgent.value) markAgentChatRead()
 })
 
-const capture = useCaptureController(
-  service,
-  profile,
-  workspace,
-  isElectron,
-  isAndroid,
-  updateCards,
-  showSavedFeedback,
-  () => { feedbackStatus.value = 'idle' },
-  closeAgent,
-  t
-)
-const {
-  addReview, androidImage, cancelAndroidCrop, closeResult, fromCache,
-  handleAndroidCrop, handleCancel, handleCapture, isCropping, markKnown, mode, result,
-  selectionRect, startCapture
-} = capture
-
-const reviewCount = computed(() => profile.value.reviewItems.length)
-
 const orbMood = computed<KuboOrbState>(() => resolveKuboOrbState({
   offline: isOffline.value,
   toolCalling: agentScanning.value || agentToolCalling.value,
-  thinking: agentSending.value || mode.value === 'loading',
+  thinking: agentSending.value,
   answered: answeredFlash.value,
   alert: agentUnreadMessageCount.value > 0,
   hover: false
@@ -554,7 +531,7 @@ function handleMobileAddCard(payload: { type: CanvasCardType; overrides?: Record
 }
 
 async function analyzeHandwritingImage(image: ImagePayload): Promise<AnalysisResult> {
-  const { result: analysis } = await service.value.analyze(image, profile.value)
+  const { result: analysis } = await analysisService.analyze(image)
   return analysis
 }
 
@@ -624,39 +601,6 @@ watch(agentPresets, (next) => {
 watch(identity, (next) => {
   saveKuboIdentity(next)
 }, { deep: true })
-
-function loadProfile(): UserProfile {
-  try {
-    const stored = localStorage.getItem(PROFILE_KEY)
-    return stored ? parseUserProfile(JSON.parse(stored)) : createDefaultProfile()
-  } catch {
-    return createDefaultProfile()
-  }
-}
-
-watch(profile, (value) => {
-  try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(value))
-  } catch {
-    return
-  }
-}, { deep: true })
-
-watch(level, (value) => {
-  profile.value = { ...profile.value, level: value }
-})
-
-type AgentBridge = NonNullable<Window['kubo']> & {
-  showAgent: () => Promise<void>
-  hideAgent: () => Promise<void>
-  getAgentContext: () => Promise<AnalysisResult | null>
-  setAgentContext: (context: AnalysisResult | null) => Promise<void>
-  onAgentContext: (callback: (context: AnalysisResult | null) => void) => () => void
-}
-
-function electronBridge(): AgentBridge | undefined {
-  return window.kubo as AgentBridge | undefined
-}
 
 function commitAgentState(next: AgentState) {
   agentState.value = next
@@ -734,17 +678,12 @@ function onMobileTouchEnd() {
 async function openAgent() {
   agentError.value = ''
   markAgentChatRead()
-  if (isElectron.value) {
-    await electronBridge()?.showAgent()
-    return
-  }
   isAgentOpen.value = true
 }
 
 function closeAgent() {
   isAgentOpen.value = false
   agentError.value = ''
-  if (isStandaloneAgent.value) void electronBridge()?.hideAgent()
 }
 
 function handleWindowFocus() {
@@ -1123,24 +1062,11 @@ function handleVisibilityChange() {
 }
 
 let agentScanTimer: number | undefined
-let unsubscribeCapture: (() => void) | undefined
-let unsubscribeAgentContext: (() => void) | undefined
 
 onMounted(() => {
   void loadDemoWorkspace().then(ensureBookmarkPreviews)
   void ensureBookmarkPreviews()
   document.body.classList.toggle('is-electron', isElectron.value && !isStandaloneAgent.value)
-  unsubscribeCapture = window.kubo?.onCaptureTriggered(() => void startCapture())
-  if (isStandaloneAgent.value) {
-    unsubscribeAgentContext = electronBridge()?.onAgentContext((context) => {
-      standaloneAgentContext.value = context
-    })
-    void electronBridge()?.getAgentContext().then((context) => {
-      standaloneAgentContext.value = context
-    }).catch(() => undefined)
-  } else {
-    void electronBridge()?.setAgentContext(result.value)
-  }
   window.addEventListener('storage', syncAgentState)
   window.addEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.addEventListener('focus', handleWindowFocus)
@@ -1159,10 +1085,6 @@ onMounted(() => {
   }
 })
 
-watch(result, (value) => {
-  if (!isStandaloneAgent.value) void electronBridge()?.setAgentContext(value)
-}, { deep: true })
-
 onBeforeUnmount(() => {
   cancelRemoteSave()
   if (agentScanTimer !== undefined) window.clearInterval(agentScanTimer)
@@ -1170,8 +1092,6 @@ onBeforeUnmount(() => {
   if (feedbackTimer !== undefined) window.clearTimeout(feedbackTimer)
   if (answeredTimer !== undefined) window.clearTimeout(answeredTimer)
   if (authLeaveTimer !== undefined) window.clearTimeout(authLeaveTimer)
-  unsubscribeCapture?.()
-  unsubscribeAgentContext?.()
   window.removeEventListener('storage', syncAgentState)
   window.removeEventListener(AGENT_STATE_EVENT, syncAgentState)
   window.removeEventListener('focus', handleWindowFocus)
@@ -1192,7 +1112,7 @@ onBeforeUnmount(() => {
 
   <template v-else>
     <!-- Electron Standalone Agent Window -->
-    <main v-if="isStandaloneAgent" class="min-h-dvh bg-[#f5f5f2] dark:bg-[#111214]">
+    <main v-if="isStandaloneAgent" class="min-h-dvh bg-kubo-bg">
     <KuboChatDialog
       :open="true"
       :standalone="true"
@@ -1216,16 +1136,8 @@ onBeforeUnmount(() => {
   </main>
 
   <template v-else>
-    <CaptureOverlay v-if="mode === 'selecting'" @capture-complete="handleCapture" @cancel="handleCancel" />
-    <ImageCropOverlay
-      v-if="isCropping && androidImage"
-      :src="androidImage"
-      @confirm="handleAndroidCrop"
-      @cancel="cancelAndroidCrop"
-    />
-
     <!-- Main Kubo Canvas Shell -->
-    <main class="relative flex min-h-dvh w-full bg-[#f5f5f2] text-zinc-900 overflow-hidden dark:bg-[#111214] dark:text-zinc-100">
+    <main class="relative flex min-h-dvh w-full bg-kubo-bg text-zinc-900 overflow-hidden dark:text-zinc-100">
       <!-- Desktop Top-Left Profile Entry + Windows Search + Compact Inbox -->
       <div v-if="isDesktop" class="hidden lg:flex fixed top-5 left-6 z-30 items-start gap-2.5" style="-webkit-app-region: no-drag">
         <div class="relative min-w-0">
@@ -1278,7 +1190,6 @@ onBeforeUnmount(() => {
         :resize-dock-open="resizeDockOpen"
         :swap-actions="workspace.settings.swapMobileActions"
         :active-page="mobilePage"
-        :can-screen-capture="isAndroid"
         :is-tablet="isTablet"
         @open-hub="handleMobileOpenHub"
         @open-pricing="openPricing"
@@ -1290,7 +1201,6 @@ onBeforeUnmount(() => {
         @add-card="handleMobileAddCard"
         @add-link="canvasRef?.triggerLinkInput()"
         @add-image="canvasRef?.triggerImagePicker()"
-        @trigger-capture="startCapture"
       />
 
       <!-- Infinite Canvas / Swipeable Mobile Home ↔ Inbox Pages -->
@@ -1304,7 +1214,6 @@ onBeforeUnmount(() => {
           :settings="workspace.settings"
           :layout="effectiveLayout"
           :grid-columns="canvasGridColumns"
-          :can-screen-capture="isAndroid"
           :is-editing="isEditingCards"
           :kubor-workspace="workspace.kuborWorkspace"
           :workspace-label="identity.agentName"
@@ -1330,7 +1239,6 @@ onBeforeUnmount(() => {
           @clear-search="canvasSearchQuery = ''"
           @ask-kubo="handleCardAskKubo"
           @follow-link="handleFollowLink"
-          @trigger-capture="startCapture"
           @github-connect="connectGitHub"
           @github-refresh="refreshGitHub"
           @bookmark-preview="refreshBookmarkPreview($event.cardId, $event.url)"
@@ -1359,7 +1267,6 @@ onBeforeUnmount(() => {
               :settings="workspace.settings"
               :layout="effectiveLayout"
               :grid-columns="canvasGridColumns"
-              :can-screen-capture="isAndroid"
               :is-editing="isEditingCards"
               :kubor-workspace="workspace.kuborWorkspace"
               :workspace-label="identity.agentName"
@@ -1382,7 +1289,6 @@ onBeforeUnmount(() => {
               @clear-search="canvasSearchQuery = ''"
               @ask-kubo="handleCardAskKubo"
               @follow-link="handleFollowLink"
-              @trigger-capture="startCapture"
               @github-connect="connectGitHub"
               @github-refresh="refreshGitHub"
               @bookmark-preview="refreshBookmarkPreview($event.cardId, $event.url)"
@@ -1431,13 +1337,13 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="kubo-agent-avatar-button"
           :aria-label="t('nav.openAgent', { name: identity.agentName })"
-          class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35 sm:h-16 sm:w-16 dark:bg-[#23252b] dark:ring-white/10"
+          class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-kubo-surface-raised ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-kubo-accent/35 sm:h-16 sm:w-16 dark:ring-white/10"
           @click="openAgent"
         >
           <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
           <span
             v-if="agentUnreadMessageCount > 0"
-            class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
+            class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-kubo-bg dark:bg-white dark:text-zinc-900 tabular-nums"
           >
             {{ agentUnreadMessageCount > 9 ? '9+' : agentUnreadMessageCount }}
           </span>
@@ -1490,7 +1396,6 @@ onBeforeUnmount(() => {
         :card-count="workspace.cards.length"
         :agent-state="agentState"
         :orb-mood="orbMood"
-        :level="level"
         :can-configure-push="canConfigurePush"
         :push-enabled="pushEnabled"
         :push-busy="pushBusy"
@@ -1506,10 +1411,6 @@ onBeforeUnmount(() => {
         :account-sync-status="accountSyncStatus"
         :account-error="accountError"
         :account-notice="accountNotice"
-        :provider="provider"
-        :model-id="modelId"
-        :base-url="baseUrl"
-        :api-key="apiKey"
         :scanning="agentScanning"
         @close="isHubOpen = false"
         @update:identity="updateIdentity"
@@ -1520,7 +1421,6 @@ onBeforeUnmount(() => {
         @update:language="languagePreference = $event"
         @reset-view="resetCanvasView"
         @clear-canvas="clearCanvas"
-        @update:level="level = $event"
         @toggle-push="togglePushNotifications"
         @update:account-email="accountEmail = $event"
         @update:account-code="accountCode = $event"
@@ -1534,10 +1434,6 @@ onBeforeUnmount(() => {
         @add-source="addAgentSource"
         @remove-source="removeAgentSource"
         @scan-sources="scanAgentSources()"
-        @update:provider="provider = $event"
-        @update:model-id="modelId = $event"
-        @update:base-url="baseUrl = $event"
-        @update:api-key="apiKey = $event"
         @save-memory-md="saveMemoryMarkdown"
         @saved-feedback="showSavedFeedback"
       />
@@ -1555,46 +1451,6 @@ onBeforeUnmount(() => {
         @close="isSupportOpen = false"
       />
     </main>
-
-    <!-- Electron Floating Result Overlay (Preserved) -->
-    <ResultPanel
-      v-if="mode === 'result' && result && selectionRect"
-      :result="result!"
-      :rect="selectionRect!"
-      :from-cache="fromCache"
-      :review-count="reviewCount"
-      notice=""
-      @close="closeResult"
-      @mark-known="markKnown"
-      @add-review="addReview"
-    />
-
-    <div
-      v-if="isElectron && mode === 'result'"
-      class="fixed bottom-6 right-6 z-50"
-    >
-      <button
-        v-if="customAgentAvatarUrl"
-        type="button"
-        :aria-label="t('nav.openAgent', { name: identity.agentName })"
-        class="relative inline-flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#f8f8f6] ring-1 ring-zinc-900/6 transition-transform duration-200 hover:scale-[1.05] active:scale-[0.95] focus-visible:ring-4 focus-visible:ring-[#02A3FE]/35 sm:h-16 sm:w-16 dark:bg-[#23252b] dark:ring-white/10"
-        @click="openAgent"
-      >
-        <img :src="customAgentAvatarUrl" :alt="identity.agentName" class="h-full w-full object-cover" />
-        <span
-          v-if="agentUnreadMessageCount > 0"
-          class="absolute -top-0.5 -right-0.5 flex min-w-5 h-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-[11px] font-semibold text-white ring-2 ring-[#f5f5f2] dark:bg-white dark:text-zinc-900 dark:ring-[#111214] tabular-nums"
-        >
-          {{ agentUnreadMessageCount > 9 ? '9+' : agentUnreadMessageCount }}
-        </span>
-      </button>
-      <KuboOrb
-        v-else
-        :mood="orbMood"
-        :unread-count="agentUnreadMessageCount"
-        @click="openAgent"
-      />
-    </div>
   </template>
   </template>
 </template>

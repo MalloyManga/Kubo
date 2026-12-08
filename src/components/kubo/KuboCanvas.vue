@@ -43,7 +43,6 @@ const props = withDefaults(defineProps<{
   cards: CanvasCard[]
   settings: CanvasSettings
   layout: EffectiveCanvasLayout
-  canScreenCapture?: boolean
   isEditing?: boolean
   searchQuery?: string
   activeMatchId?: string | null
@@ -63,7 +62,6 @@ const props = withDefaults(defineProps<{
   agentAvatarUrl?: string
   analyzeHandwritingImage?: (image: ImagePayload) => Promise<AnalysisResult>
 }>(), {
-  canScreenCapture: false,
   isEditing: false,
   searchQuery: '',
   activeMatchId: null,
@@ -93,7 +91,6 @@ const emit = defineEmits<{
   'clear-search': []
   'ask-kubo': [prompt: string]
   'follow-link': [payload: { url: string; title: string }]
-  'trigger-capture': []
   'github-connect': [cardId: string]
   'github-refresh': [cardId: string]
   'bookmark-preview': [payload: { cardId: string; url: string }]
@@ -186,10 +183,13 @@ const dockItems = computed(() => {
   if (selectedEditCard.value?.type !== 'github') return CARD_SIZE_PRESETS
   return Object.entries(GITHUB_WIDGET_VARIANTS).map(([id, size]) => ({
     id: id as GitHubWidgetVariant,
-    label: id === 'contributions-small' ? '绿墙 · 小'
-      : id === 'contributions-large' ? '绿墙 · 大'
-        : id === 'pr-count' ? 'PR 数量'
-          : id === 'pr-list-medium' ? 'PR 列表 · 中' : 'PR 列表 · 大',
+    labelKey: {
+      'contributions-small': 'picker.contributionsSmall',
+      'contributions-large': 'picker.contributionsLarge',
+      'pr-count': 'picker.prCount',
+      'pr-list-medium': 'picker.prListMedium',
+      'pr-list-large': 'picker.prListLarge'
+    }[id] ?? 'picker.prListLarge',
     ...size
   }))
 })
@@ -287,8 +287,19 @@ async function openNativeHandwritingEditor(card: CanvasCard, isNew: boolean): Pr
   }
 }
 
+const DEFAULT_TITLE_KEYS: Record<CanvasCardType, string> = {
+  schedule: 'cardDefault.schedule',
+  'clock-course': 'cardDefault.clockCourse',
+  todo: 'cardDefault.todo',
+  note: 'cardDefault.note',
+  link: 'cardDefault.link',
+  image: 'cardDefault.image',
+  github: 'cardDefault.github',
+  handwriting: 'cardDefault.handwriting'
+}
+
 function addCard(type: CanvasCardType, overrides: Partial<CanvasCard> = {}) {
-  const draft = createCanvasCard(type, { ...overrides, x: 0, y: 0 })
+  const draft = createCanvasCard(type, { title: t(DEFAULT_TITLE_KEYS[type]), ...overrides, x: 0, y: 0 })
   const rect = viewportRef.value?.getBoundingClientRect()
   const zoom = props.settings.zoom || 1
   const padding = 24 / zoom
@@ -415,8 +426,8 @@ function toggleWorkspace() {
 }
 
 function handleStartWithSchedule() {
-  const schedule = createCanvasCard('schedule', { x: 96, y: 120 })
-  const clock = createCanvasCard('clock-course', { x: 408, y: 120 })
+  const schedule = createCanvasCard('schedule', { x: 96, y: 120, title: t(DEFAULT_TITLE_KEYS.schedule) })
+  const clock = createCanvasCard('clock-course', { x: 408, y: 120, title: t(DEFAULT_TITLE_KEYS['clock-course']) })
   emit('update:cards', [schedule, clock])
   emit('update:settings', { ...props.settings, onboardingDismissed: true })
   emit('saved-feedback', t('canvas.scheduleCreated'))
@@ -575,7 +586,7 @@ async function handleImageFiles(files: FileList | null) {
   if (!file || !file.type.startsWith('image/')) return
   const dataUrl = await optimizeImageFile(file)
   addCard('image', {
-    title: '卡片标题',
+    title: t('canvas.cardTitle'),
     imageDataUrl: dataUrl,
     summary: ''
   })
@@ -739,7 +750,7 @@ onBeforeUnmount(() => {
             v-if="isEditing && showFinishButton"
             type="button"
             data-testid="finish-editing-button"
-            class="pointer-events-auto rounded-full bg-[#02A3FE] px-4 py-1.5 text-xs font-semibold text-white shadow-[0_8px_22px_rgba(2,163,254,0.32)] transition hover:bg-[#0090e3] active:scale-95"
+            class="pointer-events-auto rounded-full bg-kubo-accent-solid px-4 py-1.5 text-xs font-semibold text-white shadow-[0_8px_22px_rgba(2,163,254,0.32)] transition hover:bg-kubo-accent-hover active:scale-95"
             @click="emit('update:isEditing', false)"
           >
             {{ t('canvas.finish') }}
@@ -760,7 +771,7 @@ onBeforeUnmount(() => {
       <div
         v-if="draggingCard && dragSnapTarget && settings.gridSnap"
         data-testid="freeform-snap-footprint"
-        class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/65 bg-[#02A3FE]/[0.06]"
+        class="pointer-events-none absolute rounded-[20px] border border-dashed border-kubo-accent/65 bg-kubo-accent/[0.06]"
         :style="{
           left: `${dragSnapTarget.x}px`,
           top: `${dragSnapTarget.y}px`,
@@ -770,7 +781,7 @@ onBeforeUnmount(() => {
       ></div>
       <div
         v-if="resizingCard && resizeSnapPreset"
-        class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/70 bg-[#02A3FE]/[0.06] transition-[width,height] duration-150 ease-out"
+        class="pointer-events-none absolute rounded-[20px] border border-dashed border-kubo-accent/70 bg-kubo-accent/[0.06] transition-[width,height] duration-150 ease-out"
         :style="{
           left: `${resizingCard.x}px`,
           top: `${resizingCard.y}px`,
@@ -831,22 +842,22 @@ onBeforeUnmount(() => {
     >
       <div
         data-testid="freeform-boundary-left"
-        class="absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-[#02A3FE]/45 to-transparent transition-opacity duration-200 ease-out"
+        class="absolute inset-y-0 left-0 w-28 bg-gradient-to-r from-kubo-accent/45 to-transparent transition-opacity duration-200 ease-out"
         :class="freeformBoundary.left ? 'opacity-100' : 'opacity-0'"
       />
       <div
         data-testid="freeform-boundary-right"
-        class="absolute inset-y-0 right-0 w-28 bg-gradient-to-l from-[#02A3FE]/45 to-transparent transition-opacity duration-200 ease-out"
+        class="absolute inset-y-0 right-0 w-28 bg-gradient-to-l from-kubo-accent/45 to-transparent transition-opacity duration-200 ease-out"
         :class="freeformBoundary.right ? 'opacity-100' : 'opacity-0'"
       />
       <div
         data-testid="freeform-boundary-top"
-        class="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#02A3FE]/45 to-transparent transition-opacity duration-200 ease-out"
+        class="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-kubo-accent/45 to-transparent transition-opacity duration-200 ease-out"
         :class="freeformBoundary.top ? 'opacity-100' : 'opacity-0'"
       />
       <div
         data-testid="freeform-boundary-bottom"
-        class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#02A3FE]/45 to-transparent transition-opacity duration-200 ease-out"
+        class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-kubo-accent/45 to-transparent transition-opacity duration-200 ease-out"
         :class="freeformBoundary.bottom ? 'opacity-100' : 'opacity-0'"
       />
     </div>
@@ -863,7 +874,7 @@ onBeforeUnmount(() => {
       <div
         v-if="gridWorkspaceFrame"
         :data-testid="KUBO_TEST_IDS.workspaceRegion"
-        class="pointer-events-none absolute z-10 rounded-[20px] border-2 border-[#02A3FE]/70 bg-[#02A3FE]/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)]"
+        class="pointer-events-none absolute z-10 rounded-[20px] border-2 border-kubo-accent/70 bg-kubo-accent/[0.055] shadow-[0_0_0_1px_rgba(2,163,254,0.08)]"
         :style="{
           left: `${gridWorkspaceFrame.x}px`,
           top: `${gridWorkspaceFrame.y}px`,
@@ -874,7 +885,7 @@ onBeforeUnmount(() => {
       <div
         v-if="gridDraggingCardId && gridSnapTarget"
         data-testid="grid-snap-footprint"
-        class="pointer-events-none absolute rounded-[20px] border border-dashed border-[#02A3FE]/70 bg-[#02A3FE]/[0.06]"
+        class="pointer-events-none absolute rounded-[20px] border border-dashed border-kubo-accent/70 bg-kubo-accent/[0.06]"
         :style="{
           left: `${gridSnapTarget.x}px`,
           top: `${gridSnapTarget.y}px`,
@@ -930,7 +941,7 @@ onBeforeUnmount(() => {
         class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4"
       >
         <div class="pointer-events-auto kubo-glass w-full max-w-sm rounded-3xl p-6 text-center">
-          <div class="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-[#02A3FE]/10 text-[#02A3FE]">
+          <div class="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-kubo-accent/10 text-kubo-accent-ink">
             <Calendar class="h-5 w-5" />
           </div>
           <h2 class="text-base font-semibold text-zinc-900 dark:text-zinc-100">{{ t('canvas.startTitle') }}</h2>
@@ -941,7 +952,7 @@ onBeforeUnmount(() => {
             <button
               type="button"
               data-testid="onboarding-create-schedule"
-              class="min-h-[44px] rounded-2xl bg-zinc-900 px-4 text-xs font-semibold text-white transition hover:bg-zinc-800 dark:bg-[#02A3FE] dark:hover:bg-[#0091e4]"
+              class="min-h-[44px] rounded-2xl bg-zinc-900 px-4 text-xs font-semibold text-white transition hover:bg-zinc-800 dark:bg-kubo-accent-solid dark:hover:bg-kubo-accent-hover"
               @click="handleStartWithSchedule"
             >
               {{ t('canvas.createSchedule') }}
@@ -997,7 +1008,7 @@ onBeforeUnmount(() => {
           />
           <button
             type="button"
-            class="rounded-xl bg-zinc-900 px-3 py-2 text-xs font-medium text-white dark:bg-[#02A3FE]"
+            class="rounded-xl bg-zinc-900 px-3 py-2 text-xs font-medium text-white dark:bg-kubo-accent-solid"
             @click="addLinkCard"
           >
             {{ t('canvas.place') }}

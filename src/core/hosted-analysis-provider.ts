@@ -1,4 +1,3 @@
-import { normalizeAnalysisResult } from './openai-compatible-provider'
 import { parseAnalysisResult } from './schema'
 import { AUTH_SESSION_STORAGE_KEY } from './auth-client'
 import type { AnalysisResult, InferenceProvider, ProviderInput } from './types'
@@ -37,8 +36,7 @@ export class HostedAnalysisProvider implements InferenceProvider {
         },
         signal: controller.signal,
         body: JSON.stringify({
-          image: input.image.dataUrl,
-          level: input.level
+          image: input.image.dataUrl
         })
       })
 
@@ -61,7 +59,7 @@ export class HostedAnalysisProvider implements InferenceProvider {
       }
 
       try {
-        return normalizeAnalysisResult(parseAnalysisResult(payload.result))
+        return parseAnalysisResult(payload.result)
       } catch {
         throw new Error('分析结果格式异常，请重新截图后重试。')
       }

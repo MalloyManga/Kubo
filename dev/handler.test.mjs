@@ -8,12 +8,10 @@ const validResult = {
   originalText: '日本語',
   summary: '关于日语的文本。',
   translation: '日语',
-  words: [{ surface: '日本語', meaning: '日语', isKnown: false }],
-  grammarPoints: [],
   confidence: 0.9
 }
 
-function analyzeRequest(body = { image, level: 'N5' }) {
+function analyzeRequest(body = { image }) {
   return new Request('http://localhost/functions/v1/app/analyze', {
     method: 'POST',
     headers: {
@@ -48,7 +46,7 @@ test('returns service_not_configured when the server secret is missing', async (
 
 test('rejects invalid image payloads', async () => {
   const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' })
-  const response = await handler(analyzeRequest({ image: 'https://example.com/image.png', level: 'N5' }))
+  const response = await handler(analyzeRequest({ image: 'https://example.com/image.png' }))
   assert.equal(response.status, 400)
 })
 
@@ -82,7 +80,7 @@ test('rejects invalid base64 data before contacting the upstream service', async
     }
   })
 
-  const response = await handler(analyzeRequest({ image: 'data:image/png;base64,%%%%', level: 'N5' }))
+  const response = await handler(analyzeRequest({ image: 'data:image/png;base64,%%%%' }))
   assert.equal(response.status, 400)
   assert.equal(called, false)
 })
@@ -96,7 +94,7 @@ test('rejects declared oversized request bodies', async () => {
       'Content-Length': String(9 * 1024 * 1024),
       Authorization: `Bearer ${'A'.repeat(43)}`
     },
-    body: JSON.stringify({ image, level: 'N5' })
+    body: JSON.stringify({ image })
   })
 
   const response = await handler(request)
@@ -135,28 +133,16 @@ test('rejects non-JSON upstream responses', async () => {
   assert.deepEqual(await response.json(), { error: 'invalid_upstream_response' })
 })
 
-test('caps model-generated concept and grammar arrays', async () => {
-  const largeResult = {
-    ...validResult,
-    words: Array.from({ length: 8 }, (_, index) => ({ surface: `word-${index}`, meaning: '含义', isKnown: false })),
-    grammarPoints: Array.from({ length: 3 }, (_, index) => ({
-      pattern: `pattern-${index}`,
-      evidence: 'evidence',
-      explanation: 'explanation',
-      isKnown: false
-    }))
-  }
+test('rejects upstream results missing required recognition fields', async () => {
   const handler = createTestHandler({ DEEPSEEK_API_KEY: 'test-key' }, {
     fetch: async () => new Response(JSON.stringify({
-      choices: [{ message: { content: JSON.stringify(largeResult) } }]
+      choices: [{ message: { content: JSON.stringify({ originalText: '日本語' }) } }]
     }), { status: 200 })
   })
 
   const response = await handler(analyzeRequest())
-  assert.equal(response.status, 200)
-  const { result } = await response.json()
-  assert.equal(result.words.length, 6)
-  assert.equal(result.grammarPoints.length, 2)
+  assert.equal(response.status, 502)
+  assert.deepEqual(await response.json(), { error: 'invalid_upstream_result' })
 })
 
 test('maps upstream timeouts to a gateway timeout response', async () => {

@@ -1,6 +1,5 @@
 import { createAnalysisCacheKey, type AnalysisCache } from './cache'
-import { filterAnalysis } from './filter'
-import type { AnalysisResult, ImagePayload, InferenceProvider, UserProfile } from './types'
+import type { AnalysisResult, ImagePayload, InferenceProvider } from './types'
 
 export interface AnalysisOutcome {
   result: AnalysisResult
@@ -13,17 +12,17 @@ export class AnalysisService {
     private readonly cache: AnalysisCache
   ) {}
 
-  async analyze(image: ImagePayload, profile: UserProfile): Promise<AnalysisOutcome> {
-    const key = createAnalysisCacheKey(image, this.provider.name, profile.level)
+  async analyze(image: ImagePayload): Promise<AnalysisOutcome> {
+    const key = createAnalysisCacheKey(image, this.provider.name)
     const cached = await this.cache.get(key)
-    const rawResult = cached ?? await this.provider.analyze({ image, level: profile.level })
+    const result = cached ?? await this.provider.analyze({ image })
 
     if (!cached) {
-      await this.cache.set(key, rawResult)
+      await this.cache.set(key, result)
     }
 
     return {
-      result: filterAnalysis(rawResult, profile),
+      result,
       fromCache: Boolean(cached)
     }
   }

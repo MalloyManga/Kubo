@@ -1,8 +1,3 @@
-export const PROFILE_STORAGE_KEY = 'kubo.profile'
-export const MODEL_STORAGE_KEY = 'kubo.model'
-export const BASE_URL_STORAGE_KEY = 'kubo.baseUrl'
-export const API_KEY_STORAGE_KEY = 'kubo.apiKey'
-export const PROVIDER_STORAGE_KEY = 'kubo.provider'
 export const PUSH_ENDPOINT_STORAGE_KEY = 'kubo.agent.pushEndpoint.v1'
 export const ANDROID_PUSH_TOKEN_STORAGE_KEY = 'kubo.agent.androidPushToken.v1'
 export const REMOTE_SNAPSHOT_STORAGE_KEY = 'kubo.agent.remoteSnapshot.v1'

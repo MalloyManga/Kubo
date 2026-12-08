@@ -1,6 +1,6 @@
 # Kubo Decision Log
 
-Updated: 2026-12-01
+Updated: 2026-12-08
 
 ## Decision Rules
 
@@ -199,6 +199,32 @@ Updated: 2026-12-01
 - V1 tools: ballpoint (default), fountain, pencil, eraser, undo/redo, camera/gallery image layer (editable underneath strokes: move, scale, crop), and rectangular marquee circle-select.
 - No manual pressure toggle or pen/finger mode toggle: stylus (`pen`) draws with palm rejection blocking `touch`, while `touch` pans/zooms (or 1-finger draws when no stylus is detected).
 - Marquee recognition composites image layers + strokes into PNG via the existing image analysis endpoint and displays a lightweight non-fullscreen Kubor overlay with `摘录保存` and `关闭` (never auto-overwriting strokes).
+
+### D-031 UI baseline authority
+
+- Status: Locked on 2026-12-08. Supersedes the Gemini UI baseline rule in `AGENTS.md` §2 and the baseline directive recorded in the KuboGemini reference.
+- Malloy explicitly authorized UI changes to this project and stated the Gemini baseline no longer constrains it.
+- `AGENTS.md` §2 still describes the Gemini baseline as authoritative and must be updated to match this entry.
+
+### D-032 StudyLens residue removal
+
+- Status: Locked on 2026-12-08. Extends D-028, which only removed `qa/`, `demo/`, `demo-fixtures/` and the old private Agent Site.
+- All remaining StudyLens artifacts are removed: `CaptureOverlay.vue`, `ImageCropOverlay.vue`, `ResultPanel.vue`, the capture state machine in `App.vue`, `capture-types.ts`, `image-crop.ts`, `result-position.ts`, `use-capture-controller.ts`, the Electron capture IPC, and the Japanese learning model (`JapaneseLevel`, `ReviewItem`, `WordAnalysis`, `GrammarAnalysis`, `UserProfile`, `profile.ts`, `filter.ts`).
+- The settings-page analysis-depth selector (`N5 / N4 / N3`) is removed.
+- The capture flow had no reachable entry point before removal: the `canScreenCapture` prop was passed but never read in any template, and `electron/preload.cjs` listened for `capture:triggered` while `electron/main.cjs` never emitted it.
+
+### D-033 Handwriting recognition endpoint
+
+- Status: Locked on 2026-12-08.
+- The backend `analyze` route is retained because the handwriting card marquee recognition depends on it end to end.
+- It is narrowed to handwriting recognition: transcription, summary and translation. `words` and `grammarPoints` are removed from the request prompt, the response schema and `AnalysisResult`.
+- The Agent's separate `read_card_image` vision tool is unaffected.
+
+### D-034 AI provider settings
+
+- Status: Locked on 2026-12-08.
+- The settings-page AI provider configuration (provider, modelId, baseUrl, apiKey) is removed, along with `use-provider-preferences.ts`, `deepseek-provider.ts`, `lm-studio-provider.ts`, `openai-compatible-provider.ts` and `provider-types.ts`.
+- Production analysis runs only through the hosted backend; the model key stays server-side.
 
 ## Superseded Decisions
 

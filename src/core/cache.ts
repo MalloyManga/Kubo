@@ -43,6 +43,6 @@ function hashDataUrl(dataUrl: string): string {
   return (hash >>> 0).toString(16)
 }
 
-export function createAnalysisCacheKey(image: ImagePayload, providerName: string, level: string): string {
-  return `${providerName}:${level}:${image.width ?? '?'}:${image.height ?? '?'}:${hashDataUrl(image.dataUrl)}`
+export function createAnalysisCacheKey(image: ImagePayload, providerName: string): string {
+  return `${providerName}:${image.width ?? '?'}:${image.height ?? '?'}:${hashDataUrl(image.dataUrl)}`
 }

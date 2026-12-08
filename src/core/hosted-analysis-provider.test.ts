@@ -6,8 +6,6 @@ const result = {
   originalText: 'learn',
   summary: '学习。',
   translation: '学习',
-  words: [{ surface: 'learn', reading: '林', meaning: '学习', isKnown: false }],
-  grammarPoints: [],
   confidence: 0.9
 }
 
@@ -23,8 +21,7 @@ describe('HostedAnalysisProvider', () => {
 
     const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
     const analysis = await provider.analyze({
-      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
-      level: 'N5'
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' }
     })
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -34,10 +31,9 @@ describe('HostedAnalysisProvider', () => {
     const options = fetchMock.mock.calls[0]?.[1] as RequestInit
     expect(options.headers).not.toHaveProperty('Authorization')
     expect(JSON.parse(options.body as string)).toEqual({
-      image: 'data:image/png;base64,abc',
-      level: 'N5'
+      image: 'data:image/png;base64,abc'
     })
-    expect(analysis.words[0]?.reading).toBeUndefined()
+    expect(analysis).toEqual(result)
   })
 
   it('maps upstream failures to safe user messages', async () => {
@@ -48,8 +44,7 @@ describe('HostedAnalysisProvider', () => {
 
     const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
     await expect(provider.analyze({
-      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
-      level: 'N5'
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' }
     })).rejects.toThrow('请求过于频繁')
   })
 
@@ -61,8 +56,7 @@ describe('HostedAnalysisProvider', () => {
 
     const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
     await expect(provider.analyze({
-      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
-      level: 'N5'
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' }
     })).rejects.toThrow('分析服务暂时不可用')
   })
 
@@ -74,8 +68,7 @@ describe('HostedAnalysisProvider', () => {
 
     const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
     await expect(provider.analyze({
-      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
-      level: 'N5'
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' }
     })).rejects.toThrow('分析结果格式异常')
   })
 
@@ -84,8 +77,7 @@ describe('HostedAnalysisProvider', () => {
 
     const provider = new HostedAnalysisProvider({ baseUrl: 'https://example.test/functions/v1/app' })
     await expect(provider.analyze({
-      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' },
-      level: 'N5'
+      image: { dataUrl: 'data:image/png;base64,abc', mimeType: 'image/png' }
     })).rejects.toThrow('无法连接分析服务')
   })
 })
