@@ -1,6 +1,6 @@
 # Kubo Decision Log
 
-Updated: 2026-12-08
+Updated: 2027-01-01
 
 ## Decision Rules
 
@@ -14,6 +14,7 @@ Updated: 2026-12-08
 
 ### D-001 Project and delivery priority
 
+- Status: Qoder Site delivery priority and Android/Electron deferral are Superseded by D-035; product name and email deferral remain.
 - Product name: `Kubo`; mascot: `Kubor`.
 - Qoder Site is the current delivery priority.
 - Electron and Android work are deferred until the web product is accepted.
@@ -69,6 +70,7 @@ Updated: 2026-12-08
 
 ### D-008 Kubor Workspace
 
+- Status: Android hiding rule Superseded by D-038 for per-Kubor canvases; Windows Electron region behavior remains until Windows redesign.
 - Unified label: `Kubor Workspace` in both languages.
 - Available on every Site browser platform: Windows, macOS, and Linux.
 - Available in Windows Electron only.
@@ -89,6 +91,7 @@ Updated: 2026-12-08
 
 ### D-010 Public AI Site
 
+- Status: Superseded by D-037 for backend hosting, DeepSeek Secret/API availability, and local model defaults; naming rules remain.
 - Public Site name and address use Kubo.
 - The public AI demo uses the existing DeepSeek Secret; do not introduce a new key during local LM Studio testing.
 - Public demo identity is stateless across Edge instances.
@@ -225,6 +228,52 @@ Updated: 2026-12-08
 - Status: Locked on 2026-12-08.
 - The settings-page AI provider configuration (provider, modelId, baseUrl, apiKey) is removed, along with `use-provider-preferences.ts`, `deepseek-provider.ts`, `lm-studio-provider.ts`, `openai-compatible-provider.ts` and `provider-types.ts`.
 - Production analysis runs only through the hosted backend; the model key stays server-side.
+
+### D-035 Initial competition goal and deliverables
+
+- Status: Locked on 2027-01-01. Supersedes the delivery-priority part of D-001.
+- Registration and work submission close at 2027-01-15 18:00; the initial round is online review with no on-site demo, so the initial submission needs a cloud-accessible entry point.
+- Initial deliverables: Android APK, video, PPT, and project plan document.
+- Goal: win the initial round and continue advancing; if the initial round is not passed, the project stops.
+- Core principle: minimum investment for the initial award; work that does not serve the initial review is deprioritized.
+
+### D-036 Kotlin client and backend migration
+
+- Status: Locked on 2027-01-01.
+- The client migrates to native Android Kotlin using KMP + Compose Multiplatform; Android is the main target.
+- The backend also migrates to Kotlin.
+- The existing Vue + Capacitor + Electron implementation is retained as the fallback until the Kotlin version is usable.
+- Windows is not a required initial deliverable; its current implementation is left unchanged for now and redesigned later.
+
+### D-037 Initial hosting, budget, and model use
+
+- Status: Locked on 2027-01-01. Supersedes the Qoder Site and DeepSeek operational assumptions in D-010.
+- There is no budget now; no VPS for the initial round. The initial backend uses Serverless, prioritizing free or low-cost options; the exact platform, quota, and deployment are left to the teammates for evaluation. If a better option exists, the teammates may propose it and record the change.
+- If the team reaches the national finals in April, rent a China Hong Kong VPS through April; the on-site demo uses the DeepSeek API at that time.
+- The Qoder Site backend is unavailable because its quota stopped and must not be relied on. The DeepSeek Key is currently unavailable.
+- Local development and testing use local small models: Malloy on a 32GB MacBook; teammates choose their own local setup. Cloud AI services are avoided in development and testing for cost reasons.
+- The model service and key source for the initial online-review runtime are still undecided and must be resolved by the teammates.
+
+### D-038 Mobile per-Kubor canvases and management rights
+
+- Status: Locked on 2027-01-01. Supersedes the Android hiding rule in D-008 for the per-Kubor canvas model; existing Windows region behavior remains until redesign.
+- On mobile, each Kubor has its own independent canvas.
+- The user's own canvas/workspace is retained and must not be deleted or merged.
+- The user has final management authority; a Kubor may create, edit, and organize content on its own canvas through tools within the authorized scope.
+- Windows currently uses a self-drawn Kubor workspace region; it is not part of the initial change and must be redesigned later to resolve the conflict with mobile per-Kubor canvases.
+
+### D-039 Deferred product scope
+
+- Status: Locked on 2027-01-01.
+- Real payment is not built now.
+- Art, motion, and image quality are known unfinished issues; per-Kubor unlock AI-generated-image animation and similar work are deferred beyond the initial round.
+- A per-Kubor cloud computer is considered only if the team reaches the national finals; reference open-source projects instead of building from scratch.
+
+### D-040 Multi-Kubor collaboration
+
+- Status: Locked on 2027-01-01.
+- Multi-Kubor collaboration, group chat, private chat, and debate among Kubors are a required long-term direction.
+- Whether and when these enter the initial scope is left to the teammates to decide; until decided they are not an initial commitment.
 
 ## Superseded Decisions
 
